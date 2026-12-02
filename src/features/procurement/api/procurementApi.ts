@@ -12,6 +12,7 @@ import {
   workOrderDetailSchema,
   workOrderSchema,
   type Expense,
+  type ExpenseCategoryWriteBody,
   type ExpenseDetail,
   type ExpenseWriteBody,
   type ListQuery,
@@ -64,6 +65,14 @@ export const procurementApi = baseApi.injectEndpoints({
       query: ({ id, body }) => ({ url: `${API_ENDPOINTS.vendors}/${encodeURIComponent(id)}`, method: 'PATCH', body }),
       transformResponse: (response: unknown) => parseResource(vendorDetailSchema, response, 'procurement.loadError'),
       invalidatesTags: (_r, _e, { id }) => [{ type: 'Vendor', id }, vendorsTag],
+    }),
+    deleteVendor: builder.mutation<{ id: string }, string>({
+      query: (id) => ({ url: `${API_ENDPOINTS.vendors}/${encodeURIComponent(id)}`, method: 'DELETE' }),
+      transformResponse: (response: unknown) => {
+        const data = (response as { data?: { id?: string } })?.data
+        return { id: data?.id ?? '' }
+      },
+      invalidatesTags: (_r, _e, id) => [{ type: 'Vendor', id }, vendorsTag],
     }),
     vendorAction: builder.mutation<VendorDetail, { id: string; action: string; body?: unknown }>({
       query: ({ id, action, body }) => ({
@@ -140,6 +149,18 @@ export const procurementApi = baseApi.injectEndpoints({
         const envelope = response as { data?: Array<{ id: string; code: string; name: string }> }
         return envelope.data ?? []
       },
+      providesTags: [{ type: 'Expenses', id: 'CATEGORIES' }],
+    }),
+    createExpenseCategory: builder.mutation<
+      { id: string; code: string; name: string },
+      ExpenseCategoryWriteBody
+    >({
+      query: (body) => ({ url: `${API_ENDPOINTS.expenses}/categories`, method: 'POST', body }),
+      transformResponse: (response: unknown) => {
+        const envelope = response as { data?: { id: string; code: string; name: string } }
+        return envelope.data ?? { id: '', code: '', name: '' }
+      },
+      invalidatesTags: [{ type: 'Expenses', id: 'CATEGORIES' }],
     }),
     getExpenses: builder.query<Paginated<Expense>, ListQuery>({
       query: (query) => ({ url: API_ENDPOINTS.expenses, params: buildListParams(query) }),
@@ -157,21 +178,20 @@ export const procurementApi = baseApi.injectEndpoints({
     createExpense: builder.mutation<ExpenseDetail, ExpenseWriteBody>({
       query: (body) => ({ url: API_ENDPOINTS.expenses, method: 'POST', body }),
       transformResponse: (response: unknown) => parseResource(expenseDetailSchema, response, 'procurement.loadError'),
-      invalidatesTags: [expensesTag],
+      invalidatesTags: [expensesTag, { type: 'Expenses', id: 'CATEGORIES' }],
     }),
     updateExpense: builder.mutation<ExpenseDetail, { id: string; body: Partial<ExpenseWriteBody> }>({
       query: ({ id, body }) => ({ url: `${API_ENDPOINTS.expenses}/${encodeURIComponent(id)}`, method: 'PATCH', body }),
       transformResponse: (response: unknown) => parseResource(expenseDetailSchema, response, 'procurement.loadError'),
       invalidatesTags: (_r, _e, { id }) => [{ type: 'Expense', id }, expensesTag],
     }),
-    expenseAction: builder.mutation<ExpenseDetail, { id: string; action: string; body?: unknown }>({
-      query: ({ id, action, body }) => ({
-        url: `${API_ENDPOINTS.expenses}/${encodeURIComponent(id)}/${action}`,
-        method: 'POST',
-        body,
-      }),
-      transformResponse: (response: unknown) => parseResource(expenseDetailSchema, response, 'procurement.loadError'),
-      invalidatesTags: (_r, _e, { id }) => [{ type: 'Expense', id }, expensesTag],
+    deleteExpense: builder.mutation<{ id: string }, string>({
+      query: (id) => ({ url: `${API_ENDPOINTS.expenses}/${encodeURIComponent(id)}`, method: 'DELETE' }),
+      transformResponse: (response: unknown) => {
+        const data = (response as { data?: { id?: string } })?.data
+        return { id: data?.id ?? '' }
+      },
+      invalidatesTags: (_r, _e, id) => [{ type: 'Expense', id }, expensesTag],
     }),
 
     getWorkOrders: builder.query<Paginated<WorkOrder>, ListQuery>({
@@ -241,6 +261,7 @@ export const {
   useGetVendorQuery,
   useCreateVendorMutation,
   useUpdateVendorMutation,
+  useDeleteVendorMutation,
   useVendorActionMutation,
   useGetLposQuery,
   useGetLpoQuery,
@@ -252,11 +273,12 @@ export const {
   useCreateVendorBillMutation,
   useVendorBillActionMutation,
   useGetExpenseCategoriesQuery,
+  useCreateExpenseCategoryMutation,
   useGetExpensesQuery,
   useGetExpenseQuery,
   useCreateExpenseMutation,
   useUpdateExpenseMutation,
-  useExpenseActionMutation,
+  useDeleteExpenseMutation,
   useGetWorkOrdersQuery,
   useGetWorkOrderQuery,
   useCreateWorkOrderMutation,

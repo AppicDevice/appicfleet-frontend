@@ -78,7 +78,7 @@ export function TollFormDialog({ open, onClose, onSubmit }: Props) {
         <Select label={t('charges.fields.vehicle')} value={vehicleId} onChange={(e) => setVehicleId(e.target.value)} options={[{ value: '', label: t('common.none') }, ...vehicleOptions]} />
         <Select label={t('charges.fields.provider')} value={provider} onChange={(e) => setProvider(e.target.value)} options={options.tollProviderOptions} />
         <Input label={t('charges.fields.externalReference')} value={externalReference} onChange={(e) => setExternalReference(e.target.value)} dir="ltr" />
-        <Input label={t('charges.fields.amount')} value={amount} onChange={(e) => setAmount(e.target.value)} dir="ltr" />
+        <Input label={t('charges.fields.amount')} value={amount} onChange={(e) => setAmount(e.target.value)} numeric="decimal" dir="ltr" />
         <Input label={t('charges.fields.eventDate')} type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} dir="ltr" />
         <Input label={t('charges.fields.eventTime')} type="time" value={eventTime} onChange={(e) => setEventTime(e.target.value)} dir="ltr" />
         <Input label={t('charges.fields.gate')} value={gate} onChange={(e) => setGate(e.target.value)} />

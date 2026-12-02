@@ -45,8 +45,19 @@ export function FieldError({ children }: { children: ReactNode }) {
 }
 
 /** Small divider heading inside a section. */
-export function SubHeading({ children }: { children: ReactNode }) {
-  return <h4 className="border-line text-muted border-b pb-1 text-sm font-medium">{children}</h4>
+export function SubHeading({
+  children,
+  action,
+}: {
+  children: ReactNode
+  action?: ReactNode
+}) {
+  return (
+    <div className="border-line flex items-center justify-between gap-3 border-b pb-1">
+      <h4 className="text-muted text-sm font-medium">{children}</h4>
+      {action}
+    </div>
+  )
 }
 
 /** Read-only label / value line used by the price summary. */
@@ -206,12 +217,17 @@ export function FileField({
   onChange,
   accept = 'image/jpeg,image/png,image/webp,application/pdf',
   multiple = false,
+  /** Saved files already on the server (shown when no new File is chosen). */
+  existingPreviews,
+  onClearExisting,
 }: {
   label: string
   files: File[]
   onChange: (files: File[]) => void
   accept?: string
   multiple?: boolean
+  existingPreviews?: ReadonlyArray<{ name: string; url?: string }>
+  onClearExisting?: () => void
 }) {
   const { t } = useTranslation()
   const id = useId()
@@ -222,6 +238,8 @@ export function FileField({
     setPreviews(next)
     return () => next.forEach((preview) => preview.url && URL.revokeObjectURL(preview.url))
   }, [files])
+
+  const savedPreviews = files.length === 0 ? (existingPreviews ?? []) : []
 
   return (
     <div className="relative grid min-w-0 gap-1.5">
@@ -237,7 +255,7 @@ export function FileField({
         </span>
         <span className="text-muted min-w-0 truncate">
           {files.length === 0
-            ? t('contracts.form.noFileChosen')
+            ? savedPreviews[0]?.name || t('contracts.form.noFileChosen')
             : files.length === 1
               ? files[0].name
               : t('contracts.form.filesSelected', { count: files.length })}
@@ -275,6 +293,31 @@ export function FileField({
               >
                 ×
               </button>
+            </li>
+          ))}
+        </ul>
+      ) : savedPreviews.length > 0 ? (
+        <ul className="flex flex-wrap gap-2">
+          {savedPreviews.map((item, index) => (
+            <li key={`${item.name}-${index}`} className="border-line flex max-w-full items-center gap-2 rounded-md border p-1.5 text-xs">
+              {item.url?.startsWith('data:image') || item.url?.startsWith('blob:') || item.url?.startsWith('http') ? (
+                <img src={item.url} alt="" className="size-10 shrink-0 rounded object-cover" />
+              ) : (
+                <span className="bg-surface grid size-10 shrink-0 place-items-center rounded font-medium">
+                  {item.name.split('.').pop()?.slice(0, 4).toUpperCase() || 'FILE'}
+                </span>
+              )}
+              <span className="min-w-0 max-w-40 truncate">{item.name}</span>
+              {onClearExisting ? (
+                <button
+                  type="button"
+                  className="text-muted hover:text-danger min-h-8 px-2 text-base leading-none"
+                  aria-label={t('contracts.form.removeFile', { name: item.name })}
+                  onClick={onClearExisting}
+                >
+                  ×
+                </button>
+              ) : null}
             </li>
           ))}
         </ul>

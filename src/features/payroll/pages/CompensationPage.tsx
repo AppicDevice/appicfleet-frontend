@@ -11,6 +11,7 @@ import {
 } from '@/features/payroll/api/payrollApi'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
+import { sanitizeDecimalInput } from '@/utils/numericInput'
 
 export function CompensationPage() {
   const { t } = useTranslation()
@@ -163,7 +164,10 @@ export function CompensationPage() {
             <input
               className="w-full rounded border border-border bg-surface px-3 py-2"
               value={form.fixedAmount}
-              onChange={(e) => setForm((f) => ({ ...f, fixedAmount: e.target.value }))}
+              inputMode="decimal"
+              onChange={(e) =>
+                setForm((f) => ({ ...f, fixedAmount: sanitizeDecimalInput(e.target.value) }))
+              }
               placeholder="0.00"
             />
           </label>

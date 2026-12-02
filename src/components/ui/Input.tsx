@@ -1,6 +1,16 @@
-import { useId, type ComponentProps } from 'react'
+import {
+  useId,
+  type ChangeEvent,
+  type ClipboardEvent,
+  type ComponentProps,
+  type KeyboardEvent,
+} from 'react'
 import { ChevronIcon } from '@/components/ui/icons'
 import { cn } from '@/utils/cn'
+import {
+  sanitizeNumericInput,
+  type NumericInputMode,
+} from '@/utils/numericInput'
 
 const fieldClassName =
   'h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm text-ink outline-none transition-colors placeholder:text-muted focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/25 disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/10 dark:bg-[color-mix(in_srgb,var(--ui-surface)_80%,transparent)]'
@@ -12,13 +22,128 @@ type InputProps = ComponentProps<'input'> & {
   label: string
   error?: string
   hint?: string
+  /**
+   * Restrict typing to numbers.
+   * `decimal` = digits + one `.` (amount, price, VAT, fees).
+   * `integer` = digits only (counts, mileage).
+   * Also inferred from `inputMode` / `type="number"` when omitted.
+   */
+  numeric?: NumericInputMode
 }
 
-export function Input({ label, error, hint, id, className, ...props }: InputProps) {
+function resolveNumericMode(
+  numeric: NumericInputMode | undefined,
+  inputMode: ComponentProps<'input'>['inputMode'],
+  type: ComponentProps<'input'>['type'],
+): NumericInputMode | undefined {
+  if (numeric) return numeric
+  if (inputMode === 'numeric') return 'integer'
+  if (inputMode === 'decimal' || type === 'number') return 'decimal'
+  return undefined
+}
+
+export function Input({
+  label,
+  error,
+  hint,
+  id,
+  className,
+  numeric,
+  inputMode,
+  type,
+  onChange,
+  onKeyDown,
+  onPaste,
+  ...props
+}: InputProps) {
   const generatedId = useId()
   const inputId = id ?? generatedId
   const errorId = error ? `${inputId}-error` : undefined
   const hintId = hint && !error ? `${inputId}-hint` : undefined
+  const mode = resolveNumericMode(numeric, inputMode, type)
+  const resolvedInputMode =
+    inputMode ?? (mode === 'integer' ? 'numeric' : mode === 'decimal' ? 'decimal' : undefined)
+  // Prefer text for numeric fields so browsers cannot inject e / + / - via type=number.
+  const resolvedType = mode ? 'text' : type
+
+  const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
+    if (mode) {
+      const next = sanitizeNumericInput(event.target.value, mode)
+      if (next !== event.target.value) event.target.value = next
+    }
+    onChange?.(event)
+  }
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (mode) {
+      const allowedControl = [
+        'Backspace',
+        'Delete',
+        'Tab',
+        'Escape',
+        'Enter',
+        'ArrowLeft',
+        'ArrowRight',
+        'ArrowUp',
+        'ArrowDown',
+        'Home',
+        'End',
+      ]
+      if (event.ctrlKey || event.metaKey || event.altKey || allowedControl.includes(event.key)) {
+        onKeyDown?.(event)
+        return
+      }
+      if (mode === 'integer') {
+        if (!/^\d$/.test(event.key)) {
+          event.preventDefault()
+          onKeyDown?.(event)
+          return
+        }
+      } else {
+        const value = event.currentTarget.value
+        const isDigit = /^\d$/.test(event.key)
+        const isDot = event.key === '.' || event.key === ','
+        if (!isDigit && !(isDot && !value.includes('.'))) {
+          event.preventDefault()
+          onKeyDown?.(event)
+          return
+        }
+        // Normalize comma to nothing here; paste/change sanitizers keep `.` only.
+        if (event.key === ',') {
+          event.preventDefault()
+          onKeyDown?.(event)
+          return
+        }
+      }
+    }
+    onKeyDown?.(event)
+  }
+
+  const handlePaste = (event: ClipboardEvent<HTMLInputElement>) => {
+    if (mode) {
+      event.preventDefault()
+      const pasted = event.clipboardData.getData('text')
+      const next = sanitizeNumericInput(pasted, mode)
+      const target = event.currentTarget
+      const start = target.selectionStart ?? target.value.length
+      const end = target.selectionEnd ?? target.value.length
+      const merged = sanitizeNumericInput(
+        `${target.value.slice(0, start)}${next}${target.value.slice(end)}`,
+        mode,
+      )
+      target.value = merged
+      const caret = Math.min(start + next.length, merged.length)
+      target.setSelectionRange(caret, caret)
+      onChange?.({
+        ...event,
+        target,
+        currentTarget: target,
+      } as ChangeEvent<HTMLInputElement>)
+      onPaste?.(event)
+      return
+    }
+    onPaste?.(event)
+  }
 
   return (
     <div className="grid gap-1.5">
@@ -30,12 +155,17 @@ export function Input({ label, error, hint, id, className, ...props }: InputProp
         id={inputId}
         aria-invalid={error ? true : undefined}
         aria-describedby={errorId ?? hintId}
+        {...props}
+        inputMode={resolvedInputMode}
+        type={resolvedType}
         className={cn(
           fieldClassName,
           error && 'border-danger focus-visible:border-danger',
           className,
         )}
-        {...props}
+        onChange={handleChange}
+        onKeyDown={handleKeyDown}
+        onPaste={handlePaste}
       />
       {error ? (
         <p id={errorId} className="text-danger text-sm">

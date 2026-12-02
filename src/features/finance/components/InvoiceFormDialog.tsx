@@ -80,8 +80,8 @@ export function InvoiceFormDialog({ open, onClose, onSubmit }: Props) {
           value={description}
           onChange={(event) => setDescription(event.target.value)}
         />
-        <Input label={t('finance.fields.quantity')} value={quantity} onChange={(event) => setQuantity(event.target.value)} dir="ltr" />
-        <Input label={t('finance.fields.unitPrice')} value={unitPrice} onChange={(event) => setUnitPrice(event.target.value)} dir="ltr" />
+        <Input label={t('finance.fields.quantity')} value={quantity} onChange={(event) => setQuantity(event.target.value)} numeric="decimal" dir="ltr" />
+        <Input label={t('finance.fields.unitPrice')} value={unitPrice} onChange={(event) => setUnitPrice(event.target.value)} numeric="decimal" dir="ltr" />
         <Textarea
           className="md:col-span-2"
           label={t('finance.fields.notes')}

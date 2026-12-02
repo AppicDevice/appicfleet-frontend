@@ -81,7 +81,7 @@ export function FineFormDialog({ open, onClose, onSubmit }: Props) {
         <Input label={t('charges.fields.provider')} value={provider} onChange={(e) => setProvider(e.target.value)} dir="ltr" />
         <Input label={t('charges.fields.eventDate')} type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} dir="ltr" />
         <Input label={t('charges.fields.eventTime')} type="time" value={eventTime} onChange={(e) => setEventTime(e.target.value)} dir="ltr" />
-        <Input label={t('charges.fields.amount')} value={amount} onChange={(e) => setAmount(e.target.value)} dir="ltr" />
+        <Input label={t('charges.fields.amount')} value={amount} onChange={(e) => setAmount(e.target.value)} numeric="decimal" dir="ltr" />
         <Input label={t('charges.fields.location')} value={location} onChange={(e) => setLocation(e.target.value)} />
         <Textarea className="md:col-span-2" label={t('charges.fields.description')} value={description} onChange={(e) => setDescription(e.target.value)} />
       </div>

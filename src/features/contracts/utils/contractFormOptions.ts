@@ -75,12 +75,6 @@ export function getContractFormOptions(t: Translator) {
       { value: 'Payment Link', label: t('contracts.form.payment.paymentLink') },
     ],
     depositPaymentOptions: methods,
-    staffDriverOptions: [
-      { value: '', label: t('contracts.form.selectDriver') },
-      { value: 'Natilieknox', label: 'Natilieknox' },
-      { value: 'HamzaAbbasi', label: 'HamzaAbbasi' },
-    ],
-    salesAgentOptions: [noOption, { value: 'TestAdmin3', label: 'TestAdmin3' }],
     sourceOptions: [noOption, ...sourceNames.map((value) => ({ value, label: value }))],
     protectionPlans: [
       { value: 'TC', label: 'TC' },

@@ -3,7 +3,7 @@ import { isTodayOrFutureDate } from '@/utils/dates'
 import type { PageQuery } from '@/types/pagination'
 
 export const customerTypes = ['individual', 'corporate'] as const
-export const customerProfileTypes = ['individual', 'organization', 'tourist'] as const
+export const customerProfileTypes = ['individual', 'organization', 'tourist', 'driver'] as const
 export const customerResidencies = ['residential', 'gcc', 'tourist'] as const
 export const customerIdentityTypes = ['passport', 'emirates_id'] as const
 export const customerStatuses = ['active', 'inactive', 'suspended'] as const
@@ -78,6 +78,7 @@ export const customerStatsSchema = z.object({
   individual: z.number(),
   organization: z.number(),
   tourist: z.number(),
+  driver: z.number().optional().default(0),
 })
 export type CustomerStats = z.infer<typeof customerStatsSchema>
 
@@ -378,7 +379,7 @@ export function toCustomerCreateBody(values: CustomerFormValues) {
         ? {
             firstName: values.firstName.trim() || values.displayName.trim(),
             middleName: omitEmpty(values.middleName),
-            lastName: values.lastName.trim(),
+            lastName: values.lastName.trim() || values.displayName.trim(),
             dateOfBirth: omitEmpty(values.dateOfBirth),
             nationality: omitEmpty(values.nationality),
           }
@@ -451,7 +452,8 @@ export function customerToFormValues(customer?: CustomerDetail): CustomerFormVal
     customerType:
       customer?.customerType === 'organization' ||
       customer?.customerType === 'tourist' ||
-      customer?.customerType === 'individual'
+      customer?.customerType === 'individual' ||
+      customer?.customerType === 'driver'
         ? customer.customerType
         : customer?.type === 'corporate'
           ? 'organization'

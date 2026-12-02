@@ -59,12 +59,16 @@ export function useProcurementOptions() {
         ['partial', t('procurement.paymentStatus.partial')],
         ['paid', t('procurement.paymentStatus.paid')],
       ]),
-      expenseStatusOptions: opts([
-        ['draft', t('procurement.expenseStatus.draft')],
-        ['submitted', t('procurement.expenseStatus.submitted')],
-        ['approved', t('procurement.expenseStatus.approved')],
-        ['posted', t('procurement.expenseStatus.posted')],
-        ['cancelled', t('procurement.expenseStatus.cancelled')],
+      expensePaymentStatusOptions: opts([
+        ['paid', t('procurement.expensePaymentStatus.paid')],
+        ['pending', t('procurement.expensePaymentStatus.pending')],
+      ]),
+      expensePaymentTypeOptions: opts([
+        ['cash', t('procurement.expensePaymentType.cash')],
+        ['card', t('procurement.expensePaymentType.card')],
+        ['bank_transfer', t('procurement.expensePaymentType.bankTransfer')],
+        ['cheque', t('procurement.expensePaymentType.cheque')],
+        ['other', t('procurement.expensePaymentType.other')],
       ]),
       workOrderStatusOptions: opts([
         ['draft', t('procurement.workOrderStatus.draft')],

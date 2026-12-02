@@ -9,8 +9,10 @@ export function Table({
   className?: string
 }) {
   return (
-    <div className="overflow-x-auto">
-      <table className={cn('w-full border-collapse text-start text-sm', className)}>{children}</table>
+    <div className="w-full min-w-0 overflow-x-auto overscroll-x-contain">
+      <table className={cn('w-full min-w-[48rem] border-collapse text-start text-sm', className)}>
+        {children}
+      </table>
     </div>
   )
 }
@@ -40,5 +42,9 @@ export function TH({ children, className }: { children: ReactNode; className?: s
 }
 
 export function TD({ children, className }: { children: ReactNode; className?: string }) {
-  return <td className={cn('text-ink px-4 py-3 text-start align-top', className)}>{children}</td>
+  return (
+    <td className={cn('text-ink px-4 py-3 text-start align-top [overflow-wrap:anywhere]', className)}>
+      {children}
+    </td>
+  )
 }

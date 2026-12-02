@@ -7,6 +7,13 @@ export type ContractDetails = {
     // Tax report
     emirate: string
   
+    // B2B business profile (contract-level; used by ContractB2bFormDialog)
+    businessName: string
+    businessAddress: string
+    taxRegNumber: string
+    tradeLicenseNumber: string
+    tradeLicenseExpiry: string
+
     // Customer / driver
     custName: string
     custMobile: string
@@ -27,17 +34,24 @@ export type ContractDetails = {
   
     // Staff / source
     chauffeur: boolean
+    /** HR employee id (employeeCategory=driver). */
     staffDriver: string
+    staffDriverEmployeeId: string
+    staffDriverName: string
     source: string
+    /** HR employee id for the sales agent. */
     salesAgent: string
+    salesAgentEmployeeId: string
+    salesAgentName: string
     rentalType: string
   
-    // Additional driver
+    // Additional driver (saved as a customer with customerType=driver)
     addDriver: boolean
     addDriverName: string
     addDriverMobile: string
     addDriverLicense: string
     addDriverLicenseExpiry: string
+    additionalDriverCustomerId: string
   
     // Vehicle condition at handover
     mileage: string
@@ -81,6 +95,11 @@ export type ContractDetails = {
   
   export const emptyDetails = (): ContractDetails => ({
     emirate: '',
+    businessName: '',
+    businessAddress: '',
+    taxRegNumber: '',
+    tradeLicenseNumber: '',
+    tradeLicenseExpiry: '',
     custName: '',
     custMobile: '',
     custEmail: '',
@@ -99,14 +118,19 @@ export type ContractDetails = {
     residency: 'residential',
     chauffeur: false,
     staffDriver: '',
+    staffDriverEmployeeId: '',
+    staffDriverName: '',
     source: '',
     salesAgent: '',
+    salesAgentEmployeeId: '',
+    salesAgentName: '',
     rentalType: '',
     addDriver: false,
     addDriverName: '',
     addDriverMobile: '',
     addDriverLicense: '',
     addDriverLicenseExpiry: '',
+    additionalDriverCustomerId: '',
     mileage: '',
     fuel: '50',
     extraKmCharge: '',
@@ -120,7 +144,7 @@ export type ContractDetails = {
     dailyRate: '',
     amountOverride: '',
     addVat: true,
-    amountContainsVat: false,
+    amountContainsVat: true,
     advanceMethod: 'Cash',
     advanceType: 'full',
     advanceAmount: '',
@@ -162,5 +186,7 @@ export type ContractDetails = {
     signature: 'signature',
     mileageImage: 'mileageImage',
     fuelImage: 'fuelImage',
+    tradeLicenseImage: 'tradeLicenseImage',
+    lpoAttachment: 'lpoAttachment',
     documents: 'documents',
   } as const

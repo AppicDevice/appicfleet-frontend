@@ -6,6 +6,7 @@ export const employeeSchema = z.object({
   legalEntityId: z.string(),
   branchId: z.string(),
   employeeNumber: z.string(),
+  employeeCategory: z.string(),
   firstName: z.string(),
   middleName: z.string().nullable().optional(),
   lastName: z.string(),
@@ -16,6 +17,16 @@ export const employeeSchema = z.object({
   workEmail: z.string().nullable().optional(),
   personalPhone: z.union([z.string(), z.literal('[REDACTED]')]).nullable().optional(),
   workPhone: z.string().nullable().optional(),
+  address: z.union([z.string(), z.literal('[REDACTED]')]).nullable().optional(),
+  drivingLicenseNumber: z.union([z.string(), z.literal('[REDACTED]')]).nullable().optional(),
+  emiratesId: z.union([z.string(), z.literal('[REDACTED]')]).nullable().optional(),
+  emiratesExpiryDate: z
+    .union([z.string(), z.literal('[REDACTED]')])
+    .nullable()
+    .optional(),
+  placeOfIssue: z.union([z.string(), z.literal('[REDACTED]')]).nullable().optional(),
+  dateOfIssue: z.union([z.string(), z.literal('[REDACTED]')]).nullable().optional(),
+  dateOfExpiry: z.union([z.string(), z.literal('[REDACTED]')]).nullable().optional(),
   status: z.string(),
   employmentType: z.string(),
   jobTitle: z.string().nullable().optional(),
@@ -64,6 +75,7 @@ export type Position = z.infer<typeof positionSchema>
 
 export const hrDocumentSchema = z.object({
   id: z.string(),
+  organizationId: z.string().optional(),
   employeeId: z.string(),
   documentType: z.string(),
   documentNumber: z.string().nullable().optional(),
@@ -77,3 +89,24 @@ export const hrDocumentSchema = z.object({
 })
 
 export type HrDocument = z.infer<typeof hrDocumentSchema>
+
+export const employeeStatsSchema = z.object({
+  total: z.number(),
+  active: z.number(),
+  drivers: z.number(),
+  staff: z.number(),
+  admins: z.number(),
+})
+
+export type EmployeeStats = z.infer<typeof employeeStatsSchema>
+
+export type EmployeeDocumentUpload = {
+  documentType: 'SIGNATURE' | 'DRIVING_LICENSE' | 'PASSPORT'
+  filename: string
+  mimeType: string
+  contentBase64: string
+  documentNumber?: string
+  issuedOn?: string
+  expiresOn?: string
+  issuingAuthority?: string
+}

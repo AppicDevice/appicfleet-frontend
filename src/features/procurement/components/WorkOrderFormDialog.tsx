@@ -68,7 +68,7 @@ export function WorkOrderFormDialog({ open, onClose, onSubmit }: Props) {
         <Select label={t('procurement.fields.vendor')} value={vendorId} onChange={(e) => setVendorId(e.target.value)} options={vendorOptions} />
         <Select label={t('procurement.fields.serviceType')} value={serviceType} onChange={(e) => setServiceType(e.target.value)} options={options.serviceTypeOptions} />
         <Select label={t('procurement.fields.priority')} value={priority} onChange={(e) => setPriority(e.target.value)} options={options.priorityOptions} />
-        <Input label={t('procurement.fields.estimatedCost')} value={estimatedCost} onChange={(e) => setEstimatedCost(e.target.value)} dir="ltr" />
+        <Input label={t('procurement.fields.estimatedCost')} value={estimatedCost} onChange={(e) => setEstimatedCost(e.target.value)} numeric="decimal" dir="ltr" />
         <Input className="md:col-span-2" label={t('procurement.fields.description')} value={description} onChange={(e) => setDescription(e.target.value)} />
         <Textarea className="md:col-span-2" label={t('procurement.fields.notes')} value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>

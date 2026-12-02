@@ -228,6 +228,7 @@ export function RefundFormDialog({ open, onClose, onSubmit }: Props) {
           label={t('charges.fields.amount')}
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
+          numeric="decimal"
           dir="ltr"
           required
         />

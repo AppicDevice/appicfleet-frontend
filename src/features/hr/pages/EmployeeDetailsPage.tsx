@@ -29,7 +29,9 @@ export function EmployeeDetailsPage() {
   const [error, setError] = useState<string | undefined>()
 
   useDocumentTitle(
-    query.data ? `${query.data.firstName} ${query.data.lastName}` : t('hr.employees.title'),
+    query.data
+      ? [query.data.firstName, query.data.middleName, query.data.lastName].filter(Boolean).join(' ')
+      : t('hr.employees.title'),
   )
 
   return (
@@ -46,7 +48,9 @@ export function EmployeeDetailsPage() {
       {(employee) => (
         <div className="grid gap-6">
           <PageHeader
-            title={`${employee.firstName} ${employee.lastName}`}
+            title={[employee.firstName, employee.middleName, employee.lastName]
+              .filter(Boolean)
+              .join(' ')}
             description={employee.employeeNumber}
             action={
               can(PERMISSIONS.hrEmployeeStatusManage) ? (

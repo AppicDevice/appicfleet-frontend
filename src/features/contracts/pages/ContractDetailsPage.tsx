@@ -18,9 +18,15 @@ import {
   useLazyGetContractDocumentContentQuery,
   useUpdateContractMutation,
 } from '@/features/contracts/api/contractsApi'
+import { ContractB2bFormDialog } from '@/features/contracts/components/ContractB2bFormDialog'
 import { ContractFormDialog } from '@/features/contracts/components/ContractFormDialog'
 import { useContractOptions } from '@/features/contracts/hooks/useContractOptions'
 import type { ContractWriteBody } from '@/features/contracts/schemas/contract.schema'
+import {
+  isB2bFormContractType,
+  isB2cFormContractType,
+  isLeaseFormContractType,
+} from '@/features/contracts/utils/contractTypeGuards'
 import { formatInZone } from '@/features/bookings/utils/zonedTime'
 import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
@@ -96,8 +102,9 @@ export function ContractDetailsPage() {
             description={contract.customerName}
             action={
               <div className="flex flex-wrap gap-2">
-                {(contract.status === 'draft' && canUpdate && can(PERMISSIONS.contractActivate)) ||
-                (contract.status === 'active' && canUpdate) ? (
+                {isLeaseFormContractType(contract.type) &&
+                ((contract.status === 'draft' && canUpdate && can(PERMISSIONS.contractActivate)) ||
+                  (contract.status === 'active' && canUpdate)) ? (
                   <Button type="button" variant="secondary" onClick={() => setEditing(true)}>
                     {t('common.edit')}
                   </Button>
@@ -126,12 +133,35 @@ export function ContractDetailsPage() {
               </Item>
               <Item label={t('contracts.columns.vehicle')}>
                 {contract.currentVehicleId ? (
-                  <Link className="text-brand font-medium hover:underline" dir="ltr" to={`${appConfig.routes.vehicles}/${encodeURIComponent(contract.currentVehicleId)}`}>{contract.currentPlate}</Link>
+                  <Link className="text-brand font-medium hover:underline" to={`${appConfig.routes.vehicles}/${encodeURIComponent(contract.currentVehicleId)}`}>
+                    {contract.vehicleName || contract.currentPlate}
+                  </Link>
                 ) : t('common.notSet')}
               </Item>
               <Item label={t('contracts.columns.start')}><span dir="ltr">{formatInZone(contract.startsAt, zone, locale)}</span></Item>
               <Item label={t('contracts.columns.end')}><span dir="ltr">{formatInZone(contract.endsAt, zone, locale)}</span></Item>
               {contract.driverName ? <Item label={t('contracts.form.driver')}>{contract.driverName}</Item> : null}
+              {contract.additionalDriverCustomerId || contract.details?.addDriverName ? (
+                <Item label={t('contracts.form.additionalDriver')}>
+                  {contract.additionalDriverCustomerId ? (
+                    <Link
+                      className="text-brand font-medium hover:underline"
+                      to={`${appConfig.routes.customers}/${encodeURIComponent(contract.additionalDriverCustomerId)}`}
+                    >
+                      {displayDetail(contract.details?.addDriverName) || t('customers.types.driver')}
+                    </Link>
+                  ) : (
+                    displayDetail(contract.details?.addDriverName)
+                  )}
+                </Item>
+              ) : null}
+              {contract.staffDriverEmployeeId || contract.details?.staffDriverName ? (
+                <Item label={t('contracts.form.staffDriver')}>
+                  {displayDetail(contract.details?.staffDriverName) ||
+                    contract.staffDriverEmployeeId ||
+                    displayDetail(contract.details?.staffDriver)}
+                </Item>
+              ) : null}
               {contract.details?.grandTotal ? (
                 <Item label={t('contracts.form.total')}>
                   <span dir="ltr">
@@ -247,8 +277,18 @@ export function ContractDetailsPage() {
             </ol>
           </Section>
 
-          {editing ? (
+          {editing && isB2cFormContractType(contract.type) ? (
             <ContractFormDialog
+              open
+              contract={contract}
+              onClose={() => setEditing(false)}
+              onSubmit={async (body: ContractWriteBody) => {
+                return updateContract({ id: contract.id, body }).unwrap()
+              }}
+            />
+          ) : null}
+          {editing && isB2bFormContractType(contract.type) ? (
+            <ContractB2bFormDialog
               open
               contract={contract}
               onClose={() => setEditing(false)}
@@ -287,15 +327,29 @@ export function ContractDetailsPage() {
             >
               {dialog === 'extend' ? <Input label={t('contracts.form.returnDate')} type="datetime-local" value={extra} onChange={(event) => setExtra(event.target.value)} required /> : null}
               {dialog === 'replace' || dialog === 'amend' || dialog === 'sign' || dialog === 'terms' ? (
-                <Input label={dialog === 'replace' ? t('contracts.form.vehicleId') : dialog === 'amend' ? t('contracts.form.unitAmount') : dialog === 'sign' ? t('contracts.form.signer') : t('contracts.form.terms')} value={extra} onChange={(event) => setExtra(event.target.value)} required />
+                <Input
+                  label={
+                    dialog === 'replace'
+                      ? t('contracts.form.vehicleId')
+                      : dialog === 'amend'
+                        ? t('contracts.form.unitAmount')
+                        : dialog === 'sign'
+                          ? t('contracts.form.signer')
+                          : t('contracts.form.terms')
+                  }
+                  value={extra}
+                  onChange={(event) => setExtra(event.target.value)}
+                  numeric={dialog === 'amend' ? 'decimal' : undefined}
+                  required
+                />
               ) : null}
               {dialog === 'cancel' || dialog === 'replace' || dialog === 'amend' || dialog === 'handover' || dialog === 'return' ? (
                 <Input label={t('contracts.form.reason')} value={reason} onChange={(event) => setReason(event.target.value)} required={dialog !== 'handover' && dialog !== 'return'} />
               ) : null}
               {dialog === 'handover' || dialog === 'return' ? (
                 <>
-                  <Input label={t('contracts.form.mileage')} value={mileage} onChange={(event) => setMileage(event.target.value)} />
-                  <Input label={t('contracts.form.fuel')} value={fuel} onChange={(event) => setFuel(event.target.value)} />
+                  <Input label={t('contracts.form.mileage')} value={mileage} onChange={(event) => setMileage(event.target.value)} numeric="integer" />
+                  <Input label={t('contracts.form.fuel')} value={fuel} onChange={(event) => setFuel(event.target.value)} numeric="integer" />
                 </>
               ) : null}
               <div className="flex justify-end gap-2">

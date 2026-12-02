@@ -15,8 +15,17 @@ export const vendorSchema = z.object({
   status: z.string(),
   phone: z.string().optional(),
   email: z.string().optional(),
+  addressLine1: z.string().optional(),
+  city: z.string().optional(),
+  country: z.string().optional(),
   paymentTerms: z.string(),
   taxRegistration: z.string().optional(),
+  isVatRegistered: z.boolean().optional(),
+  licenseExpiresOn: iso.optional(),
+  vatCertificateFileName: z.string().optional(),
+  vatCertificateKey: z.string().optional(),
+  vatCertificateDataUrl: z.string().optional(),
+  vatCertificateMimeType: z.string().optional(),
   notes: z.string().optional(),
   createdAt: iso,
   updatedAt: iso,
@@ -186,42 +195,42 @@ export type VendorBillDetail = z.infer<typeof vendorBillDetailSchema>
 export const expenseSchema = z.object({
   id: z.string(),
   documentNumber: z.string().optional(),
+  receiptNumber: z.string().optional(),
   organizationId: z.string(),
   legalEntityId: z.string(),
   branchId: z.string(),
   categoryCode: z.string(),
+  categoryName: z.string().optional(),
   vendorId: z.string().optional(),
   vendorName: z.string().optional(),
   vehicleId: z.string().optional(),
   vehiclePlate: z.string().optional(),
   contractId: z.string().optional(),
+  expenseByEmployeeId: z.string().optional(),
+  expenseByName: z.string().optional(),
   currency: z.string(),
   expenseDate: iso,
+  expiresOn: iso.optional(),
   description: z.string(),
-  status: z.string(),
+  paymentStatus: z.string().optional(),
+  paymentType: z.string().optional(),
+  addVat: z.boolean().optional(),
+  amountContainsVat: z.boolean().optional(),
+  addToVehiclePnL: z.boolean().optional(),
+  emirate: z.string().optional(),
   amount: money,
   taxRatePercent: money,
   taxAmount: money,
   totalAmount: money,
   notes: z.string().optional(),
+  attachmentKey: z.string().optional(),
+  additionalAttachmentKeys: z.array(z.string()).optional(),
   createdAt: iso,
   updatedAt: iso,
 })
 export type Expense = z.infer<typeof expenseSchema>
 
-export const expenseDetailSchema = expenseSchema.extend({
-  history: z
-    .array(
-      z.object({
-        id: z.string(),
-        fromStatus: z.string().optional(),
-        toStatus: z.string(),
-        reason: z.string().optional(),
-        createdAt: iso.optional(),
-      }),
-    )
-    .optional(),
-})
+export const expenseDetailSchema = expenseSchema
 export type ExpenseDetail = z.infer<typeof expenseDetailSchema>
 
 export const workOrderSchema = z.object({
@@ -321,12 +330,21 @@ export type VendorWriteBody = {
   legalEntityId: string
   branchId: string
   name: string
-  vendorType: string
+  vendorType?: string
   partyKind?: string
   phone?: string
   email?: string
+  addressLine1?: string
+  city?: string
+  country?: string
   paymentTerms?: string
   taxRegistration?: string
+  isVatRegistered?: boolean
+  licenseExpiresOn?: string
+  vatCertificateFileName?: string
+  vatCertificateKey?: string
+  vatCertificateDataUrl?: string
+  vatCertificateMimeType?: string
   notes?: string
   contacts?: Array<{ role: string; name: string; phone?: string; email?: string; isPrimary?: boolean }>
 }
@@ -369,18 +387,38 @@ export type VendorBillWriteBody = {
 }
 
 export type ExpenseWriteBody = {
+  organizationId?: string
   legalEntityId: string
   branchId: string
   categoryCode: string
+  categoryName?: string
+  receiptNumber?: string
   vendorId?: string
   vehicleId?: string
   contractId?: string
+  expenseByEmployeeId?: string
+  expenseByName?: string
   currency?: string
   expenseDate: string
+  expiresOn?: string
   description: string
   amount: string
   taxRatePercent?: string
+  addVat?: boolean
+  amountContainsVat?: boolean
+  addToVehiclePnL?: boolean
+  paymentStatus?: string
+  paymentType?: string
+  emirate?: string
   notes?: string
+  attachmentKey?: string
+  additionalAttachmentKeys?: string[]
+}
+
+export type ExpenseCategoryWriteBody = {
+  organizationId?: string
+  name: string
+  code?: string
 }
 
 export type WorkOrderWriteBody = {

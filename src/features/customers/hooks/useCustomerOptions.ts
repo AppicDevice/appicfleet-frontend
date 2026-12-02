@@ -15,6 +15,7 @@ export function useCustomerOptions() {
     { value: 'individual', label: t('customers.types.individual') },
     { value: 'organization', label: t('customers.types.organization') },
     { value: 'tourist', label: t('customers.types.tourist') },
+    { value: 'driver', label: t('customers.types.driver') },
   ]
   const residencyOptions: readonly Option[] = [
     { value: 'residential', label: t('customers.residencies.residential') },

@@ -127,7 +127,7 @@ export function AttendancePage() {
           const items = (data.items ?? []) as Array<Record<string, unknown>>
           return (
             <div className="overflow-x-auto rounded-lg border border-border">
-              <table className="w-full table-fixed border-collapse text-sm">
+              <table className="w-full min-w-[48rem] table-auto border-collapse text-sm">
                 <thead className="bg-muted/40 text-left">
                   <tr>
                     <th className="p-3 font-medium">{t('workforce.attendance.businessDate')}</th>

@@ -1,4 +1,5 @@
-import { Link, useParams } from 'react-router'
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
 import { PERMISSIONS, procurementDirectoryRoles } from '@/app/router/access'
 import { useAppSelector } from '@/app/hooks'
 import { QueryState } from '@/components/feedback/QueryState'
@@ -8,60 +9,119 @@ import { StatusBadge } from '@/components/ui/StatusBadge'
 import { appConfig } from '@/config/app.config'
 import { hasAnyRole } from '@/features/auth/access'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
-import { useExpenseActionMutation, useGetExpenseQuery } from '@/features/procurement/api/procurementApi'
+import {
+  useGetExpenseQuery,
+  useUpdateExpenseMutation,
+} from '@/features/procurement/api/procurementApi'
+import { DeleteExpenseDialog } from '@/features/procurement/components/DeleteExpenseDialog'
+import { ExpenseFormDialog } from '@/features/procurement/components/ExpenseFormDialog'
 import { useProcurementOptions } from '@/features/procurement/hooks/useProcurementOptions'
+import type { ExpenseWriteBody } from '@/features/procurement/schemas/procurement.schema'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
 
 export function ExpenseDetailsPage() {
   const { t } = useTranslation()
+  const navigate = useNavigate()
   const { expenseId = '' } = useParams()
   const options = useProcurementOptions()
   const { can } = usePermissions()
   const roles = useAppSelector((state) => state.auth.user?.roles)
   const query = useGetExpenseQuery(expenseId, { skip: !expenseId })
-  const [action, actionState] = useExpenseActionMutation()
+  const [updateExpense] = useUpdateExpenseMutation()
+  const [editing, setEditing] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   useDocumentTitle(query.data?.documentNumber ?? t('procurement.expenses.title'))
   const roleOk = hasAnyRole(roles, procurementDirectoryRoles)
+  const canUpdate = can(PERMISSIONS.expenseEdit) || roleOk
+  const canDelete = can(PERMISSIONS.expenseDelete) || roleOk
 
   return (
-    <QueryState data={query.data} isLoading={query.isLoading} error={query.error} onRetry={query.refetch} isEmpty={(d) => !d.id} emptyTitle={t('procurement.expenses.notFound')}>
+    <QueryState
+      data={query.data}
+      isLoading={query.isLoading}
+      error={query.error}
+      onRetry={query.refetch}
+      isEmpty={(d) => !d.id}
+      emptyTitle={t('procurement.expenses.notFound')}
+    >
       {(expense) => (
         <div className="space-y-6">
           <PageHeader
-            title={expense.documentNumber ?? t('procurement.draftLabel')}
+            title={expense.documentNumber ?? expense.receiptNumber ?? t('procurement.expenses.title')}
             description={expense.description}
             action={
               <div className="flex flex-wrap gap-2">
-                {expense.status === 'draft' && (can(PERMISSIONS.expenseSubmit) || roleOk) ? (
-                  <Button disabled={actionState.isLoading} onClick={() => void action({ id: expense.id, action: 'submit' })}>{t('procurement.actions.submit')}</Button>
+                {canUpdate ? (
+                  <Button type="button" variant="secondary" onClick={() => setEditing(true)}>
+                    {t('common.edit')}
+                  </Button>
                 ) : null}
-                {expense.status === 'submitted' && (can(PERMISSIONS.expenseApprove) || roleOk) ? (
-                  <Button disabled={actionState.isLoading} onClick={() => void action({ id: expense.id, action: 'approve' })}>{t('procurement.actions.approve')}</Button>
+                {canDelete ? (
+                  <Button type="button" variant="danger" onClick={() => setDeleting(true)}>
+                    {t('common.delete')}
+                  </Button>
                 ) : null}
-                {expense.status === 'approved' && (can(PERMISSIONS.expensePost) || roleOk) ? (
-                  <Button disabled={actionState.isLoading} onClick={() => void action({ id: expense.id, action: 'post' })}>{t('procurement.actions.post')}</Button>
-                ) : null}
-                <Link to={appConfig.routes.expenses} className="text-brand self-center text-sm font-medium">{t('common.back')}</Link>
+                <Link to={appConfig.routes.expenses} className="text-brand self-center text-sm font-medium">
+                  {t('common.back')}
+                </Link>
               </div>
             }
           />
           <div className="grid gap-4 md:grid-cols-3">
-            <div><p className="text-muted text-sm">{t('common.status')}</p><StatusBadge value={expense.status} options={options.expenseStatusOptions} /></div>
-            <div><p className="text-muted text-sm">{t('procurement.fields.category')}</p><p>{expense.categoryCode}</p></div>
-            <div><p className="text-muted text-sm">{t('procurement.columns.total')}</p><p dir="ltr">{expense.currency} {expense.totalAmount}</p></div>
+            <div>
+              <p className="text-muted text-sm">{t('procurement.fields.paymentStatus')}</p>
+              {expense.paymentStatus ? (
+                <StatusBadge value={expense.paymentStatus} options={options.expensePaymentStatusOptions} />
+              ) : (
+                <p>{t('common.notSetDash')}</p>
+              )}
+            </div>
+            <div>
+              <p className="text-muted text-sm">{t('procurement.fields.category')}</p>
+              <p>{expense.categoryName || expense.categoryCode}</p>
+            </div>
+            <div>
+              <p className="text-muted text-sm">{t('procurement.columns.total')}</p>
+              <p dir="ltr">
+                {expense.currency} {expense.totalAmount}
+              </p>
+            </div>
           </div>
-          <section className="space-y-2">
-            <h2 className="text-lg font-semibold">{t('procurement.sections.timeline')}</h2>
-            <ul className="space-y-2">
-              {(expense.history ?? []).map((event) => (
-                <li key={event.id} className="border-border border-b py-2 text-sm">
-                  <StatusBadge value={event.toStatus} options={options.expenseStatusOptions} />
-                  <span className="text-muted ms-2" dir="ltr">{event.createdAt}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
+          <div className="grid gap-4 md:grid-cols-3">
+            <div>
+              <p className="text-muted text-sm">{t('procurement.fields.vehicle')}</p>
+              <p dir="ltr">{expense.vehiclePlate || t('common.notSetDash')}</p>
+            </div>
+            <div>
+              <p className="text-muted text-sm">{t('procurement.fields.supplier')}</p>
+              <p>{expense.vendorName || t('common.notSetDash')}</p>
+            </div>
+            <div>
+              <p className="text-muted text-sm">{t('procurement.fields.expenseDate')}</p>
+              <p dir="ltr">{expense.expenseDate.slice(0, 10)}</p>
+            </div>
+          </div>
+
+          {editing ? (
+            <ExpenseFormDialog
+              open
+              expense={expense}
+              onClose={() => setEditing(false)}
+              onSubmit={async (body: ExpenseWriteBody) => {
+                await updateExpense({ id: expense.id, body }).unwrap()
+                setEditing(false)
+              }}
+            />
+          ) : null}
+
+          <DeleteExpenseDialog
+            open={deleting}
+            expenseId={expense.id}
+            expenseLabel={expense.documentNumber ?? expense.receiptNumber ?? expense.description}
+            onClose={() => setDeleting(false)}
+            onDeleted={() => navigate(appConfig.routes.expenses)}
+          />
         </div>
       )}
     </QueryState>

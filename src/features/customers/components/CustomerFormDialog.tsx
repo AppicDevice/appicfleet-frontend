@@ -505,6 +505,7 @@ export function CustomerFormDialog({
                 { value: 'individual', label: t('customers.types.individual') },
                 { value: 'organization', label: t('customers.types.organization') },
                 { value: 'tourist', label: t('customers.types.tourist') },
+                { value: 'driver', label: t('customers.types.driver') },
               ]}
               {...form.register('customerType')}
             />

@@ -13,7 +13,7 @@ import { FilterDropdown } from '@/components/ui/FilterDropdown'
 import {
   DownloadIcon,
   EyeIcon,
-  MoreHorizontalIcon,
+  PencilIcon,
   PlusIcon,
 } from '@/components/ui/icons'
 import { Pagination } from '@/components/ui/Pagination'
@@ -25,19 +25,26 @@ import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
 import { formatInZone } from '@/features/bookings/utils/zonedTime'
 import {
   useCreateContractMutation,
+  useGetContractQuery,
   useGetContractStatsQuery,
   useGetContractsQuery,
   useUpdateContractMutation,
 } from '@/features/contracts/api/contractsApi'
+import { ContractB2bFormDialog } from '@/features/contracts/components/ContractB2bFormDialog'
 import { ContractFormDialog } from '@/features/contracts/components/ContractFormDialog'
 import { ContractStatCards } from '@/features/contracts/components/ContractStatCards'
 import { useContractOptions } from '@/features/contracts/hooks/useContractOptions'
 import {
-  contractTypes,
   type Contract,
   type ContractStats,
   type ContractWriteBody,
 } from '@/features/contracts/schemas/contract.schema'
+import {
+  isB2bFormContractType,
+  isB2cFormContractType,
+  isLeaseFormContractType,
+  type LeaseFormContractType,
+} from '@/features/contracts/utils/contractTypeGuards'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useSearchPagination } from '@/hooks/useSearchPagination'
 import { useTranslation } from '@/i18n'
@@ -58,7 +65,7 @@ function exportCsv(
       row.contractNumber,
       row.customerName ?? '',
       labelOfType(row.type),
-      row.currentPlate ?? '',
+      row.vehicleName || row.currentPlate || '',
       row.startsAt,
       row.endsAt,
       labelOfStatus(row.status),
@@ -78,10 +85,6 @@ function exportCsv(
   URL.revokeObjectURL(url)
 }
 
-function isContractType(value: string): value is (typeof contractTypes)[number] {
-  return (contractTypes as readonly string[]).includes(value)
-}
-
 export function ContractsPage() {
   const { t, locale } = useTranslation()
   useDocumentTitle(t('contracts.title'))
@@ -93,14 +96,19 @@ export function ContractsPage() {
   const [status, setStatus] = useState('')
   const [type, setType] = useState('')
   const [branchId, setBranchId] = useState('')
-  const [creating, setCreating] = useState<(typeof contractTypes)[number] | null>(null)
-  const [menuId, setMenuId] = useState<string | null>(null)
+  const [creating, setCreating] = useState<LeaseFormContractType | null>(null)
+  const [editId, setEditId] = useState<string | null>(null)
+  const createTypeOptions = options.typeOptions.filter((option) =>
+    isLeaseFormContractType(option.value),
+  )
   const [notice, setNotice] = useState<string>()
   const [createContract] = useCreateContractMutation()
   const [updateContract] = useUpdateContractMutation()
+  const staff = hasAnyRole(roles, contractDirectoryRoles)
+  const canUpdate = can(PERMISSIONS.contractUpdate) || staff
+  const canActivate = can(PERMISSIONS.contractActivate)
   const canCreate =
-    (can(PERMISSIONS.contractCreate) || hasAnyRole(roles, contractDirectoryRoles)) &&
-    can(PERMISSIONS.contractActivate)
+    (can(PERMISSIONS.contractCreate) || staff) && canActivate
 
   const query = useGetContractsQuery({
     page,
@@ -116,6 +124,10 @@ export function ContractsPage() {
     search: search || undefined,
     type: type || undefined,
     branchId: branchId || undefined,
+  })
+  const editQuery = useGetContractQuery(editId ?? '', {
+    skip: !editId,
+    refetchOnMountOrArgChange: true,
   })
 
   useEffect(() => {
@@ -166,8 +178,8 @@ export function ContractsPage() {
       header: t('contracts.columns.vehicle'),
       cell: (row) =>
         row.currentVehicleId ? (
-          <Link to={vehiclePath(row.currentVehicleId)} className="text-brand font-medium" dir="ltr">
-            {row.currentPlate ?? t('contracts.form.openVehicle')}
+          <Link to={vehiclePath(row.currentVehicleId)} className="text-brand font-medium">
+            {row.vehicleName || row.currentPlate || t('contracts.form.openVehicle')}
           </Link>
         ) : (
           t('common.notSet')
@@ -196,34 +208,29 @@ export function ContractsPage() {
     {
       id: 'actions',
       header: t('common.actions'),
-      className: 'w-14 text-end',
+      className: 'w-24 text-end whitespace-nowrap',
       cell: (row) => (
-        <div className="relative flex justify-end">
-          <button
-            type="button"
-            className="text-muted hover:bg-control hover:text-ink inline-flex size-8 items-center justify-center rounded-lg"
-            aria-label={t('common.actions')}
-            onClick={(event) => {
-              event.stopPropagation()
-              setMenuId((current) => (current === row.id ? null : row.id))
-            }}
+        <div className="inline-flex items-center justify-end gap-1">
+          <Link
+            to={detailPath(row.id)}
+            className="text-muted hover:bg-control hover:text-brand inline-flex size-8 items-center justify-center rounded-lg"
+            aria-label={t('contracts.actions.view')}
+            title={t('contracts.actions.view')}
           >
-            <MoreHorizontalIcon className="size-4" />
-          </button>
-          {menuId === row.id ? (
-            <div
-              className="border-line bg-surface shadow-card absolute end-0 top-9 z-20 min-w-40 overflow-hidden rounded-xl border py-1"
-              onClick={(event) => event.stopPropagation()}
+            <EyeIcon className="size-4" />
+          </Link>
+          {isLeaseFormContractType(row.type) &&
+          ((row.status === 'draft' && canUpdate && canActivate) ||
+            (row.status === 'active' && canUpdate)) ? (
+            <button
+              type="button"
+              className="text-muted hover:bg-control hover:text-ink inline-flex size-8 cursor-pointer items-center justify-center rounded-lg"
+              aria-label={t('contracts.actions.edit')}
+              title={t('contracts.actions.edit')}
+              onClick={() => setEditId(row.id)}
             >
-              <Link
-                to={detailPath(row.id)}
-                className="text-ink hover:bg-control flex w-full items-center gap-2.5 px-3.5 py-2.5 text-start text-sm"
-                onClick={() => setMenuId(null)}
-              >
-                <EyeIcon className="text-muted size-4 shrink-0" />
-                {t('contracts.actions.view')}
-              </Link>
-            </div>
+              <PencilIcon className="size-4" />
+            </button>
           ) : null}
         </div>
       ),
@@ -313,9 +320,12 @@ export function ContractsPage() {
           </Button>
           {canCreate ? (
             <Dropdown
-              options={options.typeOptions.map((option) => ({ label: option.label, value: option.value }))}
+              options={createTypeOptions.map((option) => ({
+                label: option.label,
+                value: option.value,
+              }))}
               onSelect={(value) => {
-                if (isContractType(value)) setCreating(value)
+                if (isLeaseFormContractType(value)) setCreating(value)
               }}
             >
               <Button type="button">
@@ -341,7 +351,6 @@ export function ContractsPage() {
           <div className="grid min-w-0 gap-3">
             <div
               className={cn('border-line bg-surface shadow-card min-w-0 overflow-x-auto rounded-2xl border')}
-              onClick={() => menuId && setMenuId(null)}
             >
               <DataTable columns={columns} rows={data.items} rowKey={(row) => row.id} />
             </div>
@@ -350,13 +359,61 @@ export function ContractsPage() {
         )}
       </QueryState>
 
-      {creating ? (
+      {creating && isB2cFormContractType(creating) ? (
         <ContractFormDialog
           open
           initialType={creating}
           onClose={() => setCreating(null)}
           onSubmit={save}
         />
+      ) : null}
+      {creating && isB2bFormContractType(creating) ? (
+        <ContractB2bFormDialog
+          open
+          initialType={creating}
+          onClose={() => setCreating(null)}
+          onSubmit={save}
+        />
+      ) : null}
+      {editId ? (
+        <div className="grid gap-3">
+          <div className="flex justify-end">
+            <Button type="button" variant="secondary" onClick={() => setEditId(null)}>
+              {t('common.cancel')}
+            </Button>
+          </div>
+          <QueryState
+            data={editQuery.data}
+            isLoading={editQuery.isLoading}
+            isFetching={editQuery.isFetching && !editQuery.isLoading}
+            error={editQuery.error}
+            onRetry={editQuery.refetch}
+            isEmpty={() => false}
+            emptyTitle=""
+          >
+            {(contract) =>
+              isB2cFormContractType(contract.type) ? (
+                <ContractFormDialog
+                  key={contract.id}
+                  open
+                  contract={contract}
+                  onClose={() => setEditId(null)}
+                  onSubmit={(body) => save(body, contract.id)}
+                />
+              ) : isB2bFormContractType(contract.type) ? (
+                <ContractB2bFormDialog
+                  key={contract.id}
+                  open
+                  contract={contract}
+                  onClose={() => setEditId(null)}
+                  onSubmit={(body) => save(body, contract.id)}
+                />
+              ) : (
+                <Alert tone="info">{t('contracts.form.leaseOnlyModal')}</Alert>
+              )
+            }
+          </QueryState>
+        </div>
       ) : null}
     </>
   )

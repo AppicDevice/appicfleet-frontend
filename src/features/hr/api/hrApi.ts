@@ -1,7 +1,11 @@
 import { API_ENDPOINTS } from '@/config/constants'
+import { env } from '@/config/env'
 import {
   departmentSchema,
   employeeSchema,
+  employeeStatsSchema,
+  type EmployeeDocumentUpload,
+  type EmployeeStats,
   hrDocumentSchema,
   positionSchema,
   type Department,
@@ -12,6 +16,7 @@ import {
 import { baseApi } from '@/lib/api/baseApi'
 import { parseResource, unwrapEnvelope } from '@/lib/api/envelope'
 import { buildListParams } from '@/lib/api/params'
+import { isRecord } from '@/lib/utils/typeGuards'
 import { z } from 'zod'
 
 const employeeListSchema = z.object({
@@ -46,6 +51,11 @@ const documentListSchema = z.object({
   totalPages: z.number().optional(),
 })
 
+function readAccessToken(state: unknown): string | null {
+  if (!isRecord(state) || !isRecord(state.auth)) return null
+  return typeof state.auth.accessToken === 'string' ? state.auth.accessToken : null
+}
+
 export const hrApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     getHrSummary: builder.query<Record<string, unknown>, void>({
@@ -60,10 +70,12 @@ export const hrApi = baseApi.injectEndpoints({
         pageSize?: number
         search?: string
         status?: string
+        organizationId?: string
         branchId?: string
         departmentId?: string
         positionId?: string
         employmentType?: string
+        employeeCategory?: string
       }
     >({
       query: (query) => ({
@@ -72,6 +84,15 @@ export const hrApi = baseApi.injectEndpoints({
       }),
       transformResponse: (response: unknown) =>
         parseResource(employeeListSchema, response, 'hr.loadError'),
+      providesTags: ['HrEmployees'],
+    }),
+    getEmployeeStats: builder.query<EmployeeStats, { search?: string; branchId?: string }>({
+      query: (query) => ({
+        url: `${API_ENDPOINTS.hr}/employees/stats`,
+        params: buildListParams(query as never),
+      }),
+      transformResponse: (response: unknown) =>
+        parseResource(employeeStatsSchema, response, 'hr.loadError'),
       providesTags: ['HrEmployees'],
     }),
     getEmployee: builder.query<Employee, string>({
@@ -86,9 +107,24 @@ export const hrApi = baseApi.injectEndpoints({
         legalEntityId: string
         branchId: string
         firstName: string
+        middleName?: string
         lastName: string
         workEmail?: string
+        personalPhone?: string
+        employeeCategory?: string
+        address?: string
+        drivingLicenseNumber?: string
+        emiratesId?: string
+        emiratesExpiryDate?: string
+        dateOfBirth?: string
+        nationality?: string
+        placeOfIssue?: string
+        dateOfIssue?: string
+        dateOfExpiry?: string
+        createLoginAccount?: boolean
+        password?: string
         employmentType?: string
+        jobTitle?: string
         departmentId?: string
         positionId?: string
         hireDate?: string
@@ -98,6 +134,17 @@ export const hrApi = baseApi.injectEndpoints({
       transformResponse: (response: unknown) =>
         parseResource(employeeSchema, response, 'hr.loadError'),
       invalidatesTags: ['HrEmployees', 'HrSummary'],
+    }),
+    deleteEmployee: builder.mutation<Employee, string>({
+      query: (id) => ({ url: `${API_ENDPOINTS.hr}/employees/${encodeURIComponent(id)}`, method: 'DELETE' }),
+      transformResponse: (response: unknown) =>
+        parseResource(employeeSchema, response, 'hr.loadError'),
+      invalidatesTags: (_result, _error, id) => [
+        'HrEmployees',
+        'HrSummary',
+        { type: 'HrEmployee', id },
+        'HrDocuments',
+      ],
     }),
     updateEmployee: builder.mutation<Employee, { id: string; body: Record<string, unknown> }>({
       query: ({ id, body }) => ({
@@ -122,13 +169,68 @@ export const hrApi = baseApi.injectEndpoints({
         parseResource(employeeSchema, response, 'hr.loadError'),
       invalidatesTags: (_r, _e, arg) => ['HrEmployees', { type: 'HrEmployee', id: arg.id }, 'HrSummary'],
     }),
-    getEmployeeDocuments: builder.query<z.infer<typeof documentListSchema>, { employeeId: string }>({
-      query: ({ employeeId }) => ({
+    getEmployeeDocuments: builder.query<
+      z.infer<typeof documentListSchema>,
+      { employeeId: string; pageSize?: number }
+    >({
+      query: ({ employeeId, pageSize }) => ({
         url: `${API_ENDPOINTS.hr}/employees/${employeeId}/documents`,
+        params: buildListParams({ pageSize }),
       }),
       transformResponse: (response: unknown) =>
         parseResource(documentListSchema, response, 'hr.loadError'),
       providesTags: ['HrDocuments'],
+    }),
+    uploadEmployeeDocument: builder.mutation<
+      HrDocument,
+      { employeeId: string; body: EmployeeDocumentUpload }
+    >({
+      query: ({ employeeId, body }) => ({
+        url: `${API_ENDPOINTS.hr}/employees/${encodeURIComponent(employeeId)}/documents`,
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (response: unknown) =>
+        parseResource(hrDocumentSchema, response, 'hr.loadError'),
+      invalidatesTags: ['HrDocuments'],
+    }),
+    archiveEmployeeDocument: builder.mutation<
+      HrDocument,
+      { employeeId: string; documentId: string }
+    >({
+      query: ({ employeeId, documentId }) => ({
+        url: `${API_ENDPOINTS.hr}/employees/${encodeURIComponent(employeeId)}/documents/${encodeURIComponent(documentId)}/archive`,
+        method: 'POST',
+      }),
+      transformResponse: (response: unknown) =>
+        parseResource(hrDocumentSchema, response, 'hr.loadError'),
+      invalidatesTags: ['HrDocuments'],
+    }),
+    previewEmployeeDocument: builder.mutation<
+      string,
+      { employeeId: string; documentId: string }
+    >({
+      queryFn: async ({ employeeId, documentId }, api) => {
+        const token = readAccessToken(api.getState())
+        const url = `${env.apiUrl}${API_ENDPOINTS.hr}/employees/${encodeURIComponent(employeeId)}/documents/${encodeURIComponent(documentId)}/download`
+        try {
+          const response = await fetch(url, {
+            credentials: 'include',
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+          })
+          if (!response.ok) {
+            return { error: { status: response.status, data: await response.text() } }
+          }
+          return { data: URL.createObjectURL(await response.blob()) }
+        } catch (error) {
+          return {
+            error: {
+              status: 'FETCH_ERROR',
+              error: error instanceof Error ? error.message : 'The document preview could not be loaded.',
+            },
+          }
+        }
+      },
     }),
     getDocumentExpiry: builder.query<z.infer<typeof documentListSchema>, { days?: number; page?: number }>({
       query: (query) => ({
@@ -208,10 +310,15 @@ export const {
   useGetHrSummaryQuery,
   useGetEmployeesQuery,
   useGetEmployeeQuery,
+  useGetEmployeeStatsQuery,
   useCreateEmployeeMutation,
+  useDeleteEmployeeMutation,
   useUpdateEmployeeMutation,
   useChangeEmployeeStatusMutation,
   useGetEmployeeDocumentsQuery,
+  useUploadEmployeeDocumentMutation,
+  useArchiveEmployeeDocumentMutation,
+  usePreviewEmployeeDocumentMutation,
   useGetDocumentExpiryQuery,
   useGetDepartmentsQuery,
   useCreateDepartmentMutation,

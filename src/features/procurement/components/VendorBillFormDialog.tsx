@@ -72,8 +72,8 @@ export function VendorBillFormDialog({ open, onClose, onSubmit }: Props) {
         <Input label={t('procurement.fields.billDate')} type="date" value={billDate} onChange={(e) => setBillDate(e.target.value)} dir="ltr" />
         <Input label={t('procurement.fields.dueDate')} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} dir="ltr" />
         <Input className="md:col-span-2" label={t('procurement.fields.lineDescription')} value={description} onChange={(e) => setDescription(e.target.value)} />
-        <Input label={t('procurement.fields.quantity')} value={quantity} onChange={(e) => setQuantity(e.target.value)} dir="ltr" />
-        <Input label={t('procurement.fields.unitPrice')} value={unitPrice} onChange={(e) => setUnitPrice(e.target.value)} dir="ltr" />
+        <Input label={t('procurement.fields.quantity')} value={quantity} onChange={(e) => setQuantity(e.target.value)} numeric="decimal" dir="ltr" />
+        <Input label={t('procurement.fields.unitPrice')} value={unitPrice} onChange={(e) => setUnitPrice(e.target.value)} numeric="decimal" dir="ltr" />
         <Textarea className="md:col-span-2" label={t('procurement.fields.notes')} value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>
       {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}

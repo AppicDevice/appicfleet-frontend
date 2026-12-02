@@ -73,7 +73,7 @@ export function PaymentFormDialog({ open, onClose, onSubmit, invoiceId }: Props)
           onChange={(event) => setMethod(event.target.value)}
           options={options.methodOptions}
         />
-        <Input label={t('finance.fields.amount')} value={amount} onChange={(event) => setAmount(event.target.value)} dir="ltr" />
+        <Input label={t('finance.fields.amount')} value={amount} onChange={(event) => setAmount(event.target.value)} numeric="decimal" dir="ltr" />
         <Input
           label={t('finance.fields.paymentDate')}
           type="date"

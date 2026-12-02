@@ -62,7 +62,7 @@ export function InvestorsPage() {
         {(data) => (
           <div className="grid gap-3">
             <div className="border-line bg-surface overflow-x-auto rounded-lg border">
-              <table className="min-w-full text-sm">
+              <table className="w-full min-w-[48rem] text-sm">
                 <thead className="bg-canvas text-muted text-start">
                   <tr>
                     <th className="px-4 py-3 font-medium">{t('investors.columns.number')}</th>

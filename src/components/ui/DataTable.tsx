@@ -59,7 +59,7 @@ export function DataTable<T>({
   }
 
   return (
-    <Table className="table-fixed">
+    <Table>
       <THead>
         <TR>
           {columns.map((column) => (

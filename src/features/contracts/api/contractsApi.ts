@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { appConfig } from '@/config/app.config'
 import { API_ENDPOINTS } from '@/config/constants'
 import {
   contractDetailSchema,
@@ -64,16 +65,22 @@ export const contractsApi = baseApi.injectEndpoints({
     createContract: builder.mutation<ContractDetail, ContractWriteBody>({
       query: (body) => ({ url: API_ENDPOINTS.contracts, method: 'POST', body }),
       transformResponse: (response: unknown) => parseResource(contractDetailSchema, response, LOAD_ERROR),
-      invalidatesTags: (_result, _error, body) =>
-        body.newCustomer ? [listTag, customerListTag] : [listTag],
+      invalidatesTags: (_result, _error, body) => {
+        const touchesCustomers =
+          Boolean(body.newCustomer) || body.details?.addDriver === true
+        return touchesCustomers ? [listTag, customerListTag] : [listTag]
+      },
     }),
     updateContract: builder.mutation<ContractDetail, { id: string; body: Partial<ContractWriteBody> }>({
       query: ({ id, body }) => ({ url: url(id), method: 'PATCH', body }),
       transformResponse: (response: unknown) => parseResource(contractDetailSchema, response, LOAD_ERROR),
-      invalidatesTags: (_result, _error, { id, body }) =>
-        body.newCustomer
+      invalidatesTags: (_result, _error, { id, body }) => {
+        const touchesCustomers =
+          Boolean(body.newCustomer) || body.details?.addDriver === true
+        return touchesCustomers
           ? [...invalidates(id), customerListTag]
-          : invalidates(id),
+          : invalidates(id)
+      },
     }),
     convertBookingToContract: builder.mutation<ContractDetail, string>({
       query: (bookingId) => ({
@@ -87,6 +94,45 @@ export const contractsApi = baseApi.injectEndpoints({
       query: ({ id, action, body }) => ({ url: url(id, action), method: 'POST', body }),
       transformResponse: (response: unknown) => parseResource(contractDetailSchema, response, LOAD_ERROR),
       invalidatesTags: (_result, _error, { id }) => invalidates(id),
+    }),
+    previewContractDocumentOcr: builder.mutation<
+      {
+        detectedType: string
+        typeConfidence: number
+        fields: { key: string; value: string; confidence: number }[]
+        warning?: string
+        imageWidth?: number
+      },
+      {
+        documentTypeHint: string
+        front: { filename: string; mimeType: string; contentBase64: string }
+        back?: { filename: string; mimeType: string; contentBase64: string }
+      }
+    >({
+      query: (body) => ({
+        url: `${API_ENDPOINTS.contracts}/document-ocr`,
+        method: 'POST',
+        body,
+        timeout: appConfig.ocrTimeoutMs,
+      }),
+      transformResponse: (response: unknown) =>
+        parseResource(
+          z.object({
+            detectedType: z.string(),
+            typeConfidence: z.number(),
+            fields: z.array(
+              z.object({
+                key: z.string(),
+                value: z.string(),
+                confidence: z.number(),
+              }),
+            ),
+            warning: z.string().optional(),
+            imageWidth: z.number().optional(),
+          }),
+          response,
+          LOAD_ERROR,
+        ),
     }),
     uploadContractDocument: builder.mutation<
       ContractDocument,
@@ -134,6 +180,7 @@ export const {
   useUpdateContractMutation,
   useConvertBookingToContractMutation,
   useContractActionMutation,
+  usePreviewContractDocumentOcrMutation,
   useUploadContractDocumentMutation,
   useLazyGetContractDocumentContentQuery,
   useDeleteContractDocumentMutation,

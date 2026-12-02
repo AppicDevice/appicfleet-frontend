@@ -62,7 +62,7 @@ export function ReminderFormDialog({ open, onClose, onSubmit }: Props) {
         {basis === 'date' ? (
           <Input label={t('procurement.fields.dueAt')} type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} dir="ltr" />
         ) : (
-          <Input label={t('procurement.fields.dueMileage')} value={dueMileage} onChange={(e) => setDueMileage(e.target.value)} dir="ltr" />
+          <Input label={t('procurement.fields.dueMileage')} value={dueMileage} onChange={(e) => setDueMileage(e.target.value)} numeric="integer" dir="ltr" />
         )}
         <Textarea className="md:col-span-2" label={t('procurement.fields.notes')} value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>

@@ -60,8 +60,8 @@ export function LpoFormDialog({ open, onClose, onSubmit }: Props) {
         <Input label={t('procurement.fields.orderDate')} type="date" value={orderDate} onChange={(e) => setOrderDate(e.target.value)} dir="ltr" />
         <Select label={t('procurement.fields.paymentTerms')} value={paymentTerms} onChange={(e) => setPaymentTerms(e.target.value)} options={options.paymentTermsOptions} />
         <Input className="md:col-span-2" label={t('procurement.fields.lineDescription')} value={description} onChange={(e) => setDescription(e.target.value)} />
-        <Input label={t('procurement.fields.quantity')} value={quantity} onChange={(e) => setQuantity(e.target.value)} dir="ltr" />
-        <Input label={t('procurement.fields.unitPrice')} value={unitPrice} onChange={(e) => setUnitPrice(e.target.value)} dir="ltr" />
+        <Input label={t('procurement.fields.quantity')} value={quantity} onChange={(e) => setQuantity(e.target.value)} numeric="decimal" dir="ltr" />
+        <Input label={t('procurement.fields.unitPrice')} value={unitPrice} onChange={(e) => setUnitPrice(e.target.value)} numeric="decimal" dir="ltr" />
         <Textarea className="md:col-span-2" label={t('procurement.fields.notes')} value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>
       {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
