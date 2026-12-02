@@ -1,0 +1,50 @@
+name: Deploy web
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-web
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VITE_API_URL: /api/v1
+      VITE_APP_ENV: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Type-check (reported, not blocking yet)
+        run: |
+          count=$(npm run -s typecheck 2>&1 | grep -c 'error TS' || true)
+          echo "TypeScript errors: $count"
+          if [ "$count" -gt 0 ]; then echo "::warning::$count TypeScript errors - see this step's log"; npm run -s typecheck || true; fi
+
+      - name: Build
+        run: npx vite build
+
+      - name: Set up SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "${{ secrets.SERVER_IP }}" >> ~/.ssh/known_hosts
+
+      - name: Upload
+        run: |
+          test -f dist/index.html
+          rsync -az --delete -e "ssh -i ~/.ssh/deploy_key" \
+            dist/ ubuntu@${{ secrets.SERVER_IP }}:/var/www/appicfleet-app/
