@@ -153,7 +153,7 @@ export function EmployeesPage() {
           <Link to={detailPath(row.id)} className="text-brand hover:text-brand-strong font-medium">
             {row.employeeNumber}
           </Link>
-          <p className="text-muted mt-1 text-xs">
+          <p className="text-muted mt-1 text-xs whitespace-nowrap">
             {branches.nameById.get(row.branchId) ?? t('common.notSet')}
           </p>
         </>
@@ -289,9 +289,9 @@ export function EmployeesPage() {
         )}
       </QueryState>
 
-      <div className="border-line bg-surface shadow-card flex min-w-0 flex-col gap-3 rounded-2xl border p-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 flex-1 flex-col gap-3 lg:flex-row lg:items-center">
-          <div className="min-w-0 flex-1 lg:max-w-xs">
+      <div className="border-line bg-surface shadow-card flex min-w-0 flex-col gap-3 rounded-2xl border p-3">
+        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 w-full sm:max-w-sm sm:flex-1">
             <SearchField
               value={searchInput}
               onChange={(value) => {
@@ -303,63 +303,63 @@ export function EmployeesPage() {
               showLabel={false}
             />
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:flex lg:flex-wrap lg:items-center">
-            <FilterDropdown
-              aria-label={t('hr.employees.filters.category')}
-              value={employeeCategory}
-              onChange={onFilter(setEmployeeCategory)}
-              options={[
-                { value: '', label: t('hr.employees.filters.allCategories') },
-                { value: 'driver', label: t('hr.employees.categories.driver') },
-                { value: 'staff', label: t('hr.employees.categories.staff') },
-                { value: 'admin', label: t('hr.employees.categories.admin') },
-              ]}
-            />
-            <FilterDropdown
-              aria-label={t('hr.employees.filters.status')}
-              value={status}
-              onChange={onFilter(setStatus)}
-              options={[
-                { value: '', label: t('hr.employees.filters.allStatuses') },
-                ...employmentStatusOptions.map((option) => ({
-                  value: option.value,
-                  label: statusLabels[option.value] ?? option.label,
-                })),
-              ]}
-            />
-            {branches.allowed ? (
-              <FilterDropdown
-                aria-label={t('hr.employees.filters.branch')}
-                value={branchId}
-                onChange={onFilter(setBranchId)}
-                options={[
-                  { value: '', label: t('hr.employees.filters.allBranches') },
-                  ...branches.items.map((branch) => ({ value: branch.id, label: branch.name })),
-                ]}
-              />
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                exportCsv(
+                  query.data?.items ?? [],
+                  `employees-${new Date().toISOString().slice(0, 10)}.csv`,
+                )
+              }
+              disabled={!query.data?.items.length}
+            >
+              <DownloadIcon className="size-4" />
+              {t('hr.employees.actions.export')}
+            </Button>
+            {canCreate ? (
+              <Button type="button" onClick={() => setCreateOpen(true)}>
+                <PlusIcon className="size-4" />
+                {t('hr.employees.create')}
+              </Button>
             ) : null}
           </div>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() =>
-              exportCsv(
-                query.data?.items ?? [],
-                `employees-${new Date().toISOString().slice(0, 10)}.csv`,
-              )
-            }
-            disabled={!query.data?.items.length}
-          >
-            <DownloadIcon className="size-4" />
-            {t('hr.employees.actions.export')}
-          </Button>
-          {canCreate ? (
-            <Button type="button" onClick={() => setCreateOpen(true)}>
-              <PlusIcon className="size-4" />
-              {t('hr.employees.create')}
-            </Button>
+        <div className="grid min-w-0 grid-cols-2 gap-2 md:grid-cols-3">
+          <FilterDropdown
+            aria-label={t('hr.employees.filters.category')}
+            value={employeeCategory}
+            onChange={onFilter(setEmployeeCategory)}
+            options={[
+              { value: '', label: t('hr.employees.filters.allCategories') },
+              { value: 'driver', label: t('hr.employees.categories.driver') },
+              { value: 'staff', label: t('hr.employees.categories.staff') },
+              { value: 'admin', label: t('hr.employees.categories.admin') },
+            ]}
+          />
+          <FilterDropdown
+            aria-label={t('hr.employees.filters.status')}
+            value={status}
+            onChange={onFilter(setStatus)}
+            options={[
+              { value: '', label: t('hr.employees.filters.allStatuses') },
+              ...employmentStatusOptions.map((option) => ({
+                value: option.value,
+                label: statusLabels[option.value] ?? option.label,
+              })),
+            ]}
+          />
+          {branches.allowed ? (
+            <FilterDropdown
+              aria-label={t('hr.employees.filters.branch')}
+              value={branchId}
+              onChange={onFilter(setBranchId)}
+              options={[
+                { value: '', label: t('hr.employees.filters.allBranches') },
+                ...branches.items.map((branch) => ({ value: branch.id, label: branch.name })),
+              ]}
+            />
           ) : null}
         </div>
       </div>

@@ -1,3 +1,5 @@
+import { z } from 'zod'
+import { appConfig } from '@/config/app.config'
 import { API_ENDPOINTS } from '@/config/constants'
 import {
   expenseDetailSchema,
@@ -180,6 +182,46 @@ export const procurementApi = baseApi.injectEndpoints({
       transformResponse: (response: unknown) => parseResource(expenseDetailSchema, response, 'procurement.loadError'),
       invalidatesTags: [expensesTag, { type: 'Expenses', id: 'CATEGORIES' }],
     }),
+    previewExpenseDocumentOcr: builder.mutation<
+      {
+        expenseType: string
+        receiptKind: string
+        typeConfidence: number
+        fields: { key: string; value: string; confidence: number }[]
+        warning?: string
+        rawTextPreview?: string
+      },
+      {
+        expenseType: 'parking' | 'vehicle_service' | 'fuel'
+        image: { filename: string; mimeType: string; contentBase64: string }
+      }
+    >({
+      query: (body) => ({
+        url: `${API_ENDPOINTS.expenses}/document-ocr`,
+        method: 'POST',
+        body,
+        timeout: appConfig.ocrTimeoutMs,
+      }),
+      transformResponse: (response: unknown) =>
+        parseResource(
+          z.object({
+            expenseType: z.string(),
+            receiptKind: z.string(),
+            typeConfidence: z.number(),
+            fields: z.array(
+              z.object({
+                key: z.string(),
+                value: z.string(),
+                confidence: z.number(),
+              }),
+            ),
+            warning: z.string().optional(),
+            rawTextPreview: z.string().optional(),
+          }),
+          response,
+          'procurement.loadError',
+        ),
+    }),
     updateExpense: builder.mutation<ExpenseDetail, { id: string; body: Partial<ExpenseWriteBody> }>({
       query: ({ id, body }) => ({ url: `${API_ENDPOINTS.expenses}/${encodeURIComponent(id)}`, method: 'PATCH', body }),
       transformResponse: (response: unknown) => parseResource(expenseDetailSchema, response, 'procurement.loadError'),
@@ -277,6 +319,7 @@ export const {
   useGetExpensesQuery,
   useGetExpenseQuery,
   useCreateExpenseMutation,
+  usePreviewExpenseDocumentOcrMutation,
   useUpdateExpenseMutation,
   useDeleteExpenseMutation,
   useGetWorkOrdersQuery,

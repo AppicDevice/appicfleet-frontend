@@ -215,6 +215,7 @@ export function VendorsPage() {
     {
       id: 'status',
       header: t('common.status'),
+      className: 'whitespace-nowrap',
       cell: (row) => <StatusBadge value={row.status} options={options.vendorStatusOptions} />,
     },
     {
@@ -295,9 +296,9 @@ export function VendorsPage() {
         }}
       />
 
-      <div className="border-line bg-surface shadow-card flex min-w-0 flex-col gap-3 rounded-2xl border p-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 flex-1 flex-col gap-3 lg:flex-row lg:items-center">
-          <div className="min-w-0 flex-1 lg:max-w-xs">
+      <div className="border-line bg-surface shadow-card flex min-w-0 flex-col gap-3 rounded-2xl border p-3">
+        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 w-full sm:max-w-sm sm:flex-1">
             <SearchField
               value={searchInput}
               onChange={setSearchInput}
@@ -306,49 +307,49 @@ export function VendorsPage() {
               showLabel={false}
             />
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:flex lg:flex-wrap lg:items-center">
-            <FilterDropdown
-              aria-label={t('common.status')}
-              value={status}
-              onChange={onFilter(setStatus)}
-              options={[
-                { value: '', label: t('procurement.vendors.filters.allStatuses') },
-                ...options.vendorStatusOptions,
-              ]}
-            />
-            {branches.allowed ? (
-              <FilterDropdown
-                aria-label={t('procurement.fields.branch')}
-                value={branchId}
-                onChange={onFilter(setBranchId)}
-                options={[
-                  { value: '', label: t('procurement.vendors.filters.allBranches') },
-                  ...branches.items.map((branch) => ({ value: branch.id, label: branch.name })),
-                ]}
-              />
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                exportCsv(
+                  query.data?.items ?? [],
+                  `suppliers-${new Date().toISOString().slice(0, 10)}.csv`,
+                )
+              }
+              disabled={!query.data?.items.length}
+            >
+              <DownloadIcon className="size-4" />
+              {t('procurement.actions.export')}
+            </Button>
+            {canCreate ? (
+              <Button type="button" onClick={() => setCreating(true)}>
+                <PlusIcon className="size-4" />
+                {t('procurement.vendors.create')}
+              </Button>
             ) : null}
           </div>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() =>
-              exportCsv(
-                query.data?.items ?? [],
-                `suppliers-${new Date().toISOString().slice(0, 10)}.csv`,
-              )
-            }
-            disabled={!query.data?.items.length}
-          >
-            <DownloadIcon className="size-4" />
-            {t('procurement.actions.export')}
-          </Button>
-          {canCreate ? (
-            <Button type="button" onClick={() => setCreating(true)}>
-              <PlusIcon className="size-4" />
-              {t('procurement.vendors.create')}
-            </Button>
+        <div className="grid min-w-0 grid-cols-2 gap-2 md:grid-cols-3">
+          <FilterDropdown
+            aria-label={t('common.status')}
+            value={status}
+            onChange={onFilter(setStatus)}
+            options={[
+              { value: '', label: t('procurement.vendors.filters.allStatuses') },
+              ...options.vendorStatusOptions,
+            ]}
+          />
+          {branches.allowed ? (
+            <FilterDropdown
+              aria-label={t('procurement.fields.branch')}
+              value={branchId}
+              onChange={onFilter(setBranchId)}
+              options={[
+                { value: '', label: t('procurement.vendors.filters.allBranches') },
+                ...branches.items.map((branch) => ({ value: branch.id, label: branch.name })),
+              ]}
+            />
           ) : null}
         </div>
       </div>

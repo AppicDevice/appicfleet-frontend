@@ -15,7 +15,7 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useSearchPagination } from '@/hooks/useSearchPagination'
 import { useStatusOptions } from '@/hooks/useStatusOptions'
 import { useTranslation } from '@/i18n'
-import { formatDateTime } from '@/utils/formatDate'
+import { formatCompactDateTime } from '@/utils/formatDate'
 
 const PAGE_SIZE = 20
 
@@ -53,13 +53,18 @@ export function OrganizationsPage() {
     {
       id: 'status',
       header: t('organizations.columns.status'),
+      className: 'whitespace-nowrap',
       cell: (row) => <StatusBadge value={row.status} options={statusOptions} />,
     },
     {
       id: 'created',
       header: t('organizations.columns.created'),
       className: 'text-muted whitespace-nowrap',
-      cell: (row) => formatDateTime(row.createdAt, locale),
+      cell: (row) => (
+        <span className="text-xs" dir="ltr">
+          {formatCompactDateTime(row.createdAt, locale)}
+        </span>
+      ),
     },
     ...(canManage
       ? [

@@ -2362,6 +2362,47 @@ export const en = {
     form: {
       required: 'Complete the required fields.',
       saveFailed: 'Could not save. Check the values and try again.',
+      expiryMustBeFuture: 'Expiry date must be today or a future date.',
+    },
+    ocr: {
+      title: 'Scan expense receipt',
+      description:
+        'Choose the expense type, then upload a photo or use the camera. OCR fills the form and attaches the image.',
+      expenseType: 'Expense type',
+      types: {
+        parking: 'Parking',
+        vehicle_service: 'Vehicle services',
+        fuel: 'Fuel',
+      },
+      comingSoon: 'coming soon',
+      typeNotReady: 'This expense type OCR is not available yet.',
+      receiptImage: 'Receipt image',
+      parkingHint:
+        'Supports AMAN parking SMS screenshots and PARKIN e-ticket photos. Keep the fee, plate, and dates readable.',
+      vehicleServiceHint:
+        'Supports workshop cash memos and tyre-shop receipts. Keep vendor name, total, date, receipt no., and plate (M/S) readable.',
+      fuelHint:
+        'Supports ADNOC and Emarat tax invoices. Keep total amount, date, receipt no., fuel type, and vehicle no. readable.',
+      previewAlt: 'Expense receipt preview',
+      waitingImage: 'Waiting for receipt image…',
+      browse: 'Upload file',
+      openCamera: 'Open camera',
+      capture: 'Capture photo',
+      closeCamera: 'Close camera',
+      retake: 'Remove image',
+      capturing: 'Point the camera at the receipt, then capture.',
+      imageRequired: 'Upload or capture a receipt image first.',
+      scanAndFill: 'Scan & fill form',
+      scanFailed: 'Could not scan this receipt. Try a clearer image.',
+      noFields: 'No expense fields could be read from this image.',
+      invalidType: 'Use a JPEG, PNG, WebP, or PDF file.',
+      tooLarge: 'This file is too large for OCR (max 5 MB).',
+      emptyFile: 'The selected file is empty.',
+      readFailed: 'Could not read this file.',
+      cameraDenied: 'Camera permission was denied. Allow camera access or upload a file.',
+      cameraUnsupported: 'This browser cannot open the camera. Upload a file instead.',
+      cameraUnavailable: 'Camera is unavailable. Upload a file instead.',
+      scanExpense: 'Scan receipt',
     },
     search: {
       vendors: 'Search suppliers',

@@ -103,6 +103,74 @@ export function ExpenseDetailsPage() {
             </div>
           </div>
 
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid gap-2">
+              <p className="text-muted text-sm">{t('procurement.fields.attachment')}</p>
+              {expense.attachmentDataUrl?.startsWith('data:image') ? (
+                <a
+                  href={expense.attachmentDataUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="border-line inline-flex w-fit overflow-hidden rounded-xl border"
+                >
+                  <img
+                    src={expense.attachmentDataUrl}
+                    alt={expense.attachmentKey || t('procurement.fields.attachment')}
+                    className="max-h-48 max-w-full object-contain"
+                  />
+                </a>
+              ) : expense.attachmentDataUrl ? (
+                <a
+                  href={expense.attachmentDataUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-brand text-sm font-medium"
+                  dir="ltr"
+                >
+                  {expense.attachmentKey || t('procurement.fields.attachment')}
+                </a>
+              ) : (
+                <p dir="ltr">{expense.attachmentKey || t('common.notSetDash')}</p>
+              )}
+            </div>
+            <div className="grid gap-2">
+              <p className="text-muted text-sm">{t('procurement.fields.additionalImages')}</p>
+              {(expense.additionalAttachmentDataUrls ?? []).some((url) => url.startsWith('data:image')) ? (
+                <ul className="flex flex-wrap gap-2">
+                  {(expense.additionalAttachmentDataUrls ?? []).map((url, index) =>
+                    url.startsWith('data:image') ? (
+                      <li key={`${url.slice(0, 32)}-${index}`}>
+                        <a
+                          href={url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="border-line inline-flex overflow-hidden rounded-xl border"
+                        >
+                          <img
+                            src={url}
+                            alt={
+                              expense.additionalAttachmentKeys?.[index] ||
+                              t('procurement.fields.additionalImages')
+                            }
+                            className="size-24 object-cover"
+                          />
+                        </a>
+                      </li>
+                    ) : null,
+                  )}
+                </ul>
+              ) : (expense.additionalAttachmentKeys ?? []).length > 0 ? (
+                <ul className="text-sm" dir="ltr">
+                  {(expense.additionalAttachmentKeys ?? []).map((name) => (
+                    <li key={name}>{name}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p>{t('common.notSetDash')}</p>
+              )}
+            </div>
+          </div>
+
           {editing ? (
             <ExpenseFormDialog
               open

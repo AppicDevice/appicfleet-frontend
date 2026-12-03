@@ -133,8 +133,14 @@ export function Modal({ open, title, description, onClose, children, size = 'def
   )
 }
 
-export function ModalActions({ children }: { children: ReactNode }) {
-  return <div className="mt-5 flex flex-wrap justify-end gap-2">{children}</div>
+export function ModalActions({
+  children,
+  className,
+}: {
+  children: ReactNode
+  className?: string
+}) {
+  return <div className={cn('mt-4 flex flex-wrap justify-end gap-2', className)}>{children}</div>
 }
 
 export function ModalCloseButton({

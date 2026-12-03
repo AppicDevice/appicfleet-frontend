@@ -12,6 +12,7 @@ import type {
 } from '@/features/procurement/schemas/procurement.schema'
 import { useTranslation } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
+import { isTodayOrFutureDate, todayDateInput } from '@/utils/dates'
 
 type Props = {
   open: boolean
@@ -101,10 +102,16 @@ export function VendorFormDialog({ open, vendor, onClose, onSubmit }: Props) {
     setBranchId((current) => current || branches.items[0]?.id || '')
   }, [open, vendor, legalEntities.options, branches.items])
 
+  const licenseExpiryMin = todayDateInput()
+
   const submit = async () => {
     setError('')
     if (!legalEntityId || !branchId || !name.trim()) {
       setError(t('procurement.form.required'))
+      return
+    }
+    if (licenseExpiresOn && !isTodayOrFutureDate(licenseExpiresOn)) {
+      setError(t('procurement.form.expiryMustBeFuture'))
       return
     }
     setBusy(true)
@@ -200,6 +207,7 @@ export function VendorFormDialog({ open, vendor, onClose, onSubmit }: Props) {
                 type="date"
                 value={licenseExpiresOn}
                 onChange={(event) => setLicenseExpiresOn(event.target.value)}
+                min={licenseExpiryMin}
                 dir="ltr"
               />
               <Select
@@ -226,7 +234,7 @@ export function VendorFormDialog({ open, vendor, onClose, onSubmit }: Props) {
                       ]
                     : undefined
                 }
-                onClearExisting={() => {
+                onRemoveExisting={() => {
                   setSavedCertificateName('')
                   setSavedCertificateDataUrl('')
                   setSavedCertificateMimeType('')

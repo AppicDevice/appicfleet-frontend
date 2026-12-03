@@ -24,12 +24,12 @@ import {
 import { BookingFormDialog } from '@/features/bookings/components/BookingFormDialog'
 import { useBookingOptions } from '@/features/bookings/hooks/useBookingOptions'
 import type { Booking, BookingWriteBody } from '@/features/bookings/schemas/booking.schema'
-import { formatInZone } from '@/features/bookings/utils/zonedTime'
+import { formatCompactInZone } from '@/features/bookings/utils/zonedTime'
 import { useOrganizationOptions } from '@/features/organizations/hooks/useOrganizationOptions'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useSearchPagination } from '@/hooks/useSearchPagination'
 import { useTranslation } from '@/i18n'
-import { formatDateTime } from '@/utils/formatDate'
+import { formatCompactDateTime } from '@/utils/formatDate'
 
 const PAGE_SIZE = 20
 
@@ -104,17 +104,26 @@ export function BookingsPage() {
       id: 'pickup',
       header: t('bookings.columns.pickup'),
       className: 'whitespace-nowrap',
-      cell: (row) => <span dir="ltr">{formatInZone(row.startsAt, zoneFor(row.branchId), locale)}</span>,
+      cell: (row) => (
+        <span className="text-xs" dir="ltr">
+          {formatCompactInZone(row.startsAt, zoneFor(row.branchId), locale)}
+        </span>
+      ),
     },
     {
       id: 'return',
       header: t('bookings.columns.return'),
       className: 'whitespace-nowrap',
-      cell: (row) => <span dir="ltr">{formatInZone(row.endsAt, zoneFor(row.returnBranchId), locale)}</span>,
+      cell: (row) => (
+        <span className="text-xs" dir="ltr">
+          {formatCompactInZone(row.endsAt, zoneFor(row.returnBranchId), locale)}
+        </span>
+      ),
     },
     {
       id: 'status',
       header: t('common.status'),
+      className: 'whitespace-nowrap',
       cell: (row) => <StatusBadge value={row.status} options={options.statusOptions} />,
     },
     {
@@ -125,13 +134,22 @@ export function BookingsPage() {
     {
       id: 'branch',
       header: t('bookings.columns.branch'),
-      cell: (row) => branches.nameById.get(row.branchId) ?? <span dir="ltr">{row.branchId}</span>,
+      className: 'whitespace-nowrap',
+      cell: (row) => (
+        <span className="text-xs">
+          {branches.nameById.get(row.branchId) ?? <span dir="ltr">{row.branchId}</span>}
+        </span>
+      ),
     },
     {
       id: 'created',
       header: t('common.created'),
       className: 'whitespace-nowrap',
-      cell: (row) => <span dir="ltr">{formatDateTime(row.createdAt)}</span>,
+      cell: (row) => (
+        <span className="text-xs" dir="ltr">
+          {formatCompactDateTime(row.createdAt)}
+        </span>
+      ),
     },
     {
       id: 'actions',

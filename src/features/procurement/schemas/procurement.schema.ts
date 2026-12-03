@@ -224,7 +224,9 @@ export const expenseSchema = z.object({
   totalAmount: money,
   notes: z.string().optional(),
   attachmentKey: z.string().optional(),
+  attachmentDataUrl: z.string().optional(),
   additionalAttachmentKeys: z.array(z.string()).optional(),
+  additionalAttachmentDataUrls: z.array(z.string()).optional(),
   createdAt: iso,
   updatedAt: iso,
 })
@@ -412,7 +414,9 @@ export type ExpenseWriteBody = {
   emirate?: string
   notes?: string
   attachmentKey?: string
+  attachmentDataUrl?: string
   additionalAttachmentKeys?: string[]
+  additionalAttachmentDataUrls?: string[]
 }
 
 export type ExpenseCategoryWriteBody = {

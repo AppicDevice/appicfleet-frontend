@@ -216,6 +216,7 @@ export function VehiclesPage() {
     {
       id: 'status',
       header: t('vehicles.columns.status'),
+      className: 'whitespace-nowrap',
       cell: (row) => <StatusBadge value={row.status} options={options.statusOptions} />,
     },
     {
@@ -311,9 +312,9 @@ export function VehiclesPage() {
 
       <VehicleStatCards stats={statsQuery.data} isLoading={statsQuery.isLoading} />
 
-      <div className="border-line bg-surface shadow-card flex min-w-0 flex-col gap-3 rounded-2xl border p-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 flex-1 flex-col gap-3 lg:flex-row lg:items-center">
-          <div className="min-w-0 flex-1 lg:max-w-xs">
+      <div className="border-line bg-surface shadow-card flex min-w-0 flex-col gap-3 rounded-2xl border p-3">
+        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 w-full sm:max-w-sm sm:flex-1">
             <SearchField
               value={searchInput}
               onChange={setSearchInput}
@@ -322,62 +323,65 @@ export function VehiclesPage() {
               showLabel={false}
             />
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:flex lg:flex-wrap lg:items-center">
-            <FilterDropdown
-              aria-label={t('vehicles.filters.category')}
-              value={category}
-              onChange={onFilter(setCategory)}
-              options={categoryOptions}
-            />
-            <FilterDropdown
-              aria-label={t('vehicles.filters.ownership')}
-              value={ownershipType}
-              onChange={onFilter(setOwnershipType)}
-              options={[
-                { value: '', label: t('vehicles.filters.allOwnerships') },
-                ...options.ownershipOptions,
-              ]}
-            />
-            {branches.allowed ? (
-              <FilterDropdown
-                aria-label={t('vehicles.filters.branch')}
-                value={branchId}
-                onChange={onFilter(setBranchId)}
-                options={[
-                  { value: '', label: t('vehicles.filters.allBranches') },
-                  ...branches.items.map((branch) => ({ value: branch.id, label: branch.name })),
-                ]}
-              />
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                exportCsv(
+                  query.data?.items ?? [],
+                  `vehicles-${new Date().toISOString().slice(0, 10)}.csv`,
+                )
+              }
+              disabled={!query.data?.items.length}
+            >
+              <DownloadIcon className="size-4" />
+              {t('vehicles.actions.export')}
+            </Button>
+            {canCreate ? (
+              <Button type="button" onClick={() => setCreateOpen(true)}>
+                <PlusIcon className="size-4" />
+                {t('vehicles.add')}
+              </Button>
             ) : null}
-            <FilterDropdown
-              aria-label={t('vehicles.filters.status')}
-              value={status}
-              onChange={onFilter(setStatus)}
-              options={[
-                { value: '', label: t('vehicles.filters.allStatuses') },
-                ...options.statusOptions,
-              ]}
-            />
           </div>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() =>
-              exportCsv(query.data?.items ?? [], `vehicles-${new Date().toISOString().slice(0, 10)}.csv`)
-            }
-            disabled={!query.data?.items.length}
-          >
-            <DownloadIcon className="size-4" />
-            {t('vehicles.actions.export')}
-          </Button>
-          {canCreate ? (
-            <Button type="button" onClick={() => setCreateOpen(true)}>
-              <PlusIcon className="size-4" />
-              {t('vehicles.add')}
-            </Button>
+        <div className="grid min-w-0 grid-cols-2 gap-2 md:grid-cols-4">
+          <FilterDropdown
+            aria-label={t('vehicles.filters.category')}
+            value={category}
+            onChange={onFilter(setCategory)}
+            options={categoryOptions}
+          />
+          <FilterDropdown
+            aria-label={t('vehicles.filters.ownership')}
+            value={ownershipType}
+            onChange={onFilter(setOwnershipType)}
+            options={[
+              { value: '', label: t('vehicles.filters.allOwnerships') },
+              ...options.ownershipOptions,
+            ]}
+          />
+          {branches.allowed ? (
+            <FilterDropdown
+              aria-label={t('vehicles.filters.branch')}
+              value={branchId}
+              onChange={onFilter(setBranchId)}
+              options={[
+                { value: '', label: t('vehicles.filters.allBranches') },
+                ...branches.items.map((branch) => ({ value: branch.id, label: branch.name })),
+              ]}
+            />
           ) : null}
+          <FilterDropdown
+            aria-label={t('vehicles.filters.status')}
+            value={status}
+            onChange={onFilter(setStatus)}
+            options={[
+              { value: '', label: t('vehicles.filters.allStatuses') },
+              ...options.statusOptions,
+            ]}
+          />
         </div>
       </div>
 

@@ -51,7 +51,7 @@ export function FilterDropdown({
   }, [open])
 
   return (
-    <div ref={rootRef} className={cn('relative min-w-40', className)}>
+    <div ref={rootRef} className={cn('relative w-full min-w-0', className)}>
       <button
         id={buttonId}
         type="button"

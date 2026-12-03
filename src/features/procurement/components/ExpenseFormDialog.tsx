@@ -13,11 +13,17 @@ import {
   useGetExpenseCategoriesQuery,
   useGetVendorsQuery,
 } from '@/features/procurement/api/procurementApi'
+import { ExpenseOcrDialog } from '@/features/procurement/components/ExpenseOcrDialog'
 import { useProcurementOptions } from '@/features/procurement/hooks/useProcurementOptions'
 import type {
   ExpenseDetail,
   ExpenseWriteBody,
 } from '@/features/procurement/schemas/procurement.schema'
+import {
+  matchVehicleIdByPlate,
+  type ExpenseOcrApplyResult,
+  type ExpenseOcrField,
+} from '@/features/procurement/utils/expenseOcrApply'
 import { CatalogCombobox } from '@/features/vehicles/components/CatalogCombobox'
 import { useGetVehiclesQuery } from '@/features/vehicles/api/vehiclesApi'
 import {
@@ -29,6 +35,7 @@ import {
 } from '@/features/contracts/components/ContractFormFields'
 import { useTranslation, type MessageKey } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
+import { isTodayOrFutureDate, todayDateInput } from '@/utils/dates'
 
 type Props = {
   open: boolean
@@ -37,8 +44,6 @@ type Props = {
   onSubmit: (body: ExpenseWriteBody) => Promise<void>
 }
 
-const today = () => new Date().toISOString().slice(0, 10)
-
 function money(value: number): string {
   return (Math.round(value * 100) / 100).toFixed(2)
 }
@@ -46,6 +51,15 @@ function money(value: number): string {
 function toNumber(value: string): number {
   const parsed = Number.parseFloat(value)
   return Number.isFinite(parsed) ? parsed : 0
+}
+
+function fileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result ?? ''))
+    reader.onerror = () => reject(reader.error ?? new Error('Could not read file'))
+    reader.readAsDataURL(file)
+  })
 }
 
 /** Keep amount as entered; VAT = amount × 5/105; total = amount + VAT unless amount already includes VAT. */
@@ -102,18 +116,22 @@ export function ExpenseFormDialog({ open, expense, onClose, onSubmit }: Props) {
   const [paymentStatus, setPaymentStatus] = useState('pending')
   const [paymentType, setPaymentType] = useState('cash')
   const [addToVehiclePnL, setAddToVehiclePnL] = useState(false)
-  const [expenseDate, setExpenseDate] = useState(today())
+  const [expenseDate, setExpenseDate] = useState(() => todayDateInput())
   const [expiresOn, setExpiresOn] = useState('')
   const [description, setDescription] = useState('')
   const [attachmentFiles, setAttachmentFiles] = useState<File[]>([])
   const [additionalImageFiles, setAdditionalImageFiles] = useState<File[]>([])
   const [savedAttachmentName, setSavedAttachmentName] = useState('')
-  const [savedAdditionalImageNames, setSavedAdditionalImageNames] = useState<string[]>([])
+  const [savedAttachmentDataUrl, setSavedAttachmentDataUrl] = useState('')
+  const [savedAdditionalImages, setSavedAdditionalImages] = useState<
+    Array<{ name: string; url: string }>
+  >([])
   const [expenseByEmployeeId, setExpenseByEmployeeId] = useState('')
   const [emirate, setEmirate] = useState('')
   const [vendorId, setVendorId] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [ocrOpen, setOcrOpen] = useState(false)
   const sessionKeyRef = useRef('')
 
   // Reset only when the dialog opens / switches record — never when option lists refresh,
@@ -146,7 +164,14 @@ export function ExpenseFormDialog({ open, expense, onClose, onSubmit }: Props) {
       setAttachmentFiles([])
       setAdditionalImageFiles([])
       setSavedAttachmentName(expense.attachmentKey ?? '')
-      setSavedAdditionalImageNames(expense.additionalAttachmentKeys ?? [])
+      setSavedAttachmentDataUrl(expense.attachmentDataUrl ?? '')
+      {
+        const names = expense.additionalAttachmentKeys ?? []
+        const urls = expense.additionalAttachmentDataUrls ?? []
+        setSavedAdditionalImages(
+          names.map((name, index) => ({ name, url: urls[index] ?? '' })),
+        )
+      }
       setExpenseByEmployeeId(expense.expenseByEmployeeId ?? '')
       setEmirate(expense.emirate ?? '')
       setVendorId(expense.vendorId ?? '')
@@ -166,13 +191,14 @@ export function ExpenseFormDialog({ open, expense, onClose, onSubmit }: Props) {
     setPaymentStatus('pending')
     setPaymentType('cash')
     setAddToVehiclePnL(false)
-    setExpenseDate(today())
+    setExpenseDate(todayDateInput())
     setExpiresOn('')
     setDescription('')
     setAttachmentFiles([])
     setAdditionalImageFiles([])
     setSavedAttachmentName('')
-    setSavedAdditionalImageNames([])
+    setSavedAttachmentDataUrl('')
+    setSavedAdditionalImages([])
     setExpenseByEmployeeId('')
     setEmirate('')
     setVendorId('')
@@ -245,10 +271,65 @@ export function ExpenseFormDialog({ open, expense, onClose, onSubmit }: Props) {
     ? employeeLabel(selectedEmployee)
     : undefined
 
+  const expiryMin = todayDateInput()
+
+  const applyOcrResult = (
+    result: ExpenseOcrApplyResult & { imageFile: File; fields: ExpenseOcrField[] },
+  ) => {
+    if (result.categoryName) setExpenseType(result.categoryName)
+    if (result.receiptNumber) setReceiptNumber(result.receiptNumber)
+    if (result.amount) setAmount(result.amount)
+    // Ignore absurd OCR dates (e.g. year 6264) so the form keeps a valid date.
+    if (
+      result.expenseDate &&
+      /^\d{4}-\d{2}-\d{2}$/.test(result.expenseDate) &&
+      Number(result.expenseDate.slice(0, 4)) >= 1990 &&
+      Number(result.expenseDate.slice(0, 4)) <= 2100
+    ) {
+      setExpenseDate(result.expenseDate)
+    }
+    // Parking ticket expiry is often already past when the expense is recorded.
+    if (result.expiresOn && isTodayOrFutureDate(result.expiresOn)) {
+      setExpiresOn(result.expiresOn)
+    }
+    if (result.description) setDescription(result.description)
+    if (result.emirate) setEmirate(result.emirate)
+    if (result.addVat != null) setAddVat(result.addVat)
+    if (result.amountContainsVat != null) setAmountContainsVat(result.amountContainsVat)
+    if (result.paymentType) setPaymentType(result.paymentType)
+    if (result.paymentStatus) setPaymentStatus(result.paymentStatus)
+
+    const matchedVehicleId = matchVehicleIdByPlate(
+      result.plateNumber,
+      vehiclesQuery.data?.items ?? [],
+      result.plateMatchCandidates ?? [],
+    )
+    if (matchedVehicleId) {
+      setVehicleId(matchedVehicleId)
+      setAddToVehiclePnL(true)
+    }
+
+    if (result.vendorName) {
+      const vendorMatch = (vendorsQuery.data?.items ?? []).find((item) =>
+        item.name.toLowerCase().includes(result.vendorName!.toLowerCase().slice(0, 6)),
+      )
+      if (vendorMatch) setVendorId(vendorMatch.id)
+    }
+
+    setAttachmentFiles([result.imageFile])
+    setSavedAttachmentName('')
+    setSavedAttachmentDataUrl('')
+    setError('')
+  }
+
   const submit = async () => {
     setError('')
     if (!legalEntityId || !branchId || !expenseType.trim() || !amount.trim() || !description.trim()) {
       setError(t('procurement.form.required'))
+      return
+    }
+    if (expiresOn && !isTodayOrFutureDate(expiresOn)) {
+      setError(t('procurement.form.expiryMustBeFuture'))
       return
     }
     setBusy(true)
@@ -283,15 +364,30 @@ export function ExpenseFormDialog({ open, expense, onClose, onSubmit }: Props) {
         paymentStatus,
         paymentType,
         emirate: emirate || undefined,
-        attachmentKey:
-          attachmentFiles[0]?.name || savedAttachmentName || undefined,
-        additionalAttachmentKeys: (() => {
-          const names =
-            additionalImageFiles.length > 0
-              ? additionalImageFiles.map((file) => file.name)
-              : savedAdditionalImageNames
-          return names.length ? names : undefined
-        })(),
+        ...(await (async () => {
+          let attachmentKey = savedAttachmentName || undefined
+          let attachmentDataUrl = savedAttachmentDataUrl || undefined
+          if (attachmentFiles[0]) {
+            attachmentKey = attachmentFiles[0].name
+            attachmentDataUrl = await fileToDataUrl(attachmentFiles[0])
+          }
+
+          const additionalNames = [
+            ...savedAdditionalImages.map((item) => item.name),
+            ...additionalImageFiles.map((file) => file.name),
+          ]
+          const additionalUrls = [
+            ...savedAdditionalImages.map((item) => item.url),
+            ...(await Promise.all(additionalImageFiles.map((file) => fileToDataUrl(file)))),
+          ]
+
+          return {
+            attachmentKey: attachmentKey ?? '',
+            attachmentDataUrl: attachmentDataUrl ?? '',
+            additionalAttachmentKeys: additionalNames,
+            additionalAttachmentDataUrls: additionalUrls,
+          }
+        })()),
       })
       onClose()
     } catch (caught) {
@@ -302,6 +398,7 @@ export function ExpenseFormDialog({ open, expense, onClose, onSubmit }: Props) {
   }
 
   return (
+    <>
     <Modal
       open={open}
       size="wide"
@@ -309,6 +406,11 @@ export function ExpenseFormDialog({ open, expense, onClose, onSubmit }: Props) {
       title={isEdit ? t('procurement.expenses.editTitle') : t('procurement.expenses.createTitle')}
       description={t('procurement.expenses.formDescription')}
     >
+      <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
+        <Button type="button" variant="secondary" onClick={() => setOcrOpen(true)}>
+          {t('procurement.ocr.scanExpense')}
+        </Button>
+      </div>
       <div className="grid gap-4 md:grid-cols-2 md:items-start">
         <Section title={t('procurement.expenses.sections.details')} wide>
           <FieldGrid>
@@ -429,6 +531,7 @@ export function ExpenseFormDialog({ open, expense, onClose, onSubmit }: Props) {
               type="date"
               value={expiresOn}
               onChange={(event) => setExpiresOn(event.target.value)}
+              min={expiryMin}
               dir="ltr"
             />
             <div className="sm:col-span-2 xl:col-span-3">
@@ -439,46 +542,41 @@ export function ExpenseFormDialog({ open, expense, onClose, onSubmit }: Props) {
                 required
               />
             </div>
-            <div className="grid min-w-0 gap-2">
-              <FileField
-                label={t('procurement.fields.attachment')}
-                accept="image/jpeg,image/png,image/webp,application/pdf"
-                files={attachmentFiles}
-                onChange={(files) => {
-                  setAttachmentFiles(files)
-                  if (files.length > 0) setSavedAttachmentName('')
-                }}
-              />
-              {savedAttachmentName && attachmentFiles.length === 0 ? (
-                <p className="text-muted text-xs">
-                  {t('procurement.fields.savedAttachment', { name: savedAttachmentName })}
-                </p>
-              ) : null}
-            </div>
-            <div className="grid min-w-0 gap-2">
-              <FileField
-                label={t('procurement.fields.additionalImages')}
-                accept="image/jpeg,image/png,image/webp"
-                multiple
-                files={additionalImageFiles}
-                onChange={(files) => {
-                  setAdditionalImageFiles(files)
-                  if (files.length > 0) setSavedAdditionalImageNames([])
-                }}
-              />
-              {savedAdditionalImageNames.length > 0 && additionalImageFiles.length === 0 ? (
-                <ul className="flex flex-wrap gap-2">
-                  {savedAdditionalImageNames.map((name) => (
-                    <li
-                      key={name}
-                      className="border-line text-muted rounded-md border px-2 py-1 text-xs"
-                    >
-                      {name}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
+            <FileField
+              label={t('procurement.fields.attachment')}
+              accept="image/jpeg,image/png,image/webp,application/pdf"
+              files={attachmentFiles}
+              onChange={(files) => {
+                setAttachmentFiles(files)
+                if (files.length > 0) {
+                  setSavedAttachmentName('')
+                  setSavedAttachmentDataUrl('')
+                }
+              }}
+              existingPreviews={
+                savedAttachmentName
+                  ? [{ name: savedAttachmentName, url: savedAttachmentDataUrl || undefined }]
+                  : undefined
+              }
+              onRemoveExisting={() => {
+                setSavedAttachmentName('')
+                setSavedAttachmentDataUrl('')
+              }}
+            />
+            <FileField
+              label={t('procurement.fields.additionalImages')}
+              accept="image/jpeg,image/png,image/webp"
+              multiple
+              files={additionalImageFiles}
+              onChange={setAdditionalImageFiles}
+              existingPreviews={savedAdditionalImages.map((item) => ({
+                name: item.name,
+                url: item.url || undefined,
+              }))}
+              onRemoveExisting={(index) => {
+                setSavedAdditionalImages((current) => current.filter((_, i) => i !== index))
+              }}
+            />
             <Select
               label={t('procurement.fields.expenseBy')}
               value={expenseByEmployeeId}
@@ -528,5 +626,12 @@ export function ExpenseFormDialog({ open, expense, onClose, onSubmit }: Props) {
         </Button>
       </ModalActions>
     </Modal>
+
+    <ExpenseOcrDialog
+      open={ocrOpen}
+      onClose={() => setOcrOpen(false)}
+      onApply={applyOcrResult}
+    />
+    </>
   )
 }

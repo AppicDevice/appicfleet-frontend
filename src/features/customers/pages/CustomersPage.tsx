@@ -34,7 +34,7 @@ import type { CustomerListItem } from '@/features/customers/schemas/customer.sch
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useSearchPagination } from '@/hooks/useSearchPagination'
 import { useTranslation } from '@/i18n'
-import { formatDateTime } from '@/utils/formatDate'
+import { formatCompactDateTime } from '@/utils/formatDate'
 
 const PAGE_SIZE = 20
 const CREATE_ROLES = ['admin', 'org_admin', 'super_admin', 'manager', 'branch_manager'] as const
@@ -159,18 +159,28 @@ export function CustomersPage() {
     {
       id: 'branch',
       header: t('customers.columns.branch'),
-      cell: (row) => branches.nameById.get(row.branchId) ?? <span dir="ltr">{row.branchId}</span>,
+      className: 'whitespace-nowrap',
+      cell: (row) => (
+        <span className="text-xs">
+          {branches.nameById.get(row.branchId) ?? <span dir="ltr">{row.branchId}</span>}
+        </span>
+      ),
     },
     {
       id: 'status',
       header: t('common.status'),
+      className: 'whitespace-nowrap',
       cell: (row) => <StatusBadge value={row.status} options={options.statusOptions} />,
     },
     {
       id: 'created',
       header: t('common.created'),
       className: 'whitespace-nowrap',
-      cell: (row) => <span dir="ltr">{formatDateTime(row.createdAt)}</span>,
+      cell: (row) => (
+        <span className="text-xs" dir="ltr">
+          {formatCompactDateTime(row.createdAt)}
+        </span>
+      ),
     },
     {
       id: 'actions',
@@ -230,9 +240,9 @@ export function CustomersPage() {
       >
         {(stats) => <CustomerStatCards stats={stats} />}
       </QueryState>
-      <div className="border-line bg-surface shadow-card flex min-w-0 flex-col gap-3 rounded-2xl border p-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 flex-1 flex-col gap-3 lg:flex-row lg:items-center">
-          <div className="min-w-0 flex-1 lg:max-w-xs">
+      <div className="border-line bg-surface shadow-card flex min-w-0 flex-col gap-3 rounded-2xl border p-3">
+        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 w-full sm:max-w-sm sm:flex-1">
             <SearchField
               value={searchInput}
               onChange={setSearchInput}
@@ -241,75 +251,75 @@ export function CustomersPage() {
               showLabel={false}
             />
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:flex lg:flex-wrap lg:items-center">
-            <FilterDropdown
-              aria-label={t('customers.filters.type')}
-              value={customerType}
-              onChange={onFilter(setCustomerType)}
-              options={[
-                { value: '', label: t('customers.filters.allTypes') },
-                ...options.profileTypeOptions,
-              ]}
-            />
-            <FilterDropdown
-              aria-label={t('customers.filters.status')}
-              value={status}
-              onChange={onFilter(setStatus)}
-              options={[
-                { value: '', label: t('customers.filters.allStatuses') },
-                ...options.statusOptions,
-              ]}
-            />
-            {branches.allowed ? (
-              <FilterDropdown
-                aria-label={t('customers.filters.branch')}
-                value={branchId}
-                onChange={onFilter(setBranchId)}
-                options={[
-                  { value: '', label: t('customers.filters.allBranches') },
-                  ...branches.items.map((branch) => ({ value: branch.id, label: branch.name })),
-                ]}
-              />
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                exportCsv(
+                  query.data?.items ?? [],
+                  `customers-${new Date().toISOString().slice(0, 10)}.csv`,
+                  (id) => branches.nameById.get(id) ?? id,
+                )
+              }
+              disabled={!query.data?.items.length}
+            >
+              <DownloadIcon className="size-4" />
+              {t('customers.actions.export')}
+            </Button>
+            {canCreate ? (
+              <Button type="button" onClick={() => setCreateOpen(true)}>
+                <PlusIcon className="size-4" />
+                {t('customers.add')}
+              </Button>
             ) : null}
-            <FilterDropdown
-              aria-label={t('customers.filters.sort')}
-              value={sort}
-              onChange={(value) => {
-                if (value === 'createdAt' || value === 'customerNumber' || value === 'displayName') {
-                  setSort(value)
-                  setPage(1)
-                }
-              }}
-              options={[
-                { value: 'displayName', label: t('customers.sort.displayName') },
-                { value: 'createdAt', label: t('customers.sort.createdAt') },
-                { value: 'customerNumber', label: t('customers.sort.customerNumber') },
-              ]}
-            />
           </div>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() =>
-              exportCsv(
-                query.data?.items ?? [],
-                `customers-${new Date().toISOString().slice(0, 10)}.csv`,
-                (id) => branches.nameById.get(id) ?? id,
-              )
-            }
-            disabled={!query.data?.items.length}
-          >
-            <DownloadIcon className="size-4" />
-            {t('customers.actions.export')}
-          </Button>
-          {canCreate ? (
-            <Button type="button" onClick={() => setCreateOpen(true)}>
-              <PlusIcon className="size-4" />
-              {t('customers.add')}
-            </Button>
+        <div className="grid min-w-0 grid-cols-2 gap-2 md:grid-cols-4">
+          <FilterDropdown
+            aria-label={t('customers.filters.type')}
+            value={customerType}
+            onChange={onFilter(setCustomerType)}
+            options={[
+              { value: '', label: t('customers.filters.allTypes') },
+              ...options.profileTypeOptions,
+            ]}
+          />
+          <FilterDropdown
+            aria-label={t('customers.filters.status')}
+            value={status}
+            onChange={onFilter(setStatus)}
+            options={[
+              { value: '', label: t('customers.filters.allStatuses') },
+              ...options.statusOptions,
+            ]}
+          />
+          {branches.allowed ? (
+            <FilterDropdown
+              aria-label={t('customers.filters.branch')}
+              value={branchId}
+              onChange={onFilter(setBranchId)}
+              options={[
+                { value: '', label: t('customers.filters.allBranches') },
+                ...branches.items.map((branch) => ({ value: branch.id, label: branch.name })),
+              ]}
+            />
           ) : null}
+          <FilterDropdown
+            aria-label={t('customers.filters.sort')}
+            value={sort}
+            onChange={(value) => {
+              if (value === 'createdAt' || value === 'customerNumber' || value === 'displayName') {
+                setSort(value)
+                setPage(1)
+              }
+            }}
+            options={[
+              { value: 'displayName', label: t('customers.sort.displayName') },
+              { value: 'createdAt', label: t('customers.sort.createdAt') },
+              { value: 'customerNumber', label: t('customers.sort.customerNumber') },
+            ]}
+          />
         </div>
       </div>
       <QueryState

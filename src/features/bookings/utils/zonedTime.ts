@@ -100,24 +100,46 @@ export function partsInZone(iso: string, timeZone: string): { date: string; time
   }
 }
 
-export function formatInZone(iso: string, timeZone: string, locale: string): string {
+function formatZoned(
+  iso: string,
+  timeZone: string,
+  locale: string,
+  options: Intl.DateTimeFormatOptions,
+): string {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return iso
   try {
     return new Intl.DateTimeFormat(locale, {
-      dateStyle: 'medium',
-      timeStyle: 'short',
+      ...options,
       timeZone: timeZone || 'UTC',
     }).format(date)
   } catch {
     try {
       return new Intl.DateTimeFormat(locale, {
-        dateStyle: 'medium',
-        timeStyle: 'short',
+        ...options,
         timeZone: 'UTC',
       }).format(date)
     } catch {
       return date.toLocaleString(locale)
     }
   }
+}
+
+export function formatInZone(iso: string, timeZone: string, locale: string): string {
+  return formatZoned(iso, timeZone, locale, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  })
+}
+
+/** Compact single-line date+time for dense table cells. */
+export function formatCompactInZone(iso: string, timeZone: string, locale: string): string {
+  return formatZoned(iso, timeZone, locale, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
 }

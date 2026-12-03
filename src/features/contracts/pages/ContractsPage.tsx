@@ -22,7 +22,7 @@ import { appConfig } from '@/config/app.config'
 import { hasAnyRole } from '@/features/auth/access'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
 import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
-import { formatInZone } from '@/features/bookings/utils/zonedTime'
+import { formatCompactInZone } from '@/features/bookings/utils/zonedTime'
 import {
   useCreateContractMutation,
   useGetContractQuery,
@@ -146,12 +146,23 @@ export function ContractsPage() {
   const zoneFor = (id: string) => branches.items.find((branch) => branch.id === id)?.timezone || 'UTC'
   const hasFilters = Boolean(search || status || type || branchId)
 
+  const cellLink =
+    'text-brand hover:text-brand-strong inline-block max-w-[8.5rem] truncate text-[11px] font-medium sm:max-w-[12rem] sm:text-xs md:max-w-[14rem] md:text-sm'
+  const cellText =
+    'inline-block max-w-[8.5rem] truncate text-[11px] sm:max-w-[12rem] sm:text-xs md:max-w-[14rem] md:text-sm'
+
   const columns: DataTableColumn<Contract>[] = [
     {
       id: 'number',
       header: t('contracts.columns.number'),
+      className: 'whitespace-nowrap',
       cell: (row) => (
-        <Link to={detailPath(row.id)} className="text-brand font-medium" dir="ltr">
+        <Link
+          to={detailPath(row.id)}
+          className={cellLink}
+          dir="ltr"
+          title={row.contractNumber}
+        >
           {row.contractNumber}
         </Link>
       ),
@@ -159,51 +170,89 @@ export function ContractsPage() {
     {
       id: 'customer',
       header: t('contracts.columns.customer'),
-      cell: (row) =>
-        row.customerId ? (
-          <Link to={customerPath(row.customerId)} className="text-brand font-medium">
-            {row.customerName ?? t('common.notSet')}
+      className: 'whitespace-nowrap',
+      cell: (row) => {
+        const name = row.customerName ?? t('common.notSet')
+        return row.customerId ? (
+          <Link to={customerPath(row.customerId)} className={cellLink} title={name}>
+            {name}
           </Link>
         ) : (
-          (row.customerName ?? t('common.notSet'))
-        ),
+          <span className={cellText} title={name}>
+            {name}
+          </span>
+        )
+      },
     },
     {
       id: 'type',
       header: t('contracts.columns.type'),
-      cell: (row) => options.labelOf(options.typeOptions, row.type),
+      className: 'whitespace-nowrap',
+      cell: (row) => {
+        const label = options.labelOf(options.typeOptions, row.type)
+        return (
+          <span className={cellText} title={label}>
+            {label}
+          </span>
+        )
+      },
     },
     {
       id: 'vehicle',
       header: t('contracts.columns.vehicle'),
-      cell: (row) =>
-        row.currentVehicleId ? (
-          <Link to={vehiclePath(row.currentVehicleId)} className="text-brand font-medium">
-            {row.vehicleName || row.currentPlate || t('contracts.form.openVehicle')}
+      className: 'whitespace-nowrap',
+      cell: (row) => {
+        const label =
+          row.vehicleName || row.currentPlate || t('contracts.form.openVehicle')
+        return row.currentVehicleId ? (
+          <Link to={vehiclePath(row.currentVehicleId)} className={cellLink} title={label}>
+            {label}
           </Link>
         ) : (
-          t('common.notSet')
-        ),
+          <span className={cellText} title={t('common.notSet')}>
+            {t('common.notSet')}
+          </span>
+        )
+      },
     },
     {
       id: 'start',
       header: t('contracts.columns.start'),
-      cell: (row) => <span dir="ltr">{formatInZone(row.startsAt, zoneFor(row.branchId), locale)}</span>,
+      className: 'whitespace-nowrap',
+      cell: (row) => (
+        <span className="text-[11px] whitespace-nowrap sm:text-xs md:text-sm" dir="ltr">
+          {formatCompactInZone(row.startsAt, zoneFor(row.branchId), locale)}
+        </span>
+      ),
     },
     {
       id: 'end',
       header: t('contracts.columns.end'),
-      cell: (row) => <span dir="ltr">{formatInZone(row.endsAt, zoneFor(row.branchId), locale)}</span>,
+      className: 'whitespace-nowrap',
+      cell: (row) => (
+        <span className="text-[11px] whitespace-nowrap sm:text-xs md:text-sm" dir="ltr">
+          {formatCompactInZone(row.endsAt, zoneFor(row.branchId), locale)}
+        </span>
+      ),
     },
     {
       id: 'status',
       header: t('common.status'),
+      className: 'whitespace-nowrap',
       cell: (row) => <StatusBadge value={row.status} options={options.statusOptions} />,
     },
     {
       id: 'branch',
       header: t('contracts.columns.branch'),
-      cell: (row) => branches.nameById.get(row.branchId) ?? row.branchId,
+      className: 'whitespace-nowrap',
+      cell: (row) => {
+        const name = branches.nameById.get(row.branchId) ?? row.branchId
+        return (
+          <span className={cellText} title={name}>
+            {name}
+          </span>
+        )
+      },
     },
     {
       id: 'actions',
@@ -263,9 +312,9 @@ export function ContractsPage() {
         {(stats: ContractStats) => <ContractStatCards stats={stats} />}
       </QueryState>
 
-      <div className="border-line bg-surface shadow-card flex min-w-0 flex-col gap-3 rounded-2xl border p-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 flex-1 flex-col gap-3 lg:flex-row lg:items-center">
-          <div className="min-w-0 flex-1 lg:max-w-xs">
+      <div className="border-line bg-surface shadow-card flex min-w-0 flex-col gap-3 rounded-2xl border p-3">
+        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 w-full sm:max-w-sm sm:flex-1">
             <SearchField
               value={searchInput}
               onChange={setSearchInput}
@@ -274,65 +323,65 @@ export function ContractsPage() {
               showLabel={false}
             />
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:flex lg:flex-wrap lg:items-center">
-            <FilterDropdown
-              aria-label={t('contracts.columns.type')}
-              value={type}
-              onChange={onFilter(setType)}
-              options={[{ value: '', label: t('contracts.filters.allTypes') }, ...options.typeOptions]}
-            />
-            <FilterDropdown
-              aria-label={t('common.status')}
-              value={status}
-              onChange={onFilter(setStatus)}
-              options={[{ value: '', label: t('contracts.filters.allStatuses') }, ...options.statusOptions]}
-            />
-            {branches.allowed ? (
-              <FilterDropdown
-                aria-label={t('contracts.columns.branch')}
-                value={branchId}
-                onChange={onFilter(setBranchId)}
-                options={[
-                  { value: '', label: t('contracts.filters.allBranches') },
-                  ...branches.items.map((branch) => ({ value: branch.id, label: branch.name })),
-                ]}
-              />
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                exportCsv(
+                  query.data?.items ?? [],
+                  `contracts-${new Date().toISOString().slice(0, 10)}.csv`,
+                  (id) => branches.nameById.get(id) ?? id,
+                  (value) => options.labelOf(options.typeOptions, value),
+                  (value) => options.labelOf(options.statusOptions, value),
+                )
+              }
+              disabled={!query.data?.items.length}
+            >
+              <DownloadIcon className="size-4" />
+              {t('contracts.actions.export')}
+            </Button>
+            {canCreate ? (
+              <Dropdown
+                options={createTypeOptions.map((option) => ({
+                  label: option.label,
+                  value: option.value,
+                }))}
+                onSelect={(value) => {
+                  if (isLeaseFormContractType(value)) setCreating(value)
+                }}
+              >
+                <Button type="button">
+                  <PlusIcon className="size-4" />
+                  {t('contracts.add')}
+                </Button>
+              </Dropdown>
             ) : null}
           </div>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() =>
-              exportCsv(
-                query.data?.items ?? [],
-                `contracts-${new Date().toISOString().slice(0, 10)}.csv`,
-                (id) => branches.nameById.get(id) ?? id,
-                (value) => options.labelOf(options.typeOptions, value),
-                (value) => options.labelOf(options.statusOptions, value),
-              )
-            }
-            disabled={!query.data?.items.length}
-          >
-            <DownloadIcon className="size-4" />
-            {t('contracts.actions.export')}
-          </Button>
-          {canCreate ? (
-            <Dropdown
-              options={createTypeOptions.map((option) => ({
-                label: option.label,
-                value: option.value,
-              }))}
-              onSelect={(value) => {
-                if (isLeaseFormContractType(value)) setCreating(value)
-              }}
-            >
-              <Button type="button">
-                <PlusIcon className="size-4" />
-                {t('contracts.add')}
-              </Button>
-            </Dropdown>
+        <div className="grid min-w-0 grid-cols-2 gap-2 md:grid-cols-3">
+          <FilterDropdown
+            aria-label={t('contracts.columns.type')}
+            value={type}
+            onChange={onFilter(setType)}
+            options={[{ value: '', label: t('contracts.filters.allTypes') }, ...options.typeOptions]}
+          />
+          <FilterDropdown
+            aria-label={t('common.status')}
+            value={status}
+            onChange={onFilter(setStatus)}
+            options={[{ value: '', label: t('contracts.filters.allStatuses') }, ...options.statusOptions]}
+          />
+          {branches.allowed ? (
+            <FilterDropdown
+              aria-label={t('contracts.columns.branch')}
+              value={branchId}
+              onChange={onFilter(setBranchId)}
+              options={[
+                { value: '', label: t('contracts.filters.allBranches') },
+                ...branches.items.map((branch) => ({ value: branch.id, label: branch.name })),
+              ]}
+            />
           ) : null}
         </div>
       </div>
