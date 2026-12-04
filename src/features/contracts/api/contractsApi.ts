@@ -134,6 +134,118 @@ export const contractsApi = baseApi.injectEndpoints({
           LOAD_ERROR,
         ),
     }),
+    previewMulkiyaOcr: builder.mutation<
+      {
+        documentType: string
+        typeConfidence: number
+        fields: { key: string; value: string; confidence: number }[]
+        warning?: string
+        rawTextPreview?: string
+      },
+      {
+        front: { filename: string; mimeType: string; contentBase64: string }
+        back?: { filename: string; mimeType: string; contentBase64: string }
+      }
+    >({
+      query: (body) => ({
+        url: `${API_ENDPOINTS.contracts}/mulkiya-ocr`,
+        method: 'POST',
+        body,
+        timeout: appConfig.ocrTimeoutMs,
+      }),
+      transformResponse: (response: unknown) =>
+        parseResource(
+          z.object({
+            documentType: z.string(),
+            typeConfidence: z.number(),
+            fields: z.array(
+              z.object({
+                key: z.string(),
+                value: z.string(),
+                confidence: z.number(),
+              }),
+            ),
+            warning: z.string().optional(),
+            rawTextPreview: z.string().optional(),
+          }),
+          response,
+          LOAD_ERROR,
+        ),
+    }),
+    previewVatCertificateOcr: builder.mutation<
+      {
+        documentType: string
+        typeConfidence: number
+        fields: { key: string; value: string; confidence: number }[]
+        warning?: string
+        rawTextPreview?: string
+      },
+      {
+        image: { filename: string; mimeType: string; contentBase64: string }
+      }
+    >({
+      query: (body) => ({
+        url: `${API_ENDPOINTS.contracts}/vat-certificate-ocr`,
+        method: 'POST',
+        body,
+        timeout: appConfig.ocrTimeoutMs,
+      }),
+      transformResponse: (response: unknown) =>
+        parseResource(
+          z.object({
+            documentType: z.string(),
+            typeConfidence: z.number(),
+            fields: z.array(
+              z.object({
+                key: z.string(),
+                value: z.string(),
+                confidence: z.number(),
+              }),
+            ),
+            warning: z.string().optional(),
+            rawTextPreview: z.string().optional(),
+          }),
+          response,
+          LOAD_ERROR,
+        ),
+    }),
+    previewTradeLicenseOcr: builder.mutation<
+      {
+        documentType: string
+        typeConfidence: number
+        fields: { key: string; value: string; confidence: number }[]
+        warning?: string
+        rawTextPreview?: string
+      },
+      {
+        image: { filename: string; mimeType: string; contentBase64: string }
+      }
+    >({
+      query: (body) => ({
+        url: `${API_ENDPOINTS.contracts}/trade-license-ocr`,
+        method: 'POST',
+        body,
+        timeout: appConfig.ocrTimeoutMs,
+      }),
+      transformResponse: (response: unknown) =>
+        parseResource(
+          z.object({
+            documentType: z.string(),
+            typeConfidence: z.number(),
+            fields: z.array(
+              z.object({
+                key: z.string(),
+                value: z.string(),
+                confidence: z.number(),
+              }),
+            ),
+            warning: z.string().optional(),
+            rawTextPreview: z.string().optional(),
+          }),
+          response,
+          LOAD_ERROR,
+        ),
+    }),
     uploadContractDocument: builder.mutation<
       ContractDocument,
       {
@@ -181,6 +293,9 @@ export const {
   useConvertBookingToContractMutation,
   useContractActionMutation,
   usePreviewContractDocumentOcrMutation,
+  usePreviewMulkiyaOcrMutation,
+  usePreviewVatCertificateOcrMutation,
+  usePreviewTradeLicenseOcrMutation,
   useUploadContractDocumentMutation,
   useLazyGetContractDocumentContentQuery,
   useDeleteContractDocumentMutation,

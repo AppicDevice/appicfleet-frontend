@@ -19,13 +19,20 @@ import {
   useUpdateContractMutation,
 } from '@/features/contracts/api/contractsApi'
 import { ContractB2bFormDialog } from '@/features/contracts/components/ContractB2bFormDialog'
+import { ContractDocumentCard } from '@/features/contracts/components/ContractDocumentCard'
 import { ContractFormDialog } from '@/features/contracts/components/ContractFormDialog'
+import { ContractLpoFormDialog } from '@/features/contracts/components/ContractLpoFormDialog'
+import { ContractLpoSummary } from '@/features/contracts/components/ContractLpoSummary'
+import { ContractNrcFormDialog } from '@/features/contracts/components/ContractNrcFormDialog'
+import { ContractNrcSummary } from '@/features/contracts/components/ContractNrcSummary'
 import { useContractOptions } from '@/features/contracts/hooks/useContractOptions'
 import type { ContractWriteBody } from '@/features/contracts/schemas/contract.schema'
 import {
   isB2bFormContractType,
   isB2cFormContractType,
   isLeaseFormContractType,
+  isLpoFormContractType,
+  isNrcFormContractType,
 } from '@/features/contracts/utils/contractTypeGuards'
 import { formatInZone } from '@/features/bookings/utils/zonedTime'
 import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
@@ -102,7 +109,9 @@ export function ContractDetailsPage() {
             description={contract.customerName}
             action={
               <div className="flex flex-wrap gap-2">
-                {isLeaseFormContractType(contract.type) &&
+                {(isLeaseFormContractType(contract.type) ||
+                  isLpoFormContractType(contract.type) ||
+                  isNrcFormContractType(contract.type)) &&
                 ((contract.status === 'draft' && canUpdate && can(PERMISSIONS.contractActivate)) ||
                   (contract.status === 'active' && canUpdate)) ? (
                   <Button type="button" variant="secondary" onClick={() => setEditing(true)}>
@@ -123,6 +132,8 @@ export function ContractDetailsPage() {
             }
           />
           {error ? <Alert tone="danger">{tm(error)}</Alert> : null}
+          {isLpoFormContractType(contract.type) ? <ContractLpoSummary details={contract.details} /> : null}
+          {isNrcFormContractType(contract.type) ? <ContractNrcSummary details={contract.details} /> : null}
           <section className="border-line bg-surface shadow-card grid gap-5 rounded-2xl border p-5 sm:p-6">
             <p className="text-muted text-sm">{t('contracts.assignmentNote')}</p>
             <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -204,31 +215,17 @@ export function ContractDetailsPage() {
             {contract.documents.length ? (
               <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {contract.documents.map((attachment) => (
-                  <li
-                    key={attachment.id}
-                    className="border-line bg-surface grid min-w-0 gap-2 rounded-xl border p-3"
-                  >
-                    <p className="text-sm font-semibold">
-                      {t(`contracts.documents.types.${attachment.documentType}` as MessageKey)}
-                    </p>
-                    <p className="text-muted truncate text-sm" title={attachment.originalFilename}>
-                      {attachment.originalFilename}
-                    </p>
-                    <p className="text-muted text-xs" dir="ltr">
-                      {(attachment.byteSize / 1024).toFixed(0)} KB · {formatInZone(attachment.createdAt, zone, locale)}
-                    </p>
-                    {can(PERMISSIONS.contractViewSensitive) ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        className="w-fit"
-                        loading={downloadState.isLoading}
-                        onClick={() => void downloadAttachment(attachment)}
-                      >
-                        {t('contracts.documents.download')}
-                      </Button>
-                    ) : null}
+                  <li key={attachment.id} className="min-w-0">
+                    <ContractDocumentCard
+                      contractId={contract.id}
+                      document={attachment}
+                      canView={can(PERMISSIONS.contractViewSensitive)}
+                      size="lg"
+                      typeLabel={t(`contracts.documents.types.${attachment.documentType}` as MessageKey)}
+                      meta={`${(attachment.byteSize / 1024).toFixed(0)} KB · ${formatInZone(attachment.createdAt, zone, locale)}`}
+                      onDownload={() => void downloadAttachment(attachment)}
+                      downloadLoading={downloadState.isLoading}
+                    />
                   </li>
                 ))}
               </ul>
@@ -289,6 +286,26 @@ export function ContractDetailsPage() {
           ) : null}
           {editing && isB2bFormContractType(contract.type) ? (
             <ContractB2bFormDialog
+              open
+              contract={contract}
+              onClose={() => setEditing(false)}
+              onSubmit={async (body: ContractWriteBody) => {
+                return updateContract({ id: contract.id, body }).unwrap()
+              }}
+            />
+          ) : null}
+          {editing && isLpoFormContractType(contract.type) ? (
+            <ContractLpoFormDialog
+              open
+              contract={contract}
+              onClose={() => setEditing(false)}
+              onSubmit={async (body: ContractWriteBody) => {
+                return updateContract({ id: contract.id, body }).unwrap()
+              }}
+            />
+          ) : null}
+          {editing && isNrcFormContractType(contract.type) ? (
+            <ContractNrcFormDialog
               open
               contract={contract}
               onClose={() => setEditing(false)}

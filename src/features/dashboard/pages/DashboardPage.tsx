@@ -182,6 +182,7 @@ function typeLabel(value: unknown, t: ReturnType<typeof useTranslation>['t']) {
   if (type === 'b2c') return t('dashboard.contractTypes.b2c')
   if (type === 'b2b') return t('dashboard.contractTypes.b2b')
   if (type === 'borrow') return t('dashboard.contractTypes.borrow')
+  if (type === 'lpo') return t('dashboard.contractTypes.lpo')
   if (type === 'oldcontract') return t('dashboard.contractTypes.oldContract')
   return t('dashboard.contractTypes.other')
 }
@@ -231,6 +232,7 @@ function contractDistribution(
     b2c: { name: t('dashboard.contractTypes.b2c'), color: dashboardChartColors.b2c },
     b2b: { name: t('dashboard.contractTypes.b2b'), color: dashboardChartColors.b2b },
     borrow: { name: t('dashboard.contractTypes.borrow'), color: dashboardChartColors.borrow },
+    lpo: { name: t('dashboard.contractTypes.lpo'), color: dashboardChartColors.lpo },
     old_contract: { name: t('dashboard.contractTypes.oldContract'), color: dashboardChartColors.oldContract },
     draft_b2c: { name: t('dashboard.contractTypes.b2c'), color: dashboardChartColors.b2c },
     draft_b2b: { name: t('dashboard.contractTypes.b2b'), color: dashboardChartColors.b2b },

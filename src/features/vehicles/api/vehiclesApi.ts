@@ -364,6 +364,7 @@ export const {
   useGetVehiclesQuery,
   useGetVehicleStatsQuery,
   useGetVehicleQuery,
+  useLazyGetVehicleQuery,
   useGetVehicleMakesQuery,
   useGetVehicleTypesQuery,
   useCreateVehicleMutation,

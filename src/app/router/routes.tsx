@@ -63,6 +63,7 @@ import {
   investorContractsPermissions,
   investorReportsPermissions,
   investorPortalPermissions,
+  addonPermissions,
   branchPermissions,
   legalEntityPermissions,
   organizationPermissions,
@@ -135,6 +136,11 @@ const LegalEntitiesPage = lazy(() =>
 const BranchesPage = lazy(() =>
   import('@/features/branches/pages/BranchesPage').then((module) => ({
     default: module.BranchesPage,
+  })),
+)
+const AddonsPage = lazy(() =>
+  import('@/features/addons/pages/AddonsPage').then((module) => ({
+    default: module.AddonsPage,
   })),
 )
 const VehiclesPage = lazy(() =>
@@ -991,6 +997,9 @@ export function AppRoutes() {
             </Route>
             <Route element={<PermissionRoute allow={branchPermissions} />}>
               <Route path="branches" element={<BranchesPage />} />
+            </Route>
+            <Route element={<PermissionRoute allow={addonPermissions} />}>
+              <Route path="addons" element={<AddonsPage />} />
             </Route>
             <Route element={<PermissionRoute allow={vehiclePermissions} roles={vehicleDirectoryRoles} />}>
               <Route path="vehicles" element={<VehiclesPage />} />

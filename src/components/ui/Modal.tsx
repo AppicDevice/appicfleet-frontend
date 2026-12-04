@@ -14,6 +14,8 @@ type ModalProps = {
   description?: string
   onClose: () => void
   children: ReactNode
+  /** Renders below the scroll area (Cancel / Save). Keeps actions visible without covering fields. */
+  footer?: ReactNode
   /**
    * `default` is a confirmation. `medium` fits a short form.
    * `wide` grows with the viewport for multi-column forms.
@@ -21,7 +23,7 @@ type ModalProps = {
   size?: ModalSize
 }
 
-export function Modal({ open, title, description, onClose, children, size = 'default' }: ModalProps) {
+export function Modal({ open, title, description, onClose, children, footer, size = 'default' }: ModalProps) {
   const { t } = useTranslation()
   const titleId = useId()
   const descriptionId = useId()
@@ -97,7 +99,7 @@ export function Modal({ open, title, description, onClose, children, size = 'def
           visible && 'ui-modal-panel-visible',
         )}
       >
-        <div className="border-line flex items-start justify-between gap-3 border-b px-5 py-4">
+        <div className="border-line flex shrink-0 items-start justify-between gap-3 border-b px-5 py-4">
           <div className="min-w-0">
             <h2 id={titleId} className="text-base font-semibold tracking-tight">
               {title}
@@ -119,14 +121,20 @@ export function Modal({ open, title, description, onClose, children, size = 'def
         </div>
         <div
           className={cn(
-            'overflow-y-auto px-5 py-4',
-            size === 'wide' && 'max-h-[min(78svh,44rem)] sm:px-6',
-            size === 'medium' && 'max-h-[min(76svh,38rem)]',
-            size === 'default' && 'max-h-[min(70svh,32rem)]',
+            'min-h-0 flex-1 overflow-y-auto px-5 py-4',
+            size === 'wide' && 'sm:px-6',
+            !footer && size === 'wide' && 'max-h-[min(78svh,44rem)]',
+            !footer && size === 'medium' && 'max-h-[min(76svh,38rem)]',
+            !footer && size === 'default' && 'max-h-[min(70svh,32rem)]',
           )}
         >
           {children}
         </div>
+        {footer ? (
+          <div className="border-line bg-surface shrink-0 border-t px-5 py-3 sm:px-6 sm:py-4">
+            {footer}
+          </div>
+        ) : null}
       </div>
     </div>,
     document.body,

@@ -16,6 +16,7 @@ export function useContractOptions() {
   const typeOptions = [
     { value: 'b2c', label: t('contracts.type.b2c') },
     { value: 'b2b', label: t('contracts.type.b2b') },
+    { value: 'lpo', label: t('contracts.type.lpo') },
     { value: 'borrow', label: t('contracts.type.borrow') },
     { value: 'old_contract', label: t('contracts.type.old_contract') },
     { value: 'draft_b2c', label: t('contracts.type.draft_b2c') },

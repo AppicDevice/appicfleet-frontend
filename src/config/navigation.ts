@@ -2,6 +2,7 @@ import type { MessageKey } from '@/i18n'
 import type { NavIconName } from '@/config/navIcons'
 import { appConfig } from '@/config/app.config'
 import {
+  addonPermissions,
   branchPermissions,
   legalEntityPermissions,
   organizationPermissions,
@@ -1237,6 +1238,15 @@ export const navigationEntries: readonly NavEntry[] = [
           permissions: branchPermissions,
           breadcrumbKey: 'navigation.branches',
         },
+        {
+          id: 'addons',
+          labelKey: 'navigation.addons',
+          icon: 'service',
+          status: 'active',
+          to: appConfig.routes.addons,
+          permissions: addonPermissions,
+          breadcrumbKey: 'navigation.addons',
+        },
       ],
     },
   },
@@ -1249,6 +1259,7 @@ export const routeBreadcrumbs: Record<string, MessageKey[]> = {
   '/organizations': ['navigation.settings', 'navigation.organizations'],
   '/legal-entities': ['navigation.settings', 'navigation.legalEntities'],
   '/branches': ['navigation.settings', 'navigation.branches'],
+  '/addons': ['navigation.settings', 'navigation.addons'],
   '/vehicles': ['navigation.fleet', 'navigation.vehicles'],
   '/customers': ['navigation.customers'],
   '/bookings': ['navigation.operations', 'navigation.bookings'],

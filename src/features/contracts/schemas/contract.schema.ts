@@ -5,6 +5,7 @@ import type { PageQuery } from '@/types/pagination'
 export const contractTypes = [
   'b2c',
   'b2b',
+  'lpo',
   'borrow',
   'old_contract',
   'draft_b2c',

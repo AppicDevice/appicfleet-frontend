@@ -29,6 +29,8 @@
 .ui-modal-panel {
   position: relative;
   z-index: 1;
+  display: flex;
+  flex-direction: column;
   width: min(var(--modal-max-width), calc(100vw - 2rem));
   max-height: min(90svh, 40rem);
   overflow: hidden;

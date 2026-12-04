@@ -18,6 +18,7 @@ export const API_ENDPOINTS = {
   organizations: '/organizations',
   legalEntities: '/legal-entities',
   branches: '/branches',
+  addons: '/addons',
   vehicles: '/vehicles',
   customers: '/customers',
   bookings: '/bookings',

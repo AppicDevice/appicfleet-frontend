@@ -32,6 +32,8 @@ import {
 } from '@/features/contracts/api/contractsApi'
 import { ContractB2bFormDialog } from '@/features/contracts/components/ContractB2bFormDialog'
 import { ContractFormDialog } from '@/features/contracts/components/ContractFormDialog'
+import { ContractLpoFormDialog } from '@/features/contracts/components/ContractLpoFormDialog'
+import { ContractNrcFormDialog } from '@/features/contracts/components/ContractNrcFormDialog'
 import { ContractStatCards } from '@/features/contracts/components/ContractStatCards'
 import { useContractOptions } from '@/features/contracts/hooks/useContractOptions'
 import {
@@ -43,6 +45,8 @@ import {
   isB2bFormContractType,
   isB2cFormContractType,
   isLeaseFormContractType,
+  isLpoFormContractType,
+  isNrcFormContractType,
   type LeaseFormContractType,
 } from '@/features/contracts/utils/contractTypeGuards'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
@@ -96,10 +100,13 @@ export function ContractsPage() {
   const [status, setStatus] = useState('')
   const [type, setType] = useState('')
   const [branchId, setBranchId] = useState('')
-  const [creating, setCreating] = useState<LeaseFormContractType | null>(null)
+  const [creating, setCreating] = useState<LeaseFormContractType | 'lpo' | 'non_revenue' | null>(null)
   const [editId, setEditId] = useState<string | null>(null)
-  const createTypeOptions = options.typeOptions.filter((option) =>
-    isLeaseFormContractType(option.value),
+  const createTypeOptions = options.typeOptions.filter(
+    (option) =>
+      isLeaseFormContractType(option.value) ||
+      isLpoFormContractType(option.value) ||
+      isNrcFormContractType(option.value),
   )
   const [notice, setNotice] = useState<string>()
   const [createContract] = useCreateContractMutation()
@@ -268,7 +275,9 @@ export function ContractsPage() {
           >
             <EyeIcon className="size-4" />
           </Link>
-          {isLeaseFormContractType(row.type) &&
+          {(isLeaseFormContractType(row.type) ||
+            isLpoFormContractType(row.type) ||
+            isNrcFormContractType(row.type)) &&
           ((row.status === 'draft' && canUpdate && canActivate) ||
             (row.status === 'active' && canUpdate)) ? (
             <button
@@ -348,7 +357,13 @@ export function ContractsPage() {
                   value: option.value,
                 }))}
                 onSelect={(value) => {
-                  if (isLeaseFormContractType(value)) setCreating(value)
+                  if (
+                    isLeaseFormContractType(value) ||
+                    isLpoFormContractType(value) ||
+                    isNrcFormContractType(value)
+                  ) {
+                    setCreating(value)
+                  }
                 }}
               >
                 <Button type="button">
@@ -424,6 +439,12 @@ export function ContractsPage() {
           onSubmit={save}
         />
       ) : null}
+      {creating && isLpoFormContractType(creating) ? (
+        <ContractLpoFormDialog open onClose={() => setCreating(null)} onSubmit={save} />
+      ) : null}
+      {creating && isNrcFormContractType(creating) ? (
+        <ContractNrcFormDialog open onClose={() => setCreating(null)} onSubmit={save} />
+      ) : null}
       {editId ? (
         <div className="grid gap-3">
           <div className="flex justify-end">
@@ -451,6 +472,22 @@ export function ContractsPage() {
                 />
               ) : isB2bFormContractType(contract.type) ? (
                 <ContractB2bFormDialog
+                  key={contract.id}
+                  open
+                  contract={contract}
+                  onClose={() => setEditId(null)}
+                  onSubmit={(body) => save(body, contract.id)}
+                />
+              ) : isLpoFormContractType(contract.type) ? (
+                <ContractLpoFormDialog
+                  key={contract.id}
+                  open
+                  contract={contract}
+                  onClose={() => setEditId(null)}
+                  onSubmit={(body) => save(body, contract.id)}
+                />
+              ) : isNrcFormContractType(contract.type) ? (
+                <ContractNrcFormDialog
                   key={contract.id}
                   open
                   contract={contract}

@@ -16,6 +16,8 @@ export const PERMISSIONS = {
   legalEntitiesManage: 'legal_entities.manage',
   branchesView: 'branches.view',
   branchesManage: 'branches.manage',
+  addonsView: 'addons.view',
+  addonsManage: 'addons.manage',
   rolesView: 'roles.view',
   rolesManage: 'roles.manage',
   auditView: 'audit.view',
@@ -290,6 +292,7 @@ export const userDirectoryPermissions = [PERMISSIONS.usersView] as const
 export const organizationPermissions = [PERMISSIONS.organizationsView] as const
 export const legalEntityPermissions = [PERMISSIONS.legalEntitiesView] as const
 export const branchPermissions = [PERMISSIONS.branchesView] as const
+export const addonPermissions = [PERMISSIONS.addonsView] as const
 export const vehiclePermissions = [PERMISSIONS.vehicleView] as const
 export const customerPermissions = [PERMISSIONS.customerView] as const
 export const bookingPermissions = [PERMISSIONS.bookingView] as const

@@ -14,6 +14,8 @@ export const baseApi = createApi({
     'LegalEntities',
     'Branch',
     'Branches',
+    'Addon',
+    'Addons',
     'Vehicle',
     'Vehicles',
     'VehicleMakes',

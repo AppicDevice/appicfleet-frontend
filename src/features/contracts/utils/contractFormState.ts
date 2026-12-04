@@ -88,6 +88,8 @@ export type ContractDetails = {
     insurance: boolean
     insuranceFee: string
     protection: string[]
+    /** User-defined extras from Settings → Add-ons (non-system codes). */
+    customAddons: Record<string, { enabled: boolean; fee: string; qty: string; address: string }>
   }
   
   export type TextKey = { [K in keyof ContractDetails]: ContractDetails[K] extends string ? K : never }[keyof ContractDetails]
@@ -159,7 +161,24 @@ export type ContractDetails = {
     insurance: false,
     insuranceFee: '',
     protection: [],
+    customAddons: {},
   })
+
+  function hydrateCustomAddons(value: unknown): ContractDetails['customAddons'] {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+    const next: ContractDetails['customAddons'] = {}
+    for (const [code, entry] of Object.entries(value as Record<string, unknown>)) {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue
+      const row = entry as Record<string, unknown>
+      next[code] = {
+        enabled: row.enabled === true,
+        fee: typeof row.fee === 'string' || typeof row.fee === 'number' ? String(row.fee) : '',
+        qty: typeof row.qty === 'string' || typeof row.qty === 'number' ? String(row.qty) : '1',
+        address: typeof row.address === 'string' ? row.address : '',
+      }
+    }
+    return next
+  }
   
   /** Merge details saved on a contract over the defaults (edit mode). Unknown keys are ignored. */
   export function hydrateDetails(saved: Record<string, unknown> | undefined): ContractDetails {
@@ -168,7 +187,9 @@ export type ContractDetails = {
     const next = { ...base } as Record<string, unknown>
     for (const key of Object.keys(base) as (keyof ContractDetails)[]) {
       const value = saved[key]
-      if (Array.isArray(base[key])) {
+      if (key === 'customAddons') {
+        next.customAddons = hydrateCustomAddons(value)
+      } else if (Array.isArray(base[key])) {
         if (Array.isArray(value)) next[key] = value.filter((item) => typeof item === 'string')
       } else if (value !== null && value !== undefined && typeof value === typeof base[key]) {
         next[key] = value

@@ -9,20 +9,25 @@ export function Section({
   title,
   hint,
   wide = false,
+  action,
   children,
 }: {
   title: string
   hint?: string
   wide?: boolean
+  action?: ReactNode
   children: ReactNode
 }) {
   return (
     <section
       className={`border-line grid min-w-0 content-start gap-3 rounded-lg border p-4 ${wide ? 'md:col-span-2' : ''}`}
     >
-      <div className="grid gap-0.5">
-        <h3 className="text-sm font-semibold tracking-tight">{title}</h3>
-        {hint ? <p className="text-muted text-sm">{hint}</p> : null}
+      <div className="flex items-start justify-between gap-3">
+        <div className="grid min-w-0 gap-0.5">
+          <h3 className="text-sm font-semibold tracking-tight">{title}</h3>
+          {hint ? <p className="text-muted text-sm">{hint}</p> : null}
+        </div>
+        {action ? <div className="shrink-0">{action}</div> : null}
       </div>
       <div className="grid gap-3">{children}</div>
     </section>

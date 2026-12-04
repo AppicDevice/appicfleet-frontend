@@ -304,6 +304,7 @@ export const dashboardChartColors = {
   b2c: BRAND,
   b2b: BLUE,
   borrow: GREEN,
+  lpo: PURPLE,
   oldContract: PINK,
   contractsOther: AMBER,
 }
