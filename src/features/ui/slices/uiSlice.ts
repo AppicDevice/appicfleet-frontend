@@ -10,6 +10,8 @@ type UiState = {
   sidebarCollapsed: boolean
   mobileNavOpen: boolean
   openNavGroups: string[]
+  /** Selected tenant for platform-wide accounts (`accessAllOrganizations`). */
+  workingOrganizationId: string
 }
 
 function readTheme(): ThemePreference {
@@ -30,6 +32,7 @@ const initialState: UiState = {
   sidebarCollapsed: readStorage(STORAGE_KEYS.sidebarCollapsed) === 'true',
   mobileNavOpen: false,
   openNavGroups: ['settings'],
+  workingOrganizationId: readStorage(STORAGE_KEYS.workingOrganizationId) ?? '',
 }
 
 const uiSlice = createSlice({
@@ -56,6 +59,12 @@ const uiSlice = createSlice({
         state.openNavGroups.push(id)
       }
     },
+    setWorkingOrganizationId(state, action: PayloadAction<string>) {
+      state.workingOrganizationId = action.payload
+    },
+    clearWorkingOrganizationId(state) {
+      state.workingOrganizationId = ''
+    },
   },
 })
 
@@ -65,5 +74,7 @@ export const {
   setSidebarCollapsed,
   setMobileNavOpen,
   toggleNavGroup,
+  setWorkingOrganizationId,
+  clearWorkingOrganizationId,
 } = uiSlice.actions
 export const uiReducer = uiSlice.reducer

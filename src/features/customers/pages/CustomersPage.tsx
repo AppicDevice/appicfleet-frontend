@@ -21,6 +21,7 @@ import { appConfig } from '@/config/app.config'
 import { hasAnyRole } from '@/features/auth/access'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
 import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
+import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import {
   useGetCustomerQuery,
   useGetCustomerStatsQuery,
@@ -76,7 +77,11 @@ export function CustomersPage() {
   const { can } = usePermissions()
   const roles = useAppSelector((state) => state.auth.user?.roles)
   const options = useCustomerOptions()
-  const branches = useBranchOptions()
+  const organizationScope = useOrganizationScope()
+  const branches = useBranchOptions({
+    organizationId: organizationScope.organizationId,
+    enabled: !organizationScope.needsOrganization,
+  })
   const { searchInput, setSearchInput, search, page, setPage } = useSearchPagination()
   const [customerType, setCustomerType] = useState('')
   const [status, setStatus] = useState('')
@@ -91,21 +96,29 @@ export function CustomersPage() {
   const canDelete = can(PERMISSIONS.customerDeactivate)
   const hasFilters = Boolean(search || customerType || status || branchId)
 
-  const query = useGetCustomersQuery({
-    page,
-    pageSize: PAGE_SIZE,
-    search: search || undefined,
-    customerType: customerType || undefined,
-    status: status || undefined,
-    branchId: branchId || undefined,
-    sort,
-    order: sort === 'createdAt' ? 'desc' : 'asc',
-  })
-  const statsQuery = useGetCustomerStatsQuery({
-    search: search || undefined,
-    customerType: customerType || undefined,
-    branchId: branchId || undefined,
-  })
+  const query = useGetCustomersQuery(
+    {
+      page,
+      pageSize: PAGE_SIZE,
+      search: search || undefined,
+      customerType: customerType || undefined,
+      status: status || undefined,
+      branchId: branchId || undefined,
+      organizationId: organizationScope.organizationId,
+      sort,
+      order: sort === 'createdAt' ? 'desc' : 'asc',
+    },
+    { skip: organizationScope.needsOrganization },
+  )
+  const statsQuery = useGetCustomerStatsQuery(
+    {
+      search: search || undefined,
+      customerType: customerType || undefined,
+      branchId: branchId || undefined,
+      organizationId: organizationScope.organizationId,
+    },
+    { skip: organizationScope.needsOrganization },
+  )
   const editQuery = useGetCustomerQuery(
     { id: editId ?? '' },
     { skip: !editId, refetchOnMountOrArgChange: true },

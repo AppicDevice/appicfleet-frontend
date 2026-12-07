@@ -31,7 +31,10 @@ export function GeneralLedgerPage() {
 
   return (
     <>
-      <PageHeader title={t('accounting.ledger.title')} description={t('accounting.ledger.description')} />
+      <PageHeader
+        title={t('accounting.ledger.title')}
+        description={t('accounting.ledger.description')}
+      />
       <Select
         label={t('accounting.fields.account')}
         value={accountId}

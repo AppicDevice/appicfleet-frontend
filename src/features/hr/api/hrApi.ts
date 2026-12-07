@@ -86,7 +86,10 @@ export const hrApi = baseApi.injectEndpoints({
         parseResource(employeeListSchema, response, 'hr.loadError'),
       providesTags: ['HrEmployees'],
     }),
-    getEmployeeStats: builder.query<EmployeeStats, { search?: string; branchId?: string }>({
+    getEmployeeStats: builder.query<
+      EmployeeStats,
+      { search?: string; branchId?: string; organizationId?: string }
+    >({
       query: (query) => ({
         url: `${API_ENDPOINTS.hr}/employees/stats`,
         params: buildListParams(query as never),

@@ -24,7 +24,10 @@ export function TrialBalancePage() {
 
   return (
     <>
-      <PageHeader title={t('accounting.trialBalance.title')} description={t('accounting.trialBalance.description')} />
+      <PageHeader
+        title={t('accounting.trialBalance.title')}
+        description={t('accounting.trialBalance.description')}
+      />
       <Select
         label={t('accounting.fields.fiscalPeriod')}
         value={fiscalPeriodId}

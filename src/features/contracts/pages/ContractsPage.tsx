@@ -23,6 +23,7 @@ import { hasAnyRole } from '@/features/auth/access'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
 import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
 import { formatCompactInZone } from '@/features/bookings/utils/zonedTime'
+import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import {
   useCreateContractMutation,
   useGetContractQuery,
@@ -95,7 +96,11 @@ export function ContractsPage() {
   const { can } = usePermissions()
   const roles = useAppSelector((state) => state.auth.user?.roles)
   const options = useContractOptions()
-  const branches = useBranchOptions()
+  const organizationScope = useOrganizationScope()
+  const branches = useBranchOptions({
+    organizationId: organizationScope.organizationId,
+    enabled: !organizationScope.needsOrganization,
+  })
   const { searchInput, setSearchInput, search, page, setPage } = useSearchPagination()
   const [status, setStatus] = useState('')
   const [type, setType] = useState('')
@@ -117,21 +122,29 @@ export function ContractsPage() {
   const canCreate =
     (can(PERMISSIONS.contractCreate) || staff) && canActivate
 
-  const query = useGetContractsQuery({
-    page,
-    pageSize: PAGE_SIZE,
-    search: search || undefined,
-    status: status || undefined,
-    type: type || undefined,
-    branchId: branchId || undefined,
-    sort: 'createdAt',
-    order: 'desc',
-  })
-  const statsQuery = useGetContractStatsQuery({
-    search: search || undefined,
-    type: type || undefined,
-    branchId: branchId || undefined,
-  })
+  const query = useGetContractsQuery(
+    {
+      page,
+      pageSize: PAGE_SIZE,
+      search: search || undefined,
+      status: status || undefined,
+      type: type || undefined,
+      branchId: branchId || undefined,
+      organizationId: organizationScope.organizationId,
+      sort: 'createdAt',
+      order: 'desc',
+    },
+    { skip: organizationScope.needsOrganization },
+  )
+  const statsQuery = useGetContractStatsQuery(
+    {
+      search: search || undefined,
+      type: type || undefined,
+      branchId: branchId || undefined,
+      organizationId: organizationScope.organizationId,
+    },
+    { skip: organizationScope.needsOrganization },
+  )
   const editQuery = useGetContractQuery(editId ?? '', {
     skip: !editId,
     refetchOnMountOrArgChange: true,

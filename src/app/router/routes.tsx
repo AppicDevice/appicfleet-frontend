@@ -65,9 +65,15 @@ import {
   investorPortalPermissions,
   addonPermissions,
   branchPermissions,
+  auditPermissions,
+  configPermissions,
+  formsPermissions,
   legalEntityPermissions,
   organizationPermissions,
+  platformPermissions,
+  rolesPermissions,
   userDirectoryPermissions,
+  workflowsPermissions,
   bookingCalendarPermissions,
   bookingDirectoryRoles,
   bookingPermissions,
@@ -141,6 +147,46 @@ const BranchesPage = lazy(() =>
 const AddonsPage = lazy(() =>
   import('@/features/addons/pages/AddonsPage').then((module) => ({
     default: module.AddonsPage,
+  })),
+)
+const BusinessConfigurationPage = lazy(() =>
+  import('@/features/configuration/pages/BusinessConfigurationPage').then((module) => ({
+    default: module.BusinessConfigurationPage,
+  })),
+)
+const RolesPermissionsPage = lazy(() =>
+  import('@/features/configuration/pages/RolesPermissionsPage').then((module) => ({
+    default: module.RolesPermissionsPage,
+  })),
+)
+const DynamicFormsPage = lazy(() =>
+  import('@/features/configuration/pages/DynamicFormsPage').then((module) => ({
+    default: module.DynamicFormsPage,
+  })),
+)
+const ApprovalWorkflowsPage = lazy(() =>
+  import('@/features/configuration/pages/ApprovalWorkflowsPage').then((module) => ({
+    default: module.ApprovalWorkflowsPage,
+  })),
+)
+const AuditLogPage = lazy(() =>
+  import('@/features/platform/pages/AuditLogPage').then((module) => ({
+    default: module.AuditLogPage,
+  })),
+)
+const SecurityPage = lazy(() =>
+  import('@/features/platform/pages/SecurityPage').then((module) => ({
+    default: module.SecurityPage,
+  })),
+)
+const PlatformFoundationPage = lazy(() =>
+  import('@/features/platform/pages/PlatformFoundationPage').then((module) => ({
+    default: module.PlatformFoundationPage,
+  })),
+)
+const AppearancePage = lazy(() =>
+  import('@/features/platform/pages/AppearancePage').then((module) => ({
+    default: module.AppearancePage,
   })),
 )
 const VehiclesPage = lazy(() =>
@@ -328,6 +374,11 @@ const AccountingOverviewPage = lazy(() =>
     default: module.AccountingOverviewPage,
   })),
 )
+const AccountingArchitecturePage = lazy(() =>
+  import('@/features/accounting/pages/AccountingArchitecturePage').then((module) => ({
+    default: module.AccountingArchitecturePage,
+  })),
+)
 const ChartOfAccountsPage = lazy(() =>
   import('@/features/accounting/pages/ChartOfAccountsPage').then((module) => ({
     default: module.ChartOfAccountsPage,
@@ -359,6 +410,31 @@ const TrialBalancePage = lazy(() =>
 const FiscalPeriodsPage = lazy(() =>
   import('@/features/accounting/pages/FiscalPeriodsPage').then((module) => ({
     default: module.FiscalPeriodsPage,
+  })),
+)
+const JournalApprovalsPage = lazy(() =>
+  import('@/features/accounting/pages/JournalApprovalsPage').then((module) => ({
+    default: module.JournalApprovalsPage,
+  })),
+)
+const AccrualRevenuePage = lazy(() =>
+  import('@/features/accounting/pages/AccrualRevenuePage').then((module) => ({
+    default: module.AccrualRevenuePage,
+  })),
+)
+const DepreciationPage = lazy(() =>
+  import('@/features/accounting/pages/DepreciationPage').then((module) => ({
+    default: module.DepreciationPage,
+  })),
+)
+const FinancingPage = lazy(() =>
+  import('@/features/accounting/pages/FinancingPage').then((module) => ({
+    default: module.FinancingPage,
+  })),
+)
+const FinancialClosePage = lazy(() =>
+  import('@/features/accounting/pages/FinancialClosePage').then((module) => ({
+    default: module.FinancialClosePage,
   })),
 )
 const AccountingSettingsPage = lazy(() =>
@@ -1001,6 +1077,26 @@ export function AppRoutes() {
             <Route element={<PermissionRoute allow={addonPermissions} />}>
               <Route path="addons" element={<AddonsPage />} />
             </Route>
+            <Route element={<PermissionRoute allow={configPermissions} />}>
+              <Route path="settings/business-configuration" element={<BusinessConfigurationPage />} />
+            </Route>
+            <Route element={<PermissionRoute allow={rolesPermissions} />}>
+              <Route path="settings/roles" element={<RolesPermissionsPage />} />
+            </Route>
+            <Route element={<PermissionRoute allow={formsPermissions} />}>
+              <Route path="settings/dynamic-forms" element={<DynamicFormsPage />} />
+            </Route>
+            <Route element={<PermissionRoute allow={workflowsPermissions} />}>
+              <Route path="settings/approval-workflows" element={<ApprovalWorkflowsPage />} />
+            </Route>
+            <Route element={<PermissionRoute allow={auditPermissions} />}>
+              <Route path="settings/audit" element={<AuditLogPage />} />
+            </Route>
+            <Route path="settings/security" element={<SecurityPage />} />
+            <Route element={<PermissionRoute allow={platformPermissions} />}>
+              <Route path="settings/platform" element={<PlatformFoundationPage />} />
+            </Route>
+            <Route path="settings/appearance" element={<AppearancePage />} />
             <Route element={<PermissionRoute allow={vehiclePermissions} roles={vehicleDirectoryRoles} />}>
               <Route path="vehicles" element={<VehiclesPage />} />
               <Route path="vehicles/:vehicleId" element={<VehicleDetailsPage />} />
@@ -1096,10 +1192,16 @@ export function AppRoutes() {
             </Route>
             <Route element={<PermissionRoute allow={accountingPermissions} roles={accountingDirectoryRoles} />}>
               <Route path="accounting" element={<AccountingOverviewPage />} />
+              <Route path="accounting/architecture" element={<AccountingArchitecturePage />} />
               <Route path="accounting/accounts" element={<ChartOfAccountsPage />} />
               <Route path="accounting/journals" element={<JournalsPage />} />
               <Route path="accounting/journals/new" element={<JournalFormPage />} />
               <Route path="accounting/journals/:journalId" element={<JournalDetailsPage />} />
+              <Route path="accounting/approvals" element={<JournalApprovalsPage />} />
+              <Route path="accounting/accruals" element={<AccrualRevenuePage />} />
+              <Route path="accounting/depreciation" element={<DepreciationPage />} />
+              <Route path="accounting/financing" element={<FinancingPage />} />
+              <Route path="accounting/close" element={<FinancialClosePage />} />
               <Route path="accounting/periods" element={<FiscalPeriodsPage />} />
               <Route path="accounting/settings" element={<AccountingSettingsPage />} />
             </Route>

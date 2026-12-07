@@ -7,6 +7,7 @@ import { Pagination } from '@/components/ui/Pagination'
 import { PERMISSIONS } from '@/app/router/access'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
 import { CreateUserDialog } from '@/features/users/components/CreateUserDialog'
+import { UserStatCards } from '@/features/users/components/UserStatCards'
 import { UserTable } from '@/features/users/components/UserTable'
 import { USERS_PAGE_SIZE } from '@/features/users/constants'
 import { useGetUsersQuery } from '@/features/users/api/usersApi'
@@ -43,6 +44,7 @@ export function UsersPage() {
           ) : undefined
         }
       />
+      <UserStatCards search={search} />
       <SearchField
         value={searchInput}
         onChange={setSearchInput}

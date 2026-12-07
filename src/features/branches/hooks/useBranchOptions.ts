@@ -2,10 +2,11 @@ import { PERMISSIONS } from '@/app/router/access'
 import { API_MAX_PAGE_SIZE } from '@/config/constants'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
 import { useGetBranchesQuery } from '@/features/branches/api/branchesApi'
+import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 
 /**
  * Branches for selectors and name lookups. Skipped without `branches.view`
- * (or when `enabled` is false) so the UI never fires a request the API would reject.
+ * (or when a platform operator has not selected a working organization).
  */
 export function useBranchOptions({
   organizationId,
@@ -15,12 +16,18 @@ export function useBranchOptions({
   enabled?: boolean
 } = {}) {
   const { can } = usePermissions()
-  const allowed = enabled && can(PERMISSIONS.branchesView)
+  const scope = useOrganizationScope()
+  const resolvedOrganizationId = organizationId || scope.organizationId || undefined
+  const allowed =
+    enabled &&
+    can(PERMISSIONS.branchesView) &&
+    !(scope.required && !resolvedOrganizationId)
+
   const query = useGetBranchesQuery(
     {
       page: 1,
       pageSize: API_MAX_PAGE_SIZE,
-      organizationId: organizationId || undefined,
+      organizationId: resolvedOrganizationId,
     },
     { skip: !allowed },
   )

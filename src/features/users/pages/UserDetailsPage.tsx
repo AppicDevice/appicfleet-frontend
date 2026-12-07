@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Alert } from '@/components/ui/Alert'
@@ -16,7 +16,9 @@ import { useRoleLabel } from '@/features/auth/hooks/useRoleLabel'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
 import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
 import { useOrganizationOptions } from '@/features/organizations/hooks/useOrganizationOptions'
+import { useGetRolesQuery } from '@/features/configuration/api/configurationApi'
 import {
+  useAssignUserRolesMutation,
   useDeleteUserMutation,
   useGetUserQuery,
   useUpdateUserMutation,
@@ -76,9 +78,14 @@ function isEditableUser(user: User): boolean {
 function UserDetails({ user }: { user: User }) {
   const { t } = useTranslation()
   const roleLabel = useRoleLabel()
-  const { can } = usePermissions()
-  const canUpdate = can(PERMISSIONS.usersUpdate)
-  const canDelete = can(PERMISSIONS.usersDeactivate)
+  const { can, accessAllOrganizations } = usePermissions()
+  /** Organization admins are platform-managed; tenants may view but not edit or remove them. */
+  const isOrganizationAdmin = user.role === 'admin'
+  const canManageOrganizationAdmins = accessAllOrganizations
+  const canUpdate =
+    can(PERMISSIONS.usersUpdate) && (!isOrganizationAdmin || canManageOrganizationAdmins)
+  const canDelete =
+    can(PERMISSIONS.usersDeactivate) && (!isOrganizationAdmin || canManageOrganizationAdmins)
 
   return (
     <div className="grid gap-4">
@@ -88,6 +95,7 @@ function UserDetails({ user }: { user: User }) {
           role={user.role as UserRole}
           status={normalizeUserStatus(user.status) as UserStatus}
           canUpdate={canUpdate}
+          organizationAdminLocked={isOrganizationAdmin && !canManageOrganizationAdmins}
         />
       ) : (
         <Card title={t('users.detail.profile')}>
@@ -99,9 +107,96 @@ function UserDetails({ user }: { user: User }) {
           </p>
         </Card>
       )}
+      <CustomRolesCard user={user} canUpdate={canUpdate && can(PERMISSIONS.rolesManage)} />
       <AccessScope user={user} />
       {canDelete ? <DeleteUser userId={user.id} name={user.name} /> : null}
     </div>
+  )
+}
+
+function CustomRolesCard({ user, canUpdate }: { user: User; canUpdate: boolean }) {
+  const { t } = useTranslation()
+  const [selected, setSelected] = useState<string[]>(user.roleIds ?? [])
+  const [error, setError] = useState<string>()
+  const [saved, setSaved] = useState(false)
+  const rolesQuery = useGetRolesQuery(
+    { organizationId: user.organizationId ?? undefined },
+    { skip: !user.organizationId },
+  )
+  const [assignRoles, assignState] = useAssignUserRolesMutation()
+
+  useEffect(() => {
+    setSelected(user.roleIds ?? [])
+  }, [user.roleIds])
+
+  const customRoles = (rolesQuery.data ?? []).filter((role) => !role.isSystem)
+
+  if (!user.organizationId) {
+    return (
+      <Card title={t('users.detail.customRoles')} description={t('users.detail.customRolesPlatformOnly')}>
+        <p className="text-muted text-sm">{t('users.detail.noOrganization')}</p>
+      </Card>
+    )
+  }
+
+  return (
+    <Card title={t('users.detail.customRoles')} description={t('users.detail.customRolesHelp')}>
+      {error ? <Alert tone="danger">{error}</Alert> : null}
+      {saved ? <Alert tone="success">{t('users.detail.customRolesSaved')}</Alert> : null}
+      {customRoles.length === 0 ? (
+        <p className="text-muted text-sm">{t('users.detail.noCustomRoles')}</p>
+      ) : (
+        <ul className="grid gap-2">
+          {customRoles.map((role) => {
+            const id = String(role.id)
+            const checked = selected.includes(id)
+            return (
+              <li key={id} className="border-line flex items-center gap-3 rounded-lg border px-3 py-2">
+                <input
+                  type="checkbox"
+                  className="size-4"
+                  checked={checked}
+                  disabled={!canUpdate}
+                  onChange={() => {
+                    setSaved(false)
+                    setSelected((current) =>
+                      checked ? current.filter((value) => value !== id) : [...current, id],
+                    )
+                  }}
+                />
+                <div className="min-w-0">
+                  <p className="text-ink text-sm font-medium">{String(role.name)}</p>
+                  <p className="text-muted text-xs" dir="ltr">
+                    {String(role.code)} · {Array.isArray(role.permissionKeys) ? role.permissionKeys.length : 0}{' '}
+                    {t('configuration.fields.permissions').toLowerCase()}
+                  </p>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {canUpdate ? (
+        <div className="mt-3 flex justify-end">
+          <Button
+            type="button"
+            loading={assignState.isLoading}
+            onClick={async () => {
+              setError(undefined)
+              setSaved(false)
+              try {
+                await assignRoles({ id: user.id, roleIds: selected }).unwrap()
+                setSaved(true)
+              } catch (caught) {
+                setError(normalizeApiError(caught).message)
+              }
+            }}
+          >
+            {t('users.detail.saveCustomRoles')}
+          </Button>
+        </div>
+      ) : null}
+    </Card>
   )
 }
 
@@ -153,14 +248,18 @@ function EditUserForm({
   role,
   status,
   canUpdate,
+  organizationAdminLocked,
 }: {
   user: User
   role: UserRole
   status: UserStatus
   canUpdate: boolean
+  organizationAdminLocked: boolean
 }) {
   const { t, tm, locale } = useTranslation()
-  const { roleOptions, statusOptions } = useUserOptions()
+  const { roleOptions, statusOptions, canAssignOrganizationAdmin } = useUserOptions({
+    includeRole: role,
+  })
   const [updateUser] = useUpdateUserMutation()
   const [saved, setSaved] = useState(false)
   const form = useForm<UserUpdateValues>({
@@ -175,6 +274,10 @@ function EditUserForm({
 
   const onSubmit = form.handleSubmit(async (values) => {
     setSaved(false)
+    if (values.role === 'admin' && !canAssignOrganizationAdmin) {
+      form.setError('role', { message: 'users.form.roleHintTenant' })
+      return
+    }
     try {
       await updateUser({ id: user.id, body: values }).unwrap()
       setSaved(true)
@@ -196,7 +299,13 @@ function EditUserForm({
       <form className="grid gap-4" noValidate onSubmit={onSubmit}>
         {errors.root ? <Alert tone="danger">{tm(errors.root.message)}</Alert> : null}
         {saved ? <Alert tone="success">{t('users.detail.saved')}</Alert> : null}
-        {!canUpdate ? <Alert tone="info">{t('users.detail.readOnly')}</Alert> : null}
+        {!canUpdate ? (
+          <Alert tone="info">
+            {organizationAdminLocked
+              ? t('users.detail.organizationAdminLocked')
+              : t('users.detail.readOnly')}
+          </Alert>
+        ) : null}
         <Input
           label={t('users.form.name')}
           required
@@ -214,13 +323,22 @@ function EditUserForm({
           {...form.register('email')}
         />
         <div className="grid gap-4 sm:grid-cols-2">
-          <Select
-            label={t('users.form.role')}
-            options={roleOptions}
-            disabled={!canUpdate}
-            error={tm(errors.role?.message)}
-            {...form.register('role')}
-          />
+          <div className="grid gap-1.5">
+            <Select
+              label={t('users.form.role')}
+              options={roleOptions}
+              disabled={!canUpdate || (!canAssignOrganizationAdmin && role === 'admin')}
+              error={tm(errors.role?.message)}
+              {...form.register('role')}
+            />
+            {canUpdate ? (
+              <p className="text-muted text-xs">
+                {canAssignOrganizationAdmin
+                  ? t('users.form.roleHintPlatform')
+                  : t('users.form.roleHintTenant')}
+              </p>
+            ) : null}
+          </div>
           <Select
             label={t('users.form.status')}
             options={statusOptions}

@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { PERMISSIONS } from '@/app/router/access'
+import { InteractiveStatCards, shareOf } from '@/components/common/InteractiveStatCards'
 import { QueryState } from '@/components/feedback/QueryState'
 import { SearchField } from '@/components/common/SearchField'
 import { PageHeader } from '@/components/layout/PageHeader'
@@ -11,6 +12,7 @@ import { Pagination } from '@/components/ui/Pagination'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import {
   BuildingIcon,
+  CheckCircleIcon,
   DownloadIcon,
   DriverIcon,
   PencilIcon,
@@ -26,6 +28,7 @@ import {
   useGetEmployeeStatsQuery,
   useGetEmployeesQuery,
 } from '@/features/hr/api/hrApi'
+import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import { CreateEmployeeDialog } from '@/features/hr/components/CreateEmployeeDialog'
 import { DeleteEmployeeDialog } from '@/features/hr/components/DeleteEmployeeDialog'
 import { employmentStatusOptions } from '@/features/hr/statusOptions'
@@ -62,34 +65,16 @@ function exportCsv(rows: readonly Employee[], filename: string) {
   URL.revokeObjectURL(url)
 }
 
-function EmployeeStatCard({
-  label,
-  value,
-  icon,
-  tone,
-}: {
-  label: string
-  value: number
-  icon: ReactNode
-  tone: string
-}) {
-  return (
-    <div className="border-line bg-surface shadow-card flex min-w-0 items-center gap-3 rounded-2xl border p-4">
-      <span className={`grid size-11 shrink-0 place-items-center rounded-xl ${tone}`}>{icon}</span>
-      <div className="min-w-0">
-        <p className="text-muted truncate text-sm">{label}</p>
-        <p className="text-ink mt-1 text-2xl font-semibold tabular-nums">{value.toLocaleString()}</p>
-      </div>
-    </div>
-  )
-}
-
 export function EmployeesPage() {
   const { t } = useTranslation()
   useDocumentTitle(t('hr.employees.title'))
   const { can } = usePermissions()
   const { searchInput, setSearchInput, search, page, setPage } = useSearchPagination()
-  const branches = useBranchOptions()
+  const organizationScope = useOrganizationScope()
+  const branches = useBranchOptions({
+    organizationId: organizationScope.organizationId,
+    enabled: !organizationScope.needsOrganization,
+  })
   const [employeeCategory, setEmployeeCategory] = useState('')
   const [status, setStatus] = useState('')
   const [branchId, setBranchId] = useState('')
@@ -97,18 +82,26 @@ export function EmployeesPage() {
   const [editId, setEditId] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null)
 
-  const query = useGetEmployeesQuery({
-    page,
-    pageSize: PAGE_SIZE,
-    search: search || undefined,
-    employeeCategory: employeeCategory || undefined,
-    status: status || undefined,
-    branchId: branchId || undefined,
-  })
-  const statsQuery = useGetEmployeeStatsQuery({
-    search: search || undefined,
-    branchId: branchId || undefined,
-  })
+  const query = useGetEmployeesQuery(
+    {
+      page,
+      pageSize: PAGE_SIZE,
+      search: search || undefined,
+      employeeCategory: employeeCategory || undefined,
+      status: status || undefined,
+      branchId: branchId || undefined,
+      organizationId: organizationScope.organizationId,
+    },
+    { skip: organizationScope.needsOrganization },
+  )
+  const statsQuery = useGetEmployeeStatsQuery(
+    {
+      search: search || undefined,
+      branchId: branchId || undefined,
+      organizationId: organizationScope.organizationId,
+    },
+    { skip: organizationScope.needsOrganization },
+  )
   const editQuery = useGetEmployeeQuery(editId ?? '', {
     skip: !editId,
     refetchOnMountOrArgChange: true,
@@ -254,38 +247,45 @@ export function EmployeesPage() {
         emptyTitle=""
       >
         {(stats) => (
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-            <EmployeeStatCard
-              label={t('hr.employees.stats.total')}
-              value={stats.total}
-              icon={<UsersIcon className="text-brand size-5" />}
-              tone="bg-brand-soft"
-            />
-            <EmployeeStatCard
-              label={t('hr.employees.stats.active')}
-              value={stats.active}
-              icon={<BuildingIcon className="text-success size-5" />}
-              tone="bg-success-soft"
-            />
-            <EmployeeStatCard
-              label={t('hr.employees.stats.drivers')}
-              value={stats.drivers}
-              icon={<DriverIcon className="text-info size-5" />}
-              tone="bg-info-soft"
-            />
-            <EmployeeStatCard
-              label={t('hr.employees.stats.staff')}
-              value={stats.staff}
-              icon={<UsersIcon className="text-warning size-5" />}
-              tone="bg-warning-soft"
-            />
-            <EmployeeStatCard
-              label={t('hr.employees.stats.admins')}
-              value={stats.admins}
-              icon={<BuildingIcon className="text-danger size-5" />}
-              tone="bg-danger-soft"
-            />
-          </div>
+          <InteractiveStatCards
+            columns={5}
+            items={[
+              {
+                label: t('hr.employees.stats.total'),
+                value: stats.total,
+                icon: <UsersIcon className="size-5" />,
+                tone: 'up',
+              },
+              {
+                label: t('hr.employees.stats.active'),
+                value: stats.active,
+                icon: <CheckCircleIcon className="size-5" />,
+                tone: 'up',
+                share: shareOf(stats.active, stats.total),
+              },
+              {
+                label: t('hr.employees.stats.drivers'),
+                value: stats.drivers,
+                icon: <DriverIcon className="size-5" />,
+                tone: 'up',
+                share: shareOf(stats.drivers, stats.total),
+              },
+              {
+                label: t('hr.employees.stats.staff'),
+                value: stats.staff,
+                icon: <UsersIcon className="size-5" />,
+                tone: 'up',
+                share: shareOf(stats.staff, stats.total),
+              },
+              {
+                label: t('hr.employees.stats.admins'),
+                value: stats.admins,
+                icon: <BuildingIcon className="size-5" />,
+                tone: 'down',
+                share: shareOf(stats.admins, stats.total),
+              },
+            ]}
+          />
         )}
       </QueryState>
 

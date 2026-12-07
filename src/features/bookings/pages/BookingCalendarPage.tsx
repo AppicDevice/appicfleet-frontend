@@ -13,7 +13,7 @@ import { useGetBookingCalendarQuery } from '@/features/bookings/api/bookingsApi'
 import { useBookingOptions } from '@/features/bookings/hooks/useBookingOptions'
 import type { Booking } from '@/features/bookings/schemas/booking.schema'
 import { formatInZone } from '@/features/bookings/utils/zonedTime'
-import { useOrganizationOptions } from '@/features/organizations/hooks/useOrganizationOptions'
+import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import { useVehicleOptions } from '@/features/vehicles/hooks/useVehicleOptions'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation, type MessageKey } from '@/i18n'
@@ -31,9 +31,11 @@ export function BookingCalendarPage() {
   useDocumentTitle(t('bookings.calendar.title'))
   const options = useBookingOptions()
   const vehicles = useVehicleOptions()
-  const organizations = useOrganizationOptions()
-  const [organizationId, setOrganizationId] = useState('')
-  const branches = useBranchOptions({ organizationId: organizationId || undefined })
+  const organizationScope = useOrganizationScope()
+  const branches = useBranchOptions({
+    organizationId: organizationScope.organizationId,
+    enabled: !organizationScope.needsOrganization,
+  })
   const [anchor, setAnchor] = useState(() => startOfUtcDay(new Date()))
   const [mode, setMode] = useState<Mode>('week')
   const [branchId, setBranchId] = useState('')
@@ -48,7 +50,7 @@ export function BookingCalendarPage() {
     return { from: monthStart, to: monthEnd }
   }, [anchor, mode])
 
-  const needsOrganization = organizations.required && !organizationId
+  const needsOrganization = organizationScope.needsOrganization
   const query = useGetBookingCalendarQuery(
     {
       from: range.from.toISOString(),
@@ -56,7 +58,7 @@ export function BookingCalendarPage() {
       branchId: branchId || undefined,
       status: status || undefined,
       category: category || undefined,
-      organizationId: organizationId || undefined,
+      organizationId: organizationScope.organizationId,
     },
     { skip: needsOrganization },
   )
@@ -109,14 +111,6 @@ export function BookingCalendarPage() {
         </div>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {organizations.required ? (
-          <Select
-            label={t('bookings.form.organization')}
-            value={organizationId}
-            onChange={(event) => setOrganizationId(event.target.value)}
-            options={[{ value: '', label: t('bookings.form.organizationPlaceholder') }, ...organizations.options]}
-          />
-        ) : null}
         {branches.allowed ? (
           <Select
             label={t('bookings.columns.branch')}

@@ -15,7 +15,13 @@ export const accountSchema = z.object({
   description: z.string().optional(),
   isSystem: z.boolean().optional(),
   systemRole: z.string().optional(),
+  isPostable: z.boolean().optional(),
+  status: z.string().optional(),
   isActive: z.boolean(),
+  version: z.number().optional(),
+  childCount: z.number().optional(),
+  canPost: z.boolean().optional(),
+  isProtected: z.boolean().optional(),
   createdAt: iso,
   updatedAt: iso,
 })
@@ -54,6 +60,11 @@ export const journalSchema = z.object({
   totalCredit: money,
   reversedJournalId: z.string().optional(),
   reversalOfJournalId: z.string().optional(),
+  requiresApproval: z.boolean().optional(),
+  approvalId: z.string().optional(),
+  approvedAt: iso.optional(),
+  approvedBy: z.string().optional(),
+  rejectionReason: z.string().optional(),
   createdAt: iso,
   updatedAt: iso,
 })
@@ -148,8 +159,13 @@ export type ListQuery = {
   accountType?: string
   journalType?: string
   legalEntityId?: string
+  organizationId?: string
   fiscalPeriodId?: string
   accountId?: string
+  isPostable?: string
+  isActive?: string
+  includeHistory?: string
+  asOf?: string
   sort?: string
   order?: 'asc' | 'desc'
 }

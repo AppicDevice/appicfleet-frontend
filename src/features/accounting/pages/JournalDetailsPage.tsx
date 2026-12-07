@@ -17,6 +17,7 @@ import { useTranslation } from '@/i18n'
 
 const statusOptions = [
   { value: 'draft', label: 'Draft' },
+  { value: 'pending_approval', label: 'Pending approval' },
   { value: 'posted', label: 'Posted' },
   { value: 'reversed', label: 'Reversed' },
   { value: 'cancelled', label: 'Cancelled' },
@@ -53,12 +54,19 @@ export function JournalDetailsPage() {
                 {journal.status === 'draft' && (can(PERMISSIONS.accountingPost) || roleOk) ? (
                   <Button disabled={actionState.isLoading} onClick={() => void action({ id: journal.id, action: 'post' })}>{t('accounting.actions.post')}</Button>
                 ) : null}
+                {journal.status === 'pending_approval' && (can(PERMISSIONS.accountingApprove) || roleOk) ? (
+                  <>
+                    <Button disabled={actionState.isLoading} onClick={() => void action({ id: journal.id, action: 'approve', body: reason ? { reason } : {} })}>{t('accounting.actions.approve')}</Button>
+                    <Button variant="ghost" disabled={actionState.isLoading || !reason} onClick={() => void action({ id: journal.id, action: 'reject', body: { reason } })}>{t('accounting.actions.reject')}</Button>
+                  </>
+                ) : null}
                 {journal.status === 'posted' && (can(PERMISSIONS.accountingReverse) || roleOk) ? (
                   <Button disabled={actionState.isLoading || !reason} onClick={() => void action({ id: journal.id, action: 'reverse', body: { reason } })}>{t('accounting.actions.reverse')}</Button>
                 ) : null}
                 {journal.status === 'draft' && (can(PERMISSIONS.accountingEdit) || roleOk) ? (
                   <Button variant="ghost" disabled={actionState.isLoading || !reason} onClick={() => void action({ id: journal.id, action: 'cancel', body: { reason } })}>{t('accounting.actions.cancel')}</Button>
                 ) : null}
+                <Link to={appConfig.routes.accountingApprovals} className="text-brand self-center text-sm font-medium">{t('navigation.journalApprovals')}</Link>
                 <Link to={appConfig.routes.accountingJournals} className="text-brand self-center text-sm font-medium">{t('common.back')}</Link>
               </div>
             }
@@ -72,7 +80,7 @@ export function JournalDetailsPage() {
             <div><p className="text-muted text-sm">{t('accounting.fields.sourceModule')}</p><p>{journal.sourceModule}</p></div>
             <div><p className="text-muted text-sm">{t('accounting.fields.sourceId')}</p><p dir="ltr">{journal.sourceId ?? '—'}</p></div>
           </div>
-          {(journal.status === 'posted' || journal.status === 'draft') ? (
+          {(journal.status === 'posted' || journal.status === 'draft' || journal.status === 'pending_approval') ? (
             <Input label={t('accounting.fields.reason')} value={reason} onChange={(e) => setReason(e.target.value)} />
           ) : null}
           <div className="border-line bg-surface min-w-0 overflow-x-auto rounded-lg border">

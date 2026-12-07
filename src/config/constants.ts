@@ -2,6 +2,8 @@ export const STORAGE_KEYS = {
   theme: 'fleet.theme',
   sidebarCollapsed: 'fleet.sidebar-collapsed',
   locale: 'fleet.locale',
+  /** Platform operators: last selected tenant for scoped list/create APIs. */
+  workingOrganizationId: 'fleet.working-organization-id',
 } as const
 
 export const AUTH_ENDPOINTS = {
@@ -51,6 +53,8 @@ export const API_ENDPOINTS = {
   performance: '/performance',
   roles: '/roles',
   permissions: '/permissions',
+  configuration: '/configuration',
+  platform: '/platform',
 } as const
 
 export const API_DEFAULT_PAGE_SIZE = 20

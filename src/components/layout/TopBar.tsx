@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 import { ThemeToggle } from '@/components/common/ThemeToggle'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
+import { Select } from '@/components/ui/Input'
 import { Menu, MenuItem } from '@/components/ui/Menu'
 import { BellIcon, MenuIcon, SearchIcon } from '@/components/ui/icons'
 import { Tooltip } from '@/components/ui/Tooltip'
@@ -10,6 +11,7 @@ import { Breadcrumbs } from '@/components/layout/Breadcrumbs'
 import { appConfig } from '@/config/app.config'
 import { useAuth } from '@/features/auth/hooks/useAuth'
 import { useRoleLabel } from '@/features/auth/hooks/useRoleLabel'
+import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import { setLocale, setMobileNavOpen } from '@/features/ui/slices/uiSlice'
 import { useAppDispatch, useAppSelector } from '@/app/hooks'
 import { useTranslation, type Locale } from '@/i18n'
@@ -25,6 +27,7 @@ export function TopBar() {
   const hintRef = useRef<HTMLDivElement>(null)
   const primaryRole = user?.roles[0]
   const roleLabel = useRoleLabel()
+  const organizationScope = useOrganizationScope()
 
   useEffect(() => {
     if (!searchHint && !notificationHint) return
@@ -39,7 +42,7 @@ export function TopBar() {
   }, [searchHint, notificationHint])
 
   return (
-    <header className="border-line bg-surface/90 sticky top-0 z-[var(--z-header)] border-b backdrop-blur-xl dark:border-white/8 dark:bg-[color-mix(in_srgb,#0c1428_72%,transparent)]">
+    <header className="border-line bg-surface/90 sticky top-0 z-[var(--z-header)] border-b backdrop-blur-xl dark:border-white/8 dark:bg-[color-mix(in_srgb,#081c3d_72%,transparent)]">
       <div className="flex h-[var(--header-height)] items-center gap-3 px-4 sm:px-6">
         {/* Leading: mobile nav — sits at inline-start (left in EN, right in AR) */}
         <button
@@ -61,6 +64,23 @@ export function TopBar() {
 
         {/* Trailing actions — sit at inline-end (right in EN, left in AR) */}
         <div ref={hintRef} className="flex shrink-0 items-center gap-1 sm:gap-2">
+          {organizationScope.required ? (
+            <div className="hidden min-w-[12rem] sm:block sm:min-w-[14rem]">
+              <Select
+                aria-label={t('organizations.workingScope.label')}
+                value={organizationScope.organizationId ?? ''}
+                disabled={organizationScope.isLoading || organizationScope.options.length === 0}
+                onChange={(event) => organizationScope.setOrganizationId(event.target.value)}
+                options={[
+                  ...(organizationScope.organizationId
+                    ? []
+                    : [{ value: '', label: t('organizations.workingScope.placeholder') }]),
+                  ...organizationScope.options,
+                ]}
+              />
+            </div>
+          ) : null}
+
           <div className="relative hidden lg:block">
             <Tooltip label={t('search.unavailable')}>
               <button

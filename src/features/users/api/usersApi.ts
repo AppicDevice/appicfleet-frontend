@@ -76,6 +76,22 @@ export const usersApi = baseApi.injectEndpoints({
               { type: 'Users', id: 'LIST' },
             ],
     }),
+    assignUserRoles: builder.mutation<User, { id: string; roleIds: string[]; role?: string }>({
+      query: ({ id, roleIds, role }) => ({
+        url: `${API_ENDPOINTS.users}/${encodeURIComponent(id)}/roles`,
+        method: 'PUT',
+        body: { roleIds, ...(role ? { role } : {}) },
+      }),
+      transformResponse: (response: unknown) =>
+        parseResource(userResponseSchema, response, LOAD_ERROR),
+      invalidatesTags: (_result, error, argument) =>
+        error
+          ? []
+          : [
+              { type: 'User', id: argument.id },
+              { type: 'Users', id: 'LIST' },
+            ],
+    }),
   }),
 })
 
@@ -85,4 +101,5 @@ export const {
   useCreateUserMutation,
   useUpdateUserMutation,
   useDeleteUserMutation,
+  useAssignUserRolesMutation,
 } = usersApi

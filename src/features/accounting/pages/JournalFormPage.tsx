@@ -88,7 +88,15 @@ export function JournalFormPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t('accounting.journals.createTitle')} description={t('accounting.journals.description')} action={<Link to={appConfig.routes.accountingJournals} className="text-brand text-sm font-medium">{t('common.back')}</Link>} />
+      <PageHeader
+        title={t('accounting.journals.createTitle')}
+        description={t('accounting.journals.description')}
+        action={
+          <Link to={appConfig.routes.accountingJournals} className="text-brand text-sm font-medium">
+            {t('common.back')}
+          </Link>
+        }
+      />
       <div className="grid gap-3 md:grid-cols-2">
         <Select
           label={t('accounting.fields.legalEntity')}

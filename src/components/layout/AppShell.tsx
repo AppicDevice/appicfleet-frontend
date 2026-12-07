@@ -1,10 +1,29 @@
-import { Outlet } from 'react-router'
+import { Outlet, useLocation } from 'react-router'
+import { LoadingState } from '@/components/feedback/LoadingState'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { TopBar } from '@/components/layout/TopBar'
+import { Alert } from '@/components/ui/Alert'
+import { appConfig } from '@/config/app.config'
+import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import { useTranslation } from '@/i18n'
+
+/** Platform routes that remain usable before a working organization is chosen. */
+function isPlatformRoute(pathname: string): boolean {
+  const { organizations, profile, users } = appConfig.routes
+  return (
+    pathname === profile ||
+    pathname === organizations ||
+    pathname.startsWith(`${organizations}/`) ||
+    pathname === users ||
+    pathname.startsWith(`${users}/`)
+  )
+}
 
 export function AppShell() {
   const { t } = useTranslation()
+  const location = useLocation()
+  const scope = useOrganizationScope()
+  const bypassOrganizationGate = isPlatformRoute(location.pathname)
 
   return (
     <div className="flex min-h-svh bg-transparent">
@@ -18,9 +37,15 @@ export function AppShell() {
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar />
-        <main id="main" className="flex-1 px-3 py-5 sm:px-4 lg:px-5">
-          <div className="mx-auto grid w-full max-w-[var(--content-max-width)] gap-5">
-            <Outlet />
+        <main id="main" className="flex min-h-0 flex-1 flex-col px-3 py-4 sm:px-4 sm:py-5 lg:px-6">
+          <div className="mx-auto flex w-full max-w-[var(--content-max-width)] flex-1 flex-col gap-5">
+            {scope.required && scope.isLoading ? (
+              <LoadingState label={t('common.loading')} />
+            ) : scope.needsOrganization && !bypassOrganizationGate ? (
+              <Alert tone="info">{t('organizations.workingScope.required')}</Alert>
+            ) : (
+              <Outlet key={scope.organizationId ?? 'platform'} />
+            )}
           </div>
         </main>
       </div>

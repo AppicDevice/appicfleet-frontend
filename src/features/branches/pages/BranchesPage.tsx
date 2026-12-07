@@ -12,6 +12,7 @@ import { BranchFormDialog } from '@/features/branches/components/BranchFormDialo
 import type { Branch } from '@/features/branches/schemas/branch.schema'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
 import { useLegalEntityOptions } from '@/features/legal-entities/hooks/useLegalEntityOptions'
+import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useSearchPagination } from '@/hooks/useSearchPagination'
 import { useStatusOptions } from '@/hooks/useStatusOptions'
@@ -24,7 +25,11 @@ export function BranchesPage() {
   useDocumentTitle(t('branches.title'))
   const { can } = usePermissions()
   const statusOptions = useStatusOptions()
-  const legalEntities = useLegalEntityOptions()
+  const organizationScope = useOrganizationScope()
+  const legalEntities = useLegalEntityOptions({
+    organizationId: organizationScope.organizationId,
+    enabled: !organizationScope.needsOrganization,
+  })
   const { searchInput, setSearchInput, search, page, setPage } = useSearchPagination()
   const [createOpen, setCreateOpen] = useState(false)
   const [editing, setEditing] = useState<Branch | undefined>()
@@ -32,11 +37,15 @@ export function BranchesPage() {
 
   const canManage = can(PERMISSIONS.branchesManage)
 
-  const query = useGetBranchesQuery({
-    page,
-    pageSize: PAGE_SIZE,
-    search: search || undefined,
-  })
+  const query = useGetBranchesQuery(
+    {
+      page,
+      pageSize: PAGE_SIZE,
+      search: search || undefined,
+      organizationId: organizationScope.organizationId,
+    },
+    { skip: organizationScope.needsOrganization },
+  )
 
   const columns: DataTableColumn<Branch>[] = [
     {

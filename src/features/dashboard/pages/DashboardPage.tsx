@@ -260,7 +260,9 @@ export function DashboardPage() {
   const filters = useReportFilters()
   const reducedMotion = useReducedMotion()
   const canView = can(PERMISSIONS.dashboardView)
-  const query = useGetDashboardOverviewQuery(filters.filters, { skip: !canView })
+  const query = useGetDashboardOverviewQuery(filters.filters, {
+    skip: !canView || Boolean(filters.needsOrganization),
+  })
 
   if (!canView) {
     return (

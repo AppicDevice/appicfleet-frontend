@@ -9,6 +9,7 @@ import { zonedLocalToUtc } from '@/features/bookings/utils/zonedTime'
 import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
 import { useGetCustomersQuery } from '@/features/customers/api/customersApi'
 import { useOrganizationOptions } from '@/features/organizations/hooks/useOrganizationOptions'
+import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useTranslation, type MessageKey } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
@@ -40,7 +41,10 @@ const today = () => new Date().toISOString().slice(0, 10)
 export function BookingFormDialog({ open, title, initial, onClose, onSubmit }: Props) {
   const { t, tm } = useTranslation()
   const organizations = useOrganizationOptions()
-  const [organizationId, setOrganizationId] = useState(initial?.organizationId ?? '')
+  const organizationScope = useOrganizationScope()
+  const [organizationId, setOrganizationId] = useState(
+    initial?.organizationId ?? organizationScope.organizationId ?? '',
+  )
   const branches = useBranchOptions({ organizationId: organizationId || undefined })
   const [customerQuery, setCustomerQuery] = useState(initial?.customerName ?? '')
   const [customerId, setCustomerId] = useState(initial?.customerId ?? '')
@@ -82,6 +86,11 @@ export function BookingFormDialog({ open, title, initial, onClose, onSubmit }: P
     },
     { skip: !open || !window || needsOrganization },
   )
+
+  useEffect(() => {
+    if (!open) return
+    setOrganizationId(initial?.organizationId ?? organizationScope.organizationId ?? '')
+  }, [open, initial?.organizationId, organizationScope.organizationId])
 
   const vehicles = availability.data?.items ?? []
   const selectedStillAvailable = !vehicleId || vehicles.some((vehicle) => vehicle.id === vehicleId)

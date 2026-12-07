@@ -1,4 +1,5 @@
 import { Link, useLocation } from 'react-router'
+import { BREADCRUMB_ROUTES } from '@/components/layout/breadcrumbRoutes'
 import { breadcrumbsForPath } from '@/config/navigation'
 import { useTranslation } from '@/i18n'
 import { cn } from '@/utils/cn'
@@ -16,8 +17,9 @@ export function Breadcrumbs({ className }: { className?: string }) {
         {keys.map((key, index) => {
           const label = t(key)
           const isLast = index === keys.length - 1
+          const href = BREADCRUMB_ROUTES[key]
           return (
-            <li key={key} className="inline-flex items-center gap-1.5">
+            <li key={`${key}-${index}`} className="inline-flex items-center gap-1.5">
               {index > 0 ? (
                 <span aria-hidden="true" className="text-line">
                   /
@@ -27,10 +29,12 @@ export function Breadcrumbs({ className }: { className?: string }) {
                 <span className="text-ink font-medium" aria-current="page">
                   {label}
                 </span>
-              ) : (
-                <Link to="/" className="hover:text-ink transition-colors">
+              ) : href ? (
+                <Link to={href} className="hover:text-ink transition-colors">
                   {label}
                 </Link>
+              ) : (
+                <span>{label}</span>
               )}
             </li>
           )

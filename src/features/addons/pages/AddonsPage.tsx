@@ -14,6 +14,7 @@ import { useGetAddonsQuery, useUpdateAddonMutation } from '@/features/addons/api
 import { AddonFormDialog } from '@/features/addons/components/AddonFormDialog'
 import type { Addon } from '@/features/addons/schemas/addon.schema'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
+import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useSearchPagination } from '@/hooks/useSearchPagination'
 import { useStatusOptions } from '@/hooks/useStatusOptions'
@@ -35,11 +36,16 @@ export function AddonsPage() {
   const [updateAddon, updateState] = useUpdateAddonMutation()
 
   const canManage = can(PERMISSIONS.addonsManage)
-  const query = useGetAddonsQuery({
-    page,
-    pageSize: PAGE_SIZE,
-    search: search || undefined,
-  })
+  const organizationScope = useOrganizationScope()
+  const query = useGetAddonsQuery(
+    {
+      page,
+      pageSize: PAGE_SIZE,
+      search: search || undefined,
+      organizationId: organizationScope.organizationId,
+    },
+    { skip: organizationScope.needsOrganization },
+  )
 
   async function toggleShowOnContract(row: Addon) {
     setError(undefined)

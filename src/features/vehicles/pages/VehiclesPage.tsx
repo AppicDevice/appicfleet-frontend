@@ -24,6 +24,7 @@ import { appConfig } from '@/config/app.config'
 import { hasAnyRole } from '@/features/auth/access'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
 import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
+import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import {
   useGetVehicleQuery,
   useGetVehicleStatsQuery,
@@ -81,8 +82,15 @@ export function VehiclesPage() {
   const { can } = usePermissions()
   const roles = useAppSelector((state) => state.auth.user?.roles)
   const options = useVehicleOptions()
-  const branches = useBranchOptions()
-  const typesQuery = useGetVehicleTypesQuery()
+  const organizationScope = useOrganizationScope()
+  const branches = useBranchOptions({
+    organizationId: organizationScope.organizationId,
+    enabled: !organizationScope.needsOrganization,
+  })
+  const typesQuery = useGetVehicleTypesQuery(
+    organizationScope.organizationId ? { organizationId: organizationScope.organizationId } : undefined,
+    { skip: organizationScope.needsOrganization },
+  )
   const { searchInput, setSearchInput, search, page, setPage } = useSearchPagination()
   const [status, setStatus] = useState('')
   const [ownershipType, setOwnershipType] = useState('')
@@ -106,14 +114,20 @@ export function VehiclesPage() {
     ownershipType: ownershipType || undefined,
     category: category || undefined,
     branchId: branchId || undefined,
+    organizationId: organizationScope.organizationId,
   }
 
-  const query = useGetVehiclesQuery({
-    page,
-    pageSize: PAGE_SIZE,
-    ...listFilters,
+  const query = useGetVehiclesQuery(
+    {
+      page,
+      pageSize: PAGE_SIZE,
+      ...listFilters,
+    },
+    { skip: organizationScope.needsOrganization },
+  )
+  const statsQuery = useGetVehicleStatsQuery(listFilters, {
+    skip: organizationScope.needsOrganization,
   })
-  const statsQuery = useGetVehicleStatsQuery(listFilters)
   const editQuery = useGetVehicleQuery(editId ?? '', {
     skip: !editId,
     refetchOnMountOrArgChange: true,

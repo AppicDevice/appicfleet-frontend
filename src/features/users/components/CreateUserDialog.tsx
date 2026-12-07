@@ -8,6 +8,7 @@ import { Modal, ModalActions } from '@/components/ui/Modal'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
 import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
 import { useOrganizationOptions } from '@/features/organizations/hooks/useOrganizationOptions'
+import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import { useCreateUserMutation } from '@/features/users/api/usersApi'
 import { useUserOptions } from '@/features/users/hooks/useUserOptions'
 import {
@@ -30,9 +31,10 @@ const DEFAULT_VALUES: UserFormValues = {
 
 export function CreateUserDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t, tm } = useTranslation()
-  const { roleOptions } = useUserOptions()
+  const { roleOptions, canAssignOrganizationAdmin } = useUserOptions()
   const { accessAllBranches: canGrantAllBranches, accessAllOrganizations } = usePermissions()
   const organizations = useOrganizationOptions()
+  const organizationScope = useOrganizationScope()
   const [createUser] = useCreateUserMutation()
   const form = useForm<UserFormValues>({
     resolver: zodResolver(userFormSchema),
@@ -48,8 +50,12 @@ export function CreateUserDialog({ open, onClose }: { open: boolean; onClose: ()
   })
 
   useEffect(() => {
-    if (open) form.reset(DEFAULT_VALUES)
-  }, [open, form])
+    if (!open) return
+    form.reset({
+      ...DEFAULT_VALUES,
+      organizationId: organizationScope.organizationId ?? '',
+    })
+  }, [open, form, organizationScope.organizationId])
 
   const close = () => {
     form.reset(DEFAULT_VALUES)
@@ -64,6 +70,10 @@ export function CreateUserDialog({ open, onClose }: { open: boolean; onClose: ()
   const onSubmit = form.handleSubmit(async (values) => {
     if (organizations.required && !values.organizationId) {
       form.setError('organizationId', { message: 'validation.selectRequired' })
+      return
+    }
+    if (values.role === 'admin' && !canAssignOrganizationAdmin) {
+      form.setError('role', { message: 'users.form.roleHintTenant' })
       return
     }
 
@@ -108,12 +118,19 @@ export function CreateUserDialog({ open, onClose }: { open: boolean; onClose: ()
             {...form.register('email')}
           />
         </div>
-        <Select
-          label={t('users.form.role')}
-          options={roleOptions}
-          error={tm(errors.role?.message)}
-          {...form.register('role')}
-        />
+        <div className="grid gap-1.5">
+          <Select
+            label={t('users.form.role')}
+            options={roleOptions}
+            error={tm(errors.role?.message)}
+            {...form.register('role')}
+          />
+          <p className="text-muted text-xs">
+            {canAssignOrganizationAdmin
+              ? t('users.form.roleHintPlatform')
+              : t('users.form.roleHintTenant')}
+          </p>
+        </div>
         {organizations.required ? (
           <Select
             label={t('users.form.organization')}

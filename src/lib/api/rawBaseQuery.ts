@@ -6,6 +6,7 @@ import {
 } from '@reduxjs/toolkit/query'
 import { appConfig } from '@/config/app.config'
 import { env } from '@/config/env'
+import { applyWorkingOrganizationScope } from '@/lib/api/workingOrganizationScope'
 import { isRecord } from '@/lib/utils/typeGuards'
 
 function readAccessToken(state: unknown): string | null {
@@ -32,7 +33,8 @@ export const rawBaseQuery: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQue
   api,
   extraOptions,
 ) => {
-  const result = await fetchQuery(args, api, extraOptions)
+  const scopedArgs = applyWorkingOrganizationScope(args, api.getState())
+  const result = await fetchQuery(scopedArgs, api, extraOptions)
   if (result.error || !isRecord(result.data) || result.data.success !== true || !('data' in result.data)) {
     return result
   }

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import type { ReportFilters } from '@/features/reports/schemas/reports.schema'
 
 const PRESETS = [
@@ -14,6 +15,7 @@ const PRESETS = [
 ] as const
 
 export function useReportFilters(initial?: Partial<ReportFilters>) {
+  const scope = useOrganizationScope()
   const [preset, setPreset] = useState(initial?.preset ?? 'this_month')
   const [from, setFrom] = useState(initial?.from ?? '')
   const [to, setTo] = useState(initial?.to ?? '')
@@ -32,13 +34,14 @@ export function useReportFilters(initial?: Partial<ReportFilters>) {
       preset: preset || undefined,
       from: preset === 'custom' ? toIso(from) : undefined,
       to: preset === 'custom' ? toIso(to) : undefined,
+      organizationId: scope.organizationId,
       branchId: branchId || undefined,
       legalEntityId: legalEntityId || undefined,
       status: status || undefined,
       page,
       pageSize: 20,
     }
-  }, [preset, from, to, branchId, legalEntityId, status, page])
+  }, [preset, from, to, branchId, legalEntityId, status, page, scope.organizationId])
 
   return {
     presets: PRESETS,
@@ -68,6 +71,7 @@ export function useReportFilters(initial?: Partial<ReportFilters>) {
     },
     page,
     setPage,
+    needsOrganization: scope.needsOrganization,
     filters,
   }
 }

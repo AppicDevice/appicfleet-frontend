@@ -25,7 +25,7 @@ import { BookingFormDialog } from '@/features/bookings/components/BookingFormDia
 import { useBookingOptions } from '@/features/bookings/hooks/useBookingOptions'
 import type { Booking, BookingWriteBody } from '@/features/bookings/schemas/booking.schema'
 import { formatCompactInZone } from '@/features/bookings/utils/zonedTime'
-import { useOrganizationOptions } from '@/features/organizations/hooks/useOrganizationOptions'
+import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useSearchPagination } from '@/hooks/useSearchPagination'
 import { useTranslation } from '@/i18n'
@@ -40,9 +40,12 @@ export function BookingsPage() {
   const { can } = usePermissions()
   const roles = useAppSelector((state) => state.auth.user?.roles)
   const options = useBookingOptions()
-  const organizations = useOrganizationOptions()
-  const [organizationId, setOrganizationId] = useState('')
-  const branches = useBranchOptions({ organizationId: organizationId || undefined })
+  const organizationScope = useOrganizationScope()
+  const organizationId = organizationScope.organizationId ?? ''
+  const branches = useBranchOptions({
+    organizationId: organizationScope.organizationId,
+    enabled: !organizationScope.needsOrganization,
+  })
   const { searchInput, setSearchInput, search, page, setPage } = useSearchPagination()
   const [status, setStatus] = useState('')
   const [source, setSource] = useState('')
@@ -57,7 +60,7 @@ export function BookingsPage() {
 
   const canCreate = can(PERMISSIONS.bookingCreate) || hasAnyRole(roles, bookingDirectoryRoles)
   const canRelease = can(PERMISSIONS.bookingRelease) || hasAnyRole(roles, bookingDirectoryRoles)
-  const needsOrganization = organizations.required && !organizationId
+  const needsOrganization = organizationScope.needsOrganization
 
   const query = useGetBookingsQuery(
     {
@@ -67,7 +70,7 @@ export function BookingsPage() {
       status: status || undefined,
       source: source || undefined,
       branchId: branchId || undefined,
-      organizationId: organizationId || undefined,
+      organizationId: organizationScope.organizationId,
       pickupFrom: pickupFrom ? new Date(`${pickupFrom}T00:00:00.000Z`).toISOString() : undefined,
       pickupTo: pickupTo ? new Date(new Date(`${pickupTo}T00:00:00.000Z`).getTime() + 86_400_000).toISOString() : undefined,
       sort,
@@ -205,14 +208,6 @@ export function BookingsPage() {
           placeholder={t('bookings.searchPlaceholder')}
         />
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {organizations.required ? (
-            <Select
-              label={t('bookings.form.organization')}
-              value={organizationId}
-              onChange={(event) => onFilter(setOrganizationId)(event.target.value)}
-              options={[{ value: '', label: t('bookings.form.organizationPlaceholder') }, ...organizations.options]}
-            />
-          ) : null}
           <Select
             label={t('common.status')}
             value={status}

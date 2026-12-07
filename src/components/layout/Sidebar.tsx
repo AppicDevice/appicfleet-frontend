@@ -55,7 +55,7 @@ export function Sidebar() {
       <aside
         className={cn(
           'sidebar bg-sidebar text-sidebar-ink border-line fixed inset-y-0 start-0 z-[var(--z-sidebar)] flex h-svh w-[var(--sidebar-width)] flex-col overflow-hidden border-e motion-safe:transition-[width,transform] motion-safe:duration-moderate motion-safe:ease-emphasized lg:sticky lg:top-0 lg:!translate-x-0',
-          'dark:border-white/5 dark:bg-[linear-gradient(180deg,#0a162c_0%,#07101f_48%,#050b18_100%)]',
+          'dark:border-white/5 dark:bg-[linear-gradient(180deg,#0a2044_0%,#051a38_48%,#041028_100%)]',
           // Off-canvas only below lg. Never apply rtl/ltr slide transforms on desktop
           // or they override sticky layout and hide the sidebar in Arabic.
           mobileOpen

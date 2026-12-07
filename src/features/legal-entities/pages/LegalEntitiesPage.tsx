@@ -12,6 +12,7 @@ import { useGetLegalEntitiesQuery } from '@/features/legal-entities/api/legalEnt
 import { LegalEntityFormDialog } from '@/features/legal-entities/components/LegalEntityFormDialog'
 import type { LegalEntity } from '@/features/legal-entities/schemas/legalEntity.schema'
 import { useOrganizationOptions } from '@/features/organizations/hooks/useOrganizationOptions'
+import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useSearchPagination } from '@/hooks/useSearchPagination'
 import { useStatusOptions } from '@/hooks/useStatusOptions'
@@ -25,6 +26,7 @@ export function LegalEntitiesPage() {
   const { can, accessAllOrganizations } = usePermissions()
   const statusOptions = useStatusOptions()
   const organizations = useOrganizationOptions()
+  const organizationScope = useOrganizationScope()
   const { searchInput, setSearchInput, search, page, setPage } = useSearchPagination()
   const [createOpen, setCreateOpen] = useState(false)
   const [editing, setEditing] = useState<LegalEntity | undefined>()
@@ -32,11 +34,15 @@ export function LegalEntitiesPage() {
 
   const canManage = can(PERMISSIONS.legalEntitiesManage)
 
-  const query = useGetLegalEntitiesQuery({
-    page,
-    pageSize: PAGE_SIZE,
-    search: search || undefined,
-  })
+  const query = useGetLegalEntitiesQuery(
+    {
+      page,
+      pageSize: PAGE_SIZE,
+      search: search || undefined,
+      organizationId: organizationScope.organizationId,
+    },
+    { skip: organizationScope.needsOrganization },
+  )
 
   const columns: DataTableColumn<LegalEntity>[] = [
     {

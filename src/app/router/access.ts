@@ -20,7 +20,17 @@ export const PERMISSIONS = {
   addonsManage: 'addons.manage',
   rolesView: 'roles.view',
   rolesManage: 'roles.manage',
+  configView: 'config.view',
+  configManage: 'config.manage',
+  formsView: 'forms.view',
+  formsManage: 'forms.manage',
+  workflowsView: 'workflows.view',
+  workflowsManage: 'workflows.manage',
   auditView: 'audit.view',
+  platformView: 'platform.view',
+  platformManage: 'platform.manage',
+  securityView: 'security.view',
+  securityManage: 'security.manage',
   profileView: 'profile.view',
   profileUpdate: 'profile.update',
   vehicleView: 'vehicle.view',
@@ -142,6 +152,11 @@ export const PERMISSIONS = {
   accountingCreate: 'accounting.create',
   accountingEdit: 'accounting.edit',
   accountingPost: 'accounting.post',
+  accountingApprove: 'accounting.approve',
+  accountingManageAccruals: 'accounting.manage_accruals',
+  accountingManageAssets: 'accounting.manage_assets',
+  accountingManageFinancing: 'accounting.manage_financing',
+  accountingManageClose: 'accounting.manage_close',
   accountingReverse: 'accounting.reverse',
   accountingAdjust: 'accounting.adjust',
   accountingClosePeriod: 'accounting.close_period',
@@ -293,6 +308,13 @@ export const organizationPermissions = [PERMISSIONS.organizationsView] as const
 export const legalEntityPermissions = [PERMISSIONS.legalEntitiesView] as const
 export const branchPermissions = [PERMISSIONS.branchesView] as const
 export const addonPermissions = [PERMISSIONS.addonsView] as const
+export const configPermissions = [PERMISSIONS.configView] as const
+export const rolesPermissions = [PERMISSIONS.rolesView] as const
+export const formsPermissions = [PERMISSIONS.formsView] as const
+export const workflowsPermissions = [PERMISSIONS.workflowsView] as const
+export const auditPermissions = [PERMISSIONS.auditView] as const
+export const platformPermissions = [PERMISSIONS.platformView] as const
+export const securityPermissions = [PERMISSIONS.securityView] as const
 export const vehiclePermissions = [PERMISSIONS.vehicleView] as const
 export const customerPermissions = [PERMISSIONS.customerView] as const
 export const bookingPermissions = [PERMISSIONS.bookingView] as const

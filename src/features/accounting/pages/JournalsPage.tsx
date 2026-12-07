@@ -22,6 +22,7 @@ import { useTranslation } from '@/i18n'
 const PAGE_SIZE = 20
 const statusOptions = [
   { value: 'draft', label: 'Draft' },
+  { value: 'pending_approval', label: 'Pending approval' },
   { value: 'posted', label: 'Posted' },
   { value: 'reversed', label: 'Reversed' },
   { value: 'cancelled', label: 'Cancelled' },

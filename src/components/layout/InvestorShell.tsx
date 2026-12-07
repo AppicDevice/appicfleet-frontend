@@ -39,7 +39,7 @@ export function InvestorShell() {
       <aside
         className={cn(
           'sidebar bg-sidebar text-sidebar-ink border-line fixed inset-y-0 start-0 z-[var(--z-sidebar)] flex h-svh w-[var(--sidebar-width)] flex-col overflow-hidden border-e motion-safe:transition-transform motion-safe:duration-moderate motion-safe:ease-emphasized lg:sticky lg:top-0 lg:!translate-x-0',
-          'dark:border-white/5 dark:bg-[linear-gradient(180deg,#0a162c_0%,#07101f_48%,#050b18_100%)]',
+          'dark:border-white/5 dark:bg-[linear-gradient(180deg,#0a2044_0%,#051a38_48%,#041028_100%)]',
           mobileOpen
             ? 'max-lg:translate-x-0'
             : 'max-lg:-translate-x-full max-lg:rtl:translate-x-full',

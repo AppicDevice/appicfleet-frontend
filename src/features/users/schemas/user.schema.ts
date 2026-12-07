@@ -32,6 +32,7 @@ export const userResponseSchema = z.object({
   email: z.string(),
   name: z.string(),
   role: z.string(),
+  roleIds: z.array(z.string()).optional().default([]),
   status: z.string(),
   createdAt: z.string(),
   phone: z.string().nullable().optional(),
@@ -54,7 +55,11 @@ export const userListSchema = z.object({
 export type UserFormValues = z.infer<typeof userFormSchema>
 export type UserUpdateValues = z.infer<typeof userUpdateSchema>
 export type User = z.infer<typeof userResponseSchema>
-export type UserListQuery = PageQuery
+export type UserListQuery = PageQuery & {
+  status?: UserStatus
+  role?: UserRole
+  organizationId?: string
+}
 
 export type UserCreateBody = {
   name: string

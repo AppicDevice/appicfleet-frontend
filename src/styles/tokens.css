@@ -87,19 +87,19 @@
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
 
   /* Elevation / shadow */
-  --shadow-xs: 0 1px 2px rgba(15, 40, 80, 0.04);
-  --shadow-sm: 0 1px 2px rgba(15, 40, 80, 0.04), 0 6px 16px rgba(15, 40, 80, 0.05);
-  --shadow-md: 0 10px 28px rgba(15, 40, 80, 0.08);
-  --shadow-lg: 0 18px 40px rgba(15, 40, 80, 0.1);
-  --shadow-modal: 0 1px 2px rgba(15, 40, 80, 0.04), 0 24px 48px rgba(15, 40, 80, 0.12);
-  --shadow-card: 0 1px 2px rgba(15, 40, 80, 0.04), 0 10px 28px rgba(15, 40, 80, 0.06);
+  --shadow-xs: 0 1px 2px rgba(4, 16, 40, 0.04);
+  --shadow-sm: 0 1px 2px rgba(4, 16, 40, 0.04), 0 6px 16px rgba(4, 16, 40, 0.05);
+  --shadow-md: 0 10px 28px rgba(4, 16, 40, 0.08);
+  --shadow-lg: 0 18px 40px rgba(4, 16, 40, 0.1);
+  --shadow-modal: 0 1px 2px rgba(4, 16, 40, 0.04), 0 24px 48px rgba(4, 16, 40, 0.12);
+  --shadow-card: 0 1px 2px rgba(4, 16, 40, 0.04), 0 10px 28px rgba(4, 16, 40, 0.06);
   --shadow-brand: 0 8px 20px color-mix(in srgb, var(--ui-brand) 24%, transparent);
   --shadow-glow: 0 0 0 transparent;
   --shadow-login-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 24px 48px rgba(0, 0, 0, 0.08),
     0 48px 96px rgba(0, 0, 0, 0.04);
 
   /* Overlay */
-  --overlay-scrim: rgba(11, 27, 51, 0.4);
+  --overlay-scrim: rgba(4, 16, 40, 0.4);
 
   /* Z-index */
   --z-base: 0;
@@ -140,17 +140,17 @@
 
 :root {
   /*
-   * Console light theme — cool blue-white SaaS (Appic Fleet light reference).
+   * Console light theme — same Appic Fleet V2 brand family as the dark reference.
    */
-  --ui-canvas: #f0f4f8;
+  --ui-canvas: #eef3f9;
   --ui-surface: #ffffff;
-  --ui-ink: #001a41;
-  --ui-muted: #5a6c80;
-  --ui-line: #d7e3f0;
+  --ui-ink: #041028;
+  --ui-muted: #5a6f8c;
+  --ui-line: #d5e0ee;
 
-  --ui-brand: #0047bb;
-  --ui-brand-strong: #003a99;
-  --ui-brand-soft: #e3f2fd;
+  --ui-brand: #0666cb;
+  --ui-brand-strong: #0552a8;
+  --ui-brand-soft: #e7f1fb;
   --ui-brand-contrast: #ffffff;
 
   --ui-danger: #ef4444;
@@ -163,19 +163,19 @@
   --ui-success: #10b981;
   --ui-success-soft: #d1fae5;
 
-  --ui-info: #2563eb;
-  --ui-info-soft: #dbeafe;
+  --ui-info: #0666cb;
+  --ui-info-soft: #e7f1fb;
 
   --ui-sidebar: #ffffff;
-  --ui-sidebar-ink: #0047bb;
-  --ui-sidebar-muted: #1a73e8;
+  --ui-sidebar-ink: #0666cb;
+  --ui-sidebar-muted: #3d6fad;
 
-  --ui-control: #ebf2fa;
+  --ui-control: #eaf1f9;
   --ui-glow: transparent;
   --ui-canvas-atmosphere:
-    radial-gradient(ellipse 80% 50% at 100% 0%, rgba(0, 71, 187, 0.06), transparent 55%),
-    radial-gradient(ellipse 60% 40% at 0% 100%, rgba(37, 99, 235, 0.04), transparent 50%),
-    linear-gradient(180deg, #f5f8fc 0%, #f0f4f8 100%);
+    radial-gradient(ellipse 80% 50% at 100% 0%, rgba(6, 102, 203, 0.07), transparent 55%),
+    radial-gradient(ellipse 60% 40% at 0% 100%, rgba(8, 28, 61, 0.04), transparent 50%),
+    linear-gradient(180deg, #f5f8fc 0%, #eef3f9 100%);
 
   /* Login surface (minimal B&W, independent of console theme) */
   --login-font: var(--font-family-display);
@@ -191,18 +191,18 @@
 
 .dark {
   /*
-   * Console dark theme — deep navy glass + electric blue accents
-   * Matches the Appic Fleet dashboard reference (glassmorphism, neon brand).
+   * Console dark theme — Appic Fleet V2 reference
+   * Deep navy panels (#041028 / #081C3D) + brand blue (#0666CB).
    */
-  --ui-canvas: #050b18;
-  --ui-surface: #0c1428;
-  --ui-ink: #ffffff;
-  --ui-muted: #94a3b8;
-  --ui-line: color-mix(in srgb, #94a3b8 18%, transparent);
+  --ui-canvas: #041028;
+  --ui-surface: #081c3d;
+  --ui-ink: #f8fbff;
+  --ui-muted: #8fa0bc;
+  --ui-line: color-mix(in srgb, #8fa0bc 18%, transparent);
 
-  --ui-brand: #2f8cff;
-  --ui-brand-strong: #5aa7ff;
-  --ui-brand-soft: color-mix(in srgb, #2f8cff 18%, transparent);
+  --ui-brand: #0666cb;
+  --ui-brand-strong: #0773d8;
+  --ui-brand-soft: color-mix(in srgb, #0666cb 18%, transparent);
   --ui-brand-contrast: #ffffff;
 
   --ui-danger: #ef4444;
@@ -215,39 +215,39 @@
   --ui-success: #10b981;
   --ui-success-soft: color-mix(in srgb, #10b981 16%, transparent);
 
-  --ui-info: #38bdf8;
-  --ui-info-soft: color-mix(in srgb, #38bdf8 16%, transparent);
+  --ui-info: #3b82f6;
+  --ui-info-soft: color-mix(in srgb, #3b82f6 16%, transparent);
 
-  --ui-sidebar: #07101f;
-  --ui-sidebar-ink: #f1f5f9;
-  --ui-sidebar-muted: #8ba0bc;
+  --ui-sidebar: #051a38;
+  --ui-sidebar-ink: #f8fbff;
+  --ui-sidebar-muted: #8fa0bc;
 
-  --ui-control: color-mix(in srgb, #94a3b8 12%, transparent);
+  --ui-control: color-mix(in srgb, #8fa0bc 12%, transparent);
 
   --ui-surface-1: var(--ui-canvas);
   --ui-surface-2: var(--ui-surface);
-  --ui-surface-3: color-mix(in srgb, #13203a 88%, #ffffff);
+  --ui-surface-3: color-mix(in srgb, #0d2448 88%, #ffffff);
 
-  --ui-glow: color-mix(in srgb, #2f8cff 45%, transparent);
+  --ui-glow: color-mix(in srgb, #0666cb 40%, transparent);
   --ui-canvas-atmosphere:
-    radial-gradient(ellipse 90% 55% at 12% -8%, rgba(47, 140, 255, 0.22), transparent 55%),
-    radial-gradient(ellipse 70% 45% at 92% 0%, rgba(14, 165, 233, 0.14), transparent 50%),
-    radial-gradient(ellipse 50% 40% at 50% 100%, rgba(37, 99, 235, 0.08), transparent 55%),
-    linear-gradient(180deg, #070f1f 0%, #020617 55%, #01040d 100%);
+    radial-gradient(ellipse 90% 55% at 12% -8%, rgba(6, 102, 203, 0.18), transparent 55%),
+    radial-gradient(ellipse 70% 45% at 92% 0%, rgba(7, 115, 216, 0.1), transparent 50%),
+    radial-gradient(ellipse 50% 40% at 50% 100%, rgba(4, 16, 40, 0.9), transparent 55%),
+    linear-gradient(180deg, #051830 0%, #041028 55%, #020b1c 100%);
 
-  --shadow-xs: 0 1px 2px rgba(1, 4, 13, 0.45);
-  --shadow-sm: 0 1px 2px rgba(1, 4, 13, 0.5), 0 8px 24px rgba(1, 4, 13, 0.35);
-  --shadow-md: 0 12px 32px rgba(1, 4, 13, 0.45);
-  --shadow-lg: 0 20px 48px rgba(1, 4, 13, 0.55);
-  --shadow-modal: 0 1px 2px rgba(1, 4, 13, 0.4), 0 28px 64px rgba(1, 4, 13, 0.65);
+  --shadow-xs: 0 1px 2px rgba(2, 11, 28, 0.45);
+  --shadow-sm: 0 1px 2px rgba(2, 11, 28, 0.5), 0 8px 24px rgba(2, 11, 28, 0.35);
+  --shadow-md: 0 12px 32px rgba(2, 11, 28, 0.45);
+  --shadow-lg: 0 20px 48px rgba(2, 11, 28, 0.55);
+  --shadow-modal: 0 1px 2px rgba(2, 11, 28, 0.4), 0 28px 64px rgba(2, 11, 28, 0.65);
   --shadow-card:
-    0 0 0 1px color-mix(in srgb, #93c5fd 10%, transparent),
-    0 10px 36px rgba(1, 4, 13, 0.45);
-  --shadow-brand: 0 8px 28px color-mix(in srgb, #2f8cff 42%, transparent);
+    0 0 0 1px color-mix(in srgb, #0666cb 12%, transparent),
+    0 10px 36px rgba(2, 11, 28, 0.45);
+  --shadow-brand: 0 8px 28px color-mix(in srgb, #0666cb 42%, transparent);
   --shadow-glow:
-    0 0 12px color-mix(in srgb, #2f8cff 45%, transparent),
-    0 0 28px color-mix(in srgb, #2f8cff 28%, transparent);
-  --overlay-scrim: rgba(2, 6, 23, 0.72);
+    0 0 12px color-mix(in srgb, #0666cb 40%, transparent),
+    0 0 28px color-mix(in srgb, #0666cb 24%, transparent);
+  --overlay-scrim: rgba(2, 11, 28, 0.72);
 
   color-scheme: dark;
 }

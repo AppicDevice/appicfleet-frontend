@@ -1,0 +1,321 @@
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router'
+import { PERMISSIONS } from '@/app/router/access'
+import { QueryState } from '@/components/feedback/QueryState'
+import { PageHeader } from '@/components/layout/PageHeader'
+import { Alert } from '@/components/ui/Alert'
+import { Button } from '@/components/ui/Button'
+import { buttonClassName } from '@/components/ui/buttonStyles'
+import { DataTable, type DataTableColumn } from '@/components/ui/DataTable'
+import { Input, Select } from '@/components/ui/Input'
+import { appConfig } from '@/config/app.config'
+import {
+  useCreateFinanceAgreementMutation,
+  useCreateInvestorInterestMutation,
+  useGetFinanceAgreementsQuery,
+  useGetInvestorInterestsQuery,
+  useLazyPreviewFinancePaymentQuery,
+  useRecordFinancePaymentMutation,
+} from '@/features/accounting/api/accountingApi'
+import { usePermissions } from '@/features/auth/hooks/usePermissions'
+import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
+import { useLegalEntityOptions } from '@/features/legal-entities/hooks/useLegalEntityOptions'
+import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
+import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { useTranslation } from '@/i18n'
+import { normalizeApiError } from '@/lib/api/apiError'
+
+type AgreementRow = {
+  id: string
+  agreementNumber: string
+  agreementType: string
+  legalOwnerName: string
+  principal: string
+  remainingPrincipal: string
+  status: string
+}
+
+type InvestorRow = {
+  id: string
+  investorName: string
+  sharePercent: string
+  status: string
+}
+
+export function FinancingPage() {
+  const { t } = useTranslation()
+  useDocumentTitle(t('accounting.financing.title'))
+  const { can } = usePermissions()
+  const organizationScope = useOrganizationScope()
+  const legalEntities = useLegalEntityOptions({
+    organizationId: organizationScope.organizationId,
+    enabled: !organizationScope.needsOrganization,
+  })
+  const [legalEntityId, setLegalEntityId] = useState('')
+  const branches = useBranchOptions({
+    organizationId: organizationScope.organizationId,
+    enabled: Boolean(legalEntityId) && !organizationScope.needsOrganization,
+  })
+  const [branchId, setBranchId] = useState('')
+  const branchOptions = useMemo(
+    () =>
+      branches.items
+        .filter((branch) => !legalEntityId || branch.legalEntityId === legalEntityId)
+        .map((branch) => ({ value: branch.id, label: branch.name })),
+    [branches.items, legalEntityId],
+  )
+  const [selectedId, setSelectedId] = useState('')
+  const [paymentAmount, setPaymentAmount] = useState('1000.00')
+  const [preview, setPreview] = useState<Record<string, unknown>>()
+  const [error, setError] = useState<string>()
+  const canManage = can(PERMISSIONS.accountingManageFinancing)
+
+  const agreementsQuery = useGetFinanceAgreementsQuery(
+    {
+      page: 1,
+      pageSize: 50,
+      legalEntityId: legalEntityId || undefined,
+      organizationId: organizationScope.organizationId,
+    },
+    { skip: organizationScope.needsOrganization },
+  )
+  const investorsQuery = useGetInvestorInterestsQuery(
+    {
+      page: 1,
+      pageSize: 50,
+      legalEntityId: legalEntityId || undefined,
+      organizationId: organizationScope.organizationId,
+    },
+    { skip: organizationScope.needsOrganization },
+  )
+  const [createAgreement, createState] = useCreateFinanceAgreementMutation()
+  const [createInvestor, investorState] = useCreateInvestorInterestMutation()
+  const [recordPayment, paymentState] = useRecordFinancePaymentMutation()
+  const [loadPreview] = useLazyPreviewFinancePaymentQuery()
+
+  const selected = useMemo(
+    () =>
+      (agreementsQuery.data?.items as AgreementRow[] | undefined)?.find((row) => row.id === selectedId),
+    [agreementsQuery.data, selectedId],
+  )
+
+  const agreementColumns: DataTableColumn<AgreementRow>[] = [
+    {
+      id: 'number',
+      header: t('accounting.financing.agreementNumber'),
+      cell: (row) => <span dir="ltr">{row.agreementNumber}</span>,
+    },
+    { id: 'type', header: t('accounting.financing.agreementType'), cell: (row) => row.agreementType },
+    { id: 'owner', header: t('accounting.financing.legalOwner'), cell: (row) => row.legalOwnerName },
+    {
+      id: 'principal',
+      header: t('accounting.financing.principal'),
+      cell: (row) => <span dir="ltr">{row.principal}</span>,
+    },
+    {
+      id: 'remaining',
+      header: t('accounting.financing.remaining'),
+      cell: (row) => <span dir="ltr">{row.remainingPrincipal}</span>,
+    },
+    { id: 'status', header: t('common.status'), cell: (row) => row.status },
+    {
+      id: 'actions',
+      header: t('common.actions'),
+      cell: (row) => (
+        <Button type="button" size="sm" variant="ghost" onClick={() => setSelectedId(row.id)}>
+          {t('accounting.financing.select')}
+        </Button>
+      ),
+    },
+  ]
+
+  const investorColumns: DataTableColumn<InvestorRow>[] = [
+    { id: 'name', header: t('accounting.financing.investorName'), cell: (row) => row.investorName },
+    {
+      id: 'share',
+      header: t('accounting.financing.sharePercent'),
+      cell: (row) => <span dir="ltr">{row.sharePercent}%</span>,
+    },
+    { id: 'status', header: t('common.status'), cell: (row) => row.status },
+  ]
+
+  async function createSampleAgreement() {
+    if (!legalEntityId || !branchId) {
+      setError(t('accounting.financing.entityBranchRequired'))
+      return
+    }
+    setError(undefined)
+    try {
+      const created = await createAgreement({
+        organizationId: organizationScope.organizationId,
+        legalEntityId,
+        branchId,
+        agreementNumber: `FA-${Date.now().toString().slice(-6)}`,
+        agreementType: 'FINANCED',
+        legalOwnerName: 'Demo Finance Co',
+        counterpartyName: 'Fleet Ops',
+        principal: '50000.00',
+        interestRatePercent: '1.00',
+        installmentCount: 48,
+        startsOn: new Date().toISOString(),
+        activate: true,
+      }).unwrap()
+      setSelectedId(String(created.id))
+    } catch (err) {
+      setError(normalizeApiError(err).message)
+    }
+  }
+
+  async function createSampleInvestor() {
+    if (!legalEntityId || !branchId) {
+      setError(t('accounting.financing.entityBranchRequired'))
+      return
+    }
+    setError(undefined)
+    try {
+      await createInvestor({
+        organizationId: organizationScope.organizationId,
+        legalEntityId,
+        branchId,
+        investorName: 'Demo Investor',
+        sharePercent: '25.00',
+      }).unwrap()
+    } catch (err) {
+      setError(normalizeApiError(err).message)
+    }
+  }
+
+  async function runPreview() {
+    if (!selected) return
+    setError(undefined)
+    try {
+      setPreview(await loadPreview({ id: selected.id, paymentAmount }).unwrap())
+    } catch (err) {
+      setError(normalizeApiError(err).message)
+    }
+  }
+
+  async function runPayment() {
+    if (!selected) return
+    setError(undefined)
+    try {
+      await recordPayment({
+        id: selected.id,
+        body: { paymentAmount, post: true },
+      }).unwrap()
+      setPreview(undefined)
+    } catch (err) {
+      setError(normalizeApiError(err).message)
+    }
+  }
+
+  return (
+    <>
+      <PageHeader
+        title={t('accounting.financing.title')}
+        description={t('accounting.financing.description')}
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Link className={buttonClassName({ variant: 'secondary' })} to={appConfig.routes.accountingJournals}>
+              {t('accounting.overview.links.journals')}
+            </Link>
+            {canManage ? (
+              <>
+                <Button type="button" disabled={createState.isLoading} onClick={() => void createSampleAgreement()}>
+                  {t('accounting.financing.createAgreement')}
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={investorState.isLoading}
+                  onClick={() => void createSampleInvestor()}
+                >
+                  {t('accounting.financing.createInvestor')}
+                </Button>
+              </>
+            ) : null}
+          </div>
+        }
+      />
+
+      <div className="grid gap-3 md:grid-cols-2">
+        <Select
+          label={t('accounting.fields.legalEntity')}
+          value={legalEntityId}
+          onChange={(event) => {
+            setLegalEntityId(event.target.value)
+            setBranchId('')
+          }}
+          options={[{ value: '', label: t('common.none') }, ...legalEntities.options]}
+        />
+        <Select
+          label={t('accounting.fields.branch')}
+          value={branchId}
+          onChange={(event) => setBranchId(event.target.value)}
+          options={[{ value: '', label: t('common.none') }, ...branchOptions]}
+        />
+      </div>
+
+      {error ? <Alert tone="danger">{error}</Alert> : null}
+
+      <QueryState
+        data={agreementsQuery.data}
+        isLoading={agreementsQuery.isLoading}
+        error={agreementsQuery.error}
+        onRetry={agreementsQuery.refetch}
+        isEmpty={(data) => data.items.length === 0}
+        emptyTitle={t('accounting.financing.emptyAgreements')}
+      >
+        {(data) => (
+          <div className="border-line bg-surface overflow-x-auto rounded-lg border">
+            <DataTable columns={agreementColumns} rows={data.items as AgreementRow[]} rowKey={(row) => row.id} />
+          </div>
+        )}
+      </QueryState>
+
+      {selected && canManage ? (
+        <section className="border-line bg-surface grid gap-3 rounded-xl border p-4 md:grid-cols-4">
+          <p className="text-muted md:col-span-4 text-sm">
+            {t('accounting.financing.selected')}: {selected.agreementNumber} · remaining{' '}
+            <span dir="ltr">{selected.remainingPrincipal}</span>
+          </p>
+          <Input
+            label={t('accounting.financing.paymentAmount')}
+            value={paymentAmount}
+            onChange={(event) => setPaymentAmount(event.target.value)}
+            dir="ltr"
+          />
+          <Button type="button" variant="secondary" onClick={() => void runPreview()}>
+            {t('accounting.financing.preview')}
+          </Button>
+          <Button type="button" disabled={paymentState.isLoading} onClick={() => void runPayment()}>
+            {t('accounting.financing.recordPayment')}
+          </Button>
+          {preview ? (
+            <Alert tone="info" title={t('accounting.financing.previewResult')}>
+              <span dir="ltr">
+                principal {String(preview.principalPortion)} · interest {String(preview.interestPortion)}
+              </span>
+            </Alert>
+          ) : null}
+        </section>
+      ) : null}
+
+      <h2 className="text-lg font-semibold">{t('accounting.financing.investors')}</h2>
+      <QueryState
+        data={investorsQuery.data}
+        isLoading={investorsQuery.isLoading}
+        error={investorsQuery.error}
+        onRetry={investorsQuery.refetch}
+        isEmpty={(data) => data.items.length === 0}
+        emptyTitle={t('accounting.financing.emptyInvestors')}
+      >
+        {(data) => (
+          <div className="border-line bg-surface overflow-x-auto rounded-lg border">
+            <DataTable columns={investorColumns} rows={data.items as InvestorRow[]} rowKey={(row) => row.id} />
+          </div>
+        )}
+      </QueryState>
+    </>
+  )
+}
