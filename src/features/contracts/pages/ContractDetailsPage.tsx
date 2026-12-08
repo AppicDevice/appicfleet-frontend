@@ -15,6 +15,7 @@ import { usePermissions } from '@/features/auth/hooks/usePermissions'
 import {
   useContractActionMutation,
   useGetContractQuery,
+  useIssueFinalStatementMutation,
   useLazyGetContractDocumentContentQuery,
   useUpdateContractMutation,
 } from '@/features/contracts/api/contractsApi'
@@ -50,6 +51,7 @@ export function ContractDetailsPage() {
   const query = useGetContractQuery(contractId, { skip: !contractId })
   const [act, state] = useContractActionMutation()
   const [updateContract] = useUpdateContractMutation()
+  const [issueStatement, statementState] = useIssueFinalStatementMutation()
   const [error, setError] = useState<string>()
   const [documentError, setDocumentError] = useState<string>()
   const [editing, setEditing] = useState(false)
@@ -58,6 +60,7 @@ export function ContractDetailsPage() {
   const [extra, setExtra] = useState('')
   const [mileage, setMileage] = useState('0')
   const [fuel, setFuel] = useState('50')
+  const [replaceKind, setReplaceKind] = useState<'temporary' | 'permanent'>('permanent')
   const [downloadDocument, downloadState] = useLazyGetContractDocumentContentQuery()
   const row = query.data
   useDocumentTitle(row?.contractNumber ?? t('contracts.title'))
@@ -70,6 +73,15 @@ export function ContractDetailsPage() {
     try {
       await act({ id: contractId, action, body }).unwrap()
       setDialog(null)
+    } catch (caught) {
+      setError(normalizeApiError(caught).message)
+    }
+  }
+
+  async function runFinalStatement() {
+    setError(undefined)
+    try {
+      await issueStatement(contractId).unwrap()
     } catch (caught) {
       setError(normalizeApiError(caught).message)
     }
@@ -118,15 +130,44 @@ export function ContractDetailsPage() {
                     {t('common.edit')}
                   </Button>
                 ) : null}
-                {contract.status === 'approved' && staff ? <Button type="button" loading={state.isLoading} onClick={() => void run('/activate')}>{t('contracts.actions.activate')}</Button> : null}
+                {contract.status === 'approved' && staff ? (
+                  <Button type="button" loading={state.isLoading} onClick={() => void run('/activate')}>
+                    {t('contracts.actions.prepareHandover')}
+                  </Button>
+                ) : null}
                 {contract.status === 'active' && staff ? <Button type="button" variant="secondary" onClick={() => void run('/suspend')}>{t('contracts.actions.suspend')}</Button> : null}
                 {contract.status === 'suspended' && staff ? <Button type="button" onClick={() => void run('/resume')}>{t('contracts.actions.resume')}</Button> : null}
                 {contract.status === 'active' && staff ? <Button type="button" variant="secondary" onClick={() => setDialog('extend')}>{t('contracts.actions.extend')}</Button> : null}
                 {contract.status === 'active' && can(PERMISSIONS.contractAmendPricing) ? <Button type="button" variant="secondary" onClick={() => setDialog('amend')}>{t('contracts.actions.amend')}</Button> : null}
                 {contract.status === 'active' && staff ? <Button type="button" variant="secondary" onClick={() => setDialog('replace')}>{t('contracts.actions.replace')}</Button> : null}
-                {(contract.status === 'active' || contract.status === 'suspended') && staff ? <Button type="button" variant="secondary" onClick={() => setDialog('handover')}>{t('contracts.actions.handover')}</Button> : null}
-                {(contract.status === 'active' || contract.status === 'suspended') && staff ? <Button type="button" variant="secondary" onClick={() => setDialog('return')}>{t('contracts.actions.return')}</Button> : null}
+                {((contract.status === 'approved' && !contract.handover) ||
+                  ((contract.status === 'active' || contract.status === 'suspended') && !contract.handover)) &&
+                staff ? (
+                  <Button type="button" onClick={() => setDialog('handover')}>
+                    {t('contracts.actions.handover')}
+                  </Button>
+                ) : null}
+                {(contract.status === 'active' || contract.status === 'suspended') &&
+                contract.handover &&
+                !contract.vehicleReturn &&
+                staff ? (
+                  <Button type="button" variant="secondary" onClick={() => setDialog('return')}>
+                    {t('contracts.actions.return')}
+                  </Button>
+                ) : null}
                 {contract.status === 'active' && contract.vehicleReturn && staff ? <Button type="button" onClick={() => void run('/complete')}>{t('contracts.actions.complete')}</Button> : null}
+                {(contract.status === 'completed' || contract.vehicleReturn) &&
+                staff &&
+                !(contract.settlements ?? []).some((row) => row.kind === 'final_statement' && row.status === 'issued') ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    loading={statementState.isLoading}
+                    onClick={() => void runFinalStatement()}
+                  >
+                    {t('contracts.actions.finalStatement')}
+                  </Button>
+                ) : null}
                 {['draft', 'pending_approval', 'approved'].includes(contract.status) && staff ? <Button type="button" variant="danger" onClick={() => setDialog('cancel')}>{t('contracts.actions.cancel')}</Button> : null}
               </div>
             }
@@ -136,6 +177,9 @@ export function ContractDetailsPage() {
           {isNrcFormContractType(contract.type) ? <ContractNrcSummary details={contract.details} /> : null}
           <section className="border-line bg-surface shadow-card grid gap-5 rounded-2xl border p-5 sm:p-6">
             <p className="text-muted text-sm">{t('contracts.assignmentNote')}</p>
+            {contract.status === 'approved' && !contract.handover ? (
+              <Alert tone="info">{t('contracts.handoverActivatesHint')}</Alert>
+            ) : null}
             <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <Item label={t('common.status')}><StatusBadge value={contract.status} options={options.statusOptions} /></Item>
               <Item label={t('contracts.columns.type')}>{options.labelOf(options.typeOptions, contract.type)}</Item>
@@ -252,6 +296,42 @@ export function ContractDetailsPage() {
             {contract.handover ? <p className="text-sm" dir="ltr">{contract.handover.mileageKm} km · {contract.handover.fuelPercent}% · {contract.handover.condition}</p> : <p className="text-muted text-sm">{t('common.notSet')}</p>}
             {contract.vehicleReturn ? <p className="text-sm" dir="ltr">{t('contracts.sections.return')}: {contract.vehicleReturn.mileageKm} km · {contract.vehicleReturn.condition}</p> : null}
           </Section>
+          <Section title={t('contracts.sections.closure')}>
+            <p className="text-muted text-sm">{t('contracts.closure.hint')}</p>
+            {contract.closure ? (
+              <dl className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <Item label={t('contracts.closure.operational')}>
+                  {t(`contracts.closure.operationalStatuses.${contract.closure.operationalStatus}` as MessageKey)}
+                </Item>
+                <Item label={t('contracts.closure.financial')}>
+                  {t(`contracts.closure.financialStatuses.${contract.closure.financialStatus}` as MessageKey)}
+                </Item>
+                <Item label={t('contracts.closure.deposit')}>
+                  {t(`contracts.closure.depositStatuses.${contract.closure.depositStatus}` as MessageKey)}
+                </Item>
+                <Item label={t('contracts.closure.readiness')}>
+                  {t(`contracts.closure.readinessStatuses.${contract.closure.readinessStatus}` as MessageKey)}
+                </Item>
+              </dl>
+            ) : (
+              <p className="text-muted text-sm">{t('common.notSet')}</p>
+            )}
+            {(contract.settlements ?? []).length > 0 ? (
+              <ul className="mt-4 grid gap-2">
+                {(contract.settlements ?? []).map((statement) => (
+                  <li key={statement.id} className="border-line rounded-md border px-3 py-2 text-sm">
+                    <p className="font-medium" dir="ltr">
+                      {statement.statementNumber} · {statement.totalAmount} {statement.currency}
+                    </p>
+                    <p className="text-muted mt-1">{statement.disclaimer}</p>
+                    {statement.isTaxInvoice ? null : (
+                      <p className="text-muted mt-1">{t('contracts.closure.notTaxInvoice')}</p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </Section>
           <Section title={t('contracts.sections.extensions')}>
             {contract.extensions.map((extension) => (
               <p key={extension.id} className="text-sm" dir="ltr">{extension.totalAmount} {extension.currency} · {extension.quantityDays}</p>
@@ -320,13 +400,25 @@ export function ContractDetailsPage() {
               onSubmit={(event) => {
                 event.preventDefault()
                 if (dialog === 'cancel') void run(contract.status === 'pending_approval' ? '/reject' : '/cancel', { reason })
-                if (dialog === 'extend') void run('/extend', { startsAt: contract.endsAt, endsAt: new Date(extra).toISOString() })
+                if (dialog === 'extend') {
+                  void run('/extend', {
+                    startsAt: contract.endsAt,
+                    endsAt: new Date(extra).toISOString(),
+                    renewalConsent: true,
+                  })
+                }
                 if (dialog === 'replace') {
                   const open = contract.assignments.find((assignment) => assignment.status === 'active')
                   const start = open ? new Date(open.startsAt).getTime() : Date.now()
                   const end = open ? new Date(open.endsAt).getTime() : Date.now() + 3_600_000
                   const occurredAt = new Date(Math.min(end - 60_000, Math.max(start + 60_000, Date.now()))).toISOString()
-                  void run('/replace-vehicle', { vehicleId: extra, occurredAt, reason })
+                  void run('/replace-vehicle', {
+                    vehicleId: extra,
+                    occurredAt,
+                    reason,
+                    replacementKind: replaceKind,
+                    ...(mileage.trim() ? { mileageKm: Number(mileage) } : {}),
+                  })
                 }
                 if (dialog === 'amend') void run('/amend-pricing', { unitAmount: extra, reason, effectiveAt: new Date().toISOString() })
                 if (dialog === 'sign') void run('/sign', { signerName: extra || contract.customerName, provider: 'internal' })
@@ -342,7 +434,18 @@ export function ContractDetailsPage() {
                 }
               }}
             >
-              {dialog === 'extend' ? <Input label={t('contracts.form.returnDate')} type="datetime-local" value={extra} onChange={(event) => setExtra(event.target.value)} required /> : null}
+              {dialog === 'extend' ? (
+                <>
+                  <Alert tone="info">{t('contracts.extendConsentHint')}</Alert>
+                  <Input
+                    label={t('contracts.form.returnDate')}
+                    type="datetime-local"
+                    value={extra}
+                    onChange={(event) => setExtra(event.target.value)}
+                    required
+                  />
+                </>
+              ) : null}
               {dialog === 'replace' || dialog === 'amend' || dialog === 'sign' || dialog === 'terms' ? (
                 <Input
                   label={
@@ -359,6 +462,29 @@ export function ContractDetailsPage() {
                   numeric={dialog === 'amend' ? 'decimal' : undefined}
                   required
                 />
+              ) : null}
+              {dialog === 'replace' ? (
+                <>
+                  <label className="text-ink grid gap-1.5 text-sm font-medium">
+                    {t('contracts.form.replacementKind')}
+                    <select
+                      className="border-line bg-surface h-10 rounded-xl border px-3 text-sm"
+                      value={replaceKind}
+                      onChange={(event) =>
+                        setReplaceKind(event.target.value === 'temporary' ? 'temporary' : 'permanent')
+                      }
+                    >
+                      <option value="permanent">{t('contracts.form.replacementPermanent')}</option>
+                      <option value="temporary">{t('contracts.form.replacementTemporary')}</option>
+                    </select>
+                  </label>
+                  <Input
+                    label={t('contracts.form.mileage')}
+                    value={mileage}
+                    onChange={(event) => setMileage(event.target.value)}
+                    numeric="integer"
+                  />
+                </>
               ) : null}
               {dialog === 'cancel' || dialog === 'replace' || dialog === 'amend' || dialog === 'handover' || dialog === 'return' ? (
                 <Input label={t('contracts.form.reason')} value={reason} onChange={(event) => setReason(event.target.value)} required={dialog !== 'handover' && dialog !== 'return'} />

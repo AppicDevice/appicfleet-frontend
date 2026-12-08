@@ -7,7 +7,8 @@ import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable'
-import { Select } from '@/components/ui/Input'
+import { FilterDropdown } from '@/components/ui/FilterDropdown'
+import { DownloadIcon, EyeIcon, PlusIcon } from '@/components/ui/icons'
 import { Pagination } from '@/components/ui/Pagination'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { appConfig } from '@/config/app.config'
@@ -20,13 +21,40 @@ import { useSearchPagination } from '@/hooks/useSearchPagination'
 import { useTranslation } from '@/i18n'
 
 const PAGE_SIZE = 20
+
 const statusOptions = [
-  { value: 'draft', label: 'Draft' },
-  { value: 'pending_approval', label: 'Pending approval' },
-  { value: 'posted', label: 'Posted' },
-  { value: 'reversed', label: 'Reversed' },
-  { value: 'cancelled', label: 'Cancelled' },
+  { value: 'draft', labelKey: 'accounting.journalStatus.draft' as const },
+  { value: 'pending_approval', labelKey: 'accounting.journalStatus.pending_approval' as const },
+  { value: 'posted', labelKey: 'accounting.journalStatus.posted' as const },
+  { value: 'reversed', labelKey: 'accounting.journalStatus.reversed' as const },
+  { value: 'cancelled', labelKey: 'accounting.journalStatus.cancelled' as const },
 ]
+
+function exportCsv(rows: readonly Journal[], filename: string) {
+  const header = ['Number', 'Date', 'Type', 'Description', 'Debit', 'Credit', 'Status']
+  const lines = rows.map((row) =>
+    [
+      row.journalNumber ?? '',
+      row.accountingDate,
+      row.journalType,
+      row.description,
+      row.totalDebit,
+      row.totalCredit,
+      row.status,
+    ]
+      .map((cell) => `"${String(cell).replaceAll('"', '""')}"`)
+      .join(','),
+  )
+  const blob = new Blob([`\uFEFF${[header.join(','), ...lines].join('\n')}`], {
+    type: 'text/csv;charset=utf-8',
+  })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = filename
+  anchor.click()
+  URL.revokeObjectURL(url)
+}
 
 export function JournalsPage() {
   const { t } = useTranslation()
@@ -37,6 +65,8 @@ export function JournalsPage() {
   const { searchInput, setSearchInput, search, page, setPage } = useSearchPagination()
   const [status, setStatus] = useState('')
   const canCreate = can(PERMISSIONS.accountingCreate) || hasAnyRole(roles, accountingDirectoryRoles)
+  const hasFilters = Boolean(search || status)
+
   const query = useGetJournalsQuery({
     page,
     pageSize: PAGE_SIZE,
@@ -46,39 +76,165 @@ export function JournalsPage() {
     order: 'desc',
   })
 
+  const badgeOptions = statusOptions.map((option) => ({
+    value: option.value,
+    label: t(option.labelKey),
+  }))
+
+  const onFilter = (apply: (value: string) => void) => (value: string) => {
+    apply(value)
+    setPage(1)
+  }
+
+  const detailPath = (id: string) => `${appConfig.routes.accountingJournals}/${encodeURIComponent(id)}`
+  const cellLink =
+    'text-brand hover:text-brand-strong inline-block max-w-[10rem] truncate text-[11px] font-medium sm:max-w-[14rem] sm:text-xs md:text-sm'
+  const cellText = 'inline-block max-w-[10rem] truncate text-[11px] sm:max-w-[14rem] sm:text-xs md:text-sm'
+
   const columns: DataTableColumn<Journal>[] = [
     {
       id: 'number',
       header: t('accounting.fields.journalNumber'),
+      className: 'whitespace-nowrap',
       cell: (row) => (
-        <Link to={`${appConfig.routes.accountingJournals}/${row.id}`} className="text-brand font-medium" dir="ltr">
+        <Link to={detailPath(row.id)} className={cellLink} dir="ltr" title={row.journalNumber ?? undefined}>
           {row.journalNumber ?? t('accounting.draftLabel')}
         </Link>
       ),
     },
-    { id: 'date', header: t('accounting.fields.accountingDate'), cell: (row) => <span dir="ltr">{row.accountingDate}</span> },
-    { id: 'type', header: t('accounting.fields.journalType'), cell: (row) => row.journalType },
-    { id: 'description', header: t('accounting.fields.description'), cell: (row) => row.description },
-    { id: 'debit', header: t('accounting.fields.debit'), cell: (row) => <span dir="ltr">{row.totalDebit}</span> },
-    { id: 'credit', header: t('accounting.fields.credit'), cell: (row) => <span dir="ltr">{row.totalCredit}</span> },
-    { id: 'status', header: t('common.status'), cell: (row) => <StatusBadge value={row.status} options={statusOptions} /> },
+    {
+      id: 'date',
+      header: t('accounting.fields.accountingDate'),
+      className: 'whitespace-nowrap',
+      cell: (row) => (
+        <span className="text-[11px] whitespace-nowrap sm:text-xs md:text-sm" dir="ltr">
+          {row.accountingDate}
+        </span>
+      ),
+    },
+    {
+      id: 'type',
+      header: t('accounting.fields.journalType'),
+      className: 'whitespace-nowrap',
+      cell: (row) => (
+        <span className={cellText} title={row.journalType}>
+          {row.journalType}
+        </span>
+      ),
+    },
+    {
+      id: 'description',
+      header: t('accounting.fields.description'),
+      cell: (row) => (
+        <span className={cellText} title={row.description}>
+          {row.description}
+        </span>
+      ),
+    },
+    {
+      id: 'debit',
+      header: t('accounting.fields.debit'),
+      className: 'whitespace-nowrap',
+      cell: (row) => (
+        <span dir="ltr" className="text-[11px] sm:text-xs md:text-sm">
+          {row.totalDebit}
+        </span>
+      ),
+    },
+    {
+      id: 'credit',
+      header: t('accounting.fields.credit'),
+      className: 'whitespace-nowrap',
+      cell: (row) => (
+        <span dir="ltr" className="text-[11px] sm:text-xs md:text-sm">
+          {row.totalCredit}
+        </span>
+      ),
+    },
+    {
+      id: 'status',
+      header: t('common.status'),
+      className: 'whitespace-nowrap',
+      cell: (row) => <StatusBadge value={row.status} options={badgeOptions} />,
+    },
+    {
+      id: 'actions',
+      header: t('common.actions'),
+      className: 'w-16 text-end whitespace-nowrap',
+      cell: (row) => (
+        <Link
+          to={detailPath(row.id)}
+          className="text-muted hover:bg-control hover:text-brand inline-flex size-8 items-center justify-center rounded-lg"
+          aria-label={t('contracts.actions.view')}
+          title={t('contracts.actions.view')}
+        >
+          <EyeIcon className="size-4" />
+        </Link>
+      ),
+    },
   ]
 
   return (
     <>
-      <PageHeader
-        title={t('accounting.journals.title')}
-        description={t('accounting.journals.description')}
-        action={canCreate ? <Button onClick={() => navigate(`${appConfig.routes.accountingJournals}/new`)}>{t('accounting.journals.create')}</Button> : undefined}
-      />
-      <div className="grid gap-3 md:grid-cols-2">
-        <SearchField value={searchInput} onChange={setSearchInput} label={t('accounting.search.journals')} placeholder={t('accounting.search.journals')} />
-        <Select label={t('common.status')} value={status} onChange={(e) => { setStatus(e.target.value); setPage(1) }} options={[{ value: '', label: t('common.all') }, ...statusOptions.map((o) => ({ value: o.value, label: t(`accounting.journalStatus.${o.value}` as 'accounting.journalStatus.draft') }))]} />
+      <PageHeader title={t('accounting.journals.title')} description={t('accounting.journals.description')} />
+
+      <div className="border-line bg-surface shadow-card flex min-w-0 flex-col gap-3 rounded-2xl border p-3">
+        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 w-full sm:max-w-sm sm:flex-1">
+            <SearchField
+              value={searchInput}
+              onChange={setSearchInput}
+              label={t('accounting.search.journals')}
+              placeholder={t('accounting.search.journals')}
+              showLabel={false}
+            />
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                exportCsv(
+                  query.data?.items ?? [],
+                  `journals-${new Date().toISOString().slice(0, 10)}.csv`,
+                )
+              }
+              disabled={!query.data?.items.length}
+            >
+              <DownloadIcon className="size-4" />
+              {t('contracts.actions.export')}
+            </Button>
+            {canCreate ? (
+              <Button type="button" onClick={() => navigate(`${appConfig.routes.accountingJournals}/new`)}>
+                <PlusIcon className="size-4" />
+                {t('accounting.journals.create')}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+        <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
+          <FilterDropdown
+            aria-label={t('common.status')}
+            value={status}
+            onChange={onFilter(setStatus)}
+            options={[{ value: '', label: t('common.all') }, ...badgeOptions]}
+          />
+        </div>
       </div>
-      <QueryState data={query.data} isLoading={query.isLoading} isFetching={query.isFetching && !query.isLoading} error={query.error} onRetry={query.refetch} isEmpty={(d) => d.items.length === 0} emptyTitle={t('accounting.journals.empty')}>
+
+      <QueryState
+        data={query.data}
+        isLoading={query.isLoading}
+        isFetching={query.isFetching && !query.isLoading}
+        error={query.error}
+        onRetry={query.refetch}
+        isEmpty={(d) => d.items.length === 0}
+        emptyTitle={t('accounting.journals.empty')}
+        emptyDescription={hasFilters ? t('contracts.emptyFiltered') : undefined}
+      >
         {(data) => (
           <div className="grid min-w-0 gap-3">
-            <div className="border-line bg-surface min-w-0 overflow-x-auto rounded-lg border">
+            <div className="border-line bg-surface shadow-card min-w-0 overflow-x-auto rounded-2xl border">
               <DataTable columns={columns} rows={data.items} rowKey={(row) => row.id} />
             </div>
             <Pagination data={data} page={page} onPageChange={setPage} disabled={query.isFetching} />

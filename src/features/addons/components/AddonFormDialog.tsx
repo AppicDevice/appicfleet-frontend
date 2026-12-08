@@ -29,6 +29,9 @@ function toDefaults(addon?: Addon): AddonFormValues {
     nameAr: addon?.nameAr ?? '',
     category: addon?.category ?? 'extra',
     chargeType: addon?.chargeType ?? 'fixed',
+    liabilityKind:
+      addon?.liabilityKind ??
+      (addon?.category === 'protection' ? 'waiver' : 'none'),
     includesProtection: addon?.includesProtection ?? false,
     defaultFee: addon?.defaultFee != null ? String(addon.defaultFee) : '',
     showOnContract: addon?.showOnContract ?? true,
@@ -149,7 +152,30 @@ export function AddonFormDialog({
               { value: 'address_fee', label: t('addons.chargeType.addressFee') },
             ]}
           />
-        ) : null}
+        ) : (
+          <Select
+            label={t('addons.form.chargeType')}
+            {...form.register('chargeType')}
+            options={[
+              { value: 'none', label: t('addons.chargeType.none') },
+              { value: 'fixed', label: t('addons.chargeType.fixed') },
+            ]}
+          />
+        )}
+
+        {category === 'protection' ? (
+          <Alert tone="info">{t('addons.form.waiverNotDeposit')}</Alert>
+        ) : (
+          <Select
+            label={t('addons.form.liabilityKind')}
+            {...form.register('liabilityKind')}
+            options={[
+              { value: 'none', label: t('addons.liability.none') },
+              { value: 'waiver', label: t('addons.liability.waiver') },
+              { value: 'security_deposit', label: t('addons.liability.securityDeposit') },
+            ]}
+          />
+        )}
 
         {category === 'extra' ? (
           <label className="border-line bg-canvas/40 flex items-start gap-3 rounded-xl border px-3 py-2.5 text-sm">
@@ -168,15 +194,13 @@ export function AddonFormDialog({
           </label>
         ) : null}
 
-        {category === 'extra' ? (
-          <Input
-            label={t('addons.form.defaultFee')}
-            {...form.register('defaultFee')}
-            error={form.formState.errors.defaultFee?.message}
-            inputMode="decimal"
-            dir="ltr"
-          />
-        ) : null}
+        <Input
+          label={t('addons.form.defaultFee')}
+          {...form.register('defaultFee')}
+          error={form.formState.errors.defaultFee?.message}
+          inputMode="decimal"
+          dir="ltr"
+        />
 
         <Input
           label={t('addons.form.sortOrder')}

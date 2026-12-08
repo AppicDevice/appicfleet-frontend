@@ -61,6 +61,16 @@ export const PERMISSIONS = {
   bookingViewCalendar: 'booking.view_calendar',
   bookingManageHolds: 'booking.manage_holds',
   bookingConvert: 'booking.convert',
+  crmLeadView: 'crm.lead.view',
+  crmLeadCreate: 'crm.lead.create',
+  crmLeadUpdate: 'crm.lead.update',
+  crmQuoteView: 'crm.quote.view',
+  crmQuoteCreate: 'crm.quote.create',
+  crmQuoteUpdate: 'crm.quote.update',
+  crmQuoteSend: 'crm.quote.send',
+  crmQuoteAccept: 'crm.quote.accept',
+  crmFollowupManage: 'crm.followup.manage',
+  crmTargetManage: 'crm.target.manage',
   contractView: 'contract.view',
   contractCreate: 'contract.create',
   contractUpdate: 'contract.update',
@@ -334,6 +344,8 @@ export const customerDirectoryRoles = vehicleDirectoryRoles
 
 /** Roles that receive booking.view on the server. Used when a session predates that permission. */
 export const bookingDirectoryRoles = vehicleDirectoryRoles
+export const crmDirectoryRoles = vehicleDirectoryRoles
+export const crmPermissions = [PERMISSIONS.crmLeadView] as const
 
 /** Roles that receive contract.view on the server. Used when a session predates that permission. */
 export const contractDirectoryRoles = vehicleDirectoryRoles

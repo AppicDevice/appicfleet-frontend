@@ -113,15 +113,19 @@ export function FineDetailsPage() {
           </section>
           <Modal open={reviewOpen} onClose={() => setReviewOpen(false)} title={t('charges.actions.review')}>
             <div className="grid gap-3">
+              <p className="text-muted text-sm">{t('charges.review.custodyHint')}</p>
               <Input label={t('charges.fields.contractId')} value={contractId} onChange={(e) => setContractId(e.target.value)} dir="ltr" />
               <Input label={t('charges.fields.customerId')} value={customerId} onChange={(e) => setCustomerId(e.target.value)} dir="ltr" />
             </div>
             <ModalActions>
               <Button variant="ghost" onClick={() => setReviewOpen(false)}>{t('common.cancel')}</Button>
               <Button
-                disabled={!contractId || !customerId || actionState.isLoading}
+                disabled={actionState.isLoading}
                 onClick={() => {
-                  void action({ id: fine.id, action: 'review', body: { contractId, customerId } }).then(() => setReviewOpen(false))
+                  const body: { contractId?: string; customerId?: string } = {}
+                  if (contractId.trim()) body.contractId = contractId.trim()
+                  if (customerId.trim()) body.customerId = customerId.trim()
+                  void action({ id: fine.id, action: 'review', body }).then(() => setReviewOpen(false))
                 }}
               >
                 {t('charges.actions.review')}

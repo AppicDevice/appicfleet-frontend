@@ -1,6 +1,7 @@
 import { Link, useParams } from 'react-router'
 import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
+import { Alert } from '@/components/ui/Alert'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { appConfig } from '@/config/app.config'
 import { useGetDepositQuery } from '@/features/finance/api/financeApi'
@@ -36,6 +37,11 @@ export function DepositDetailsPage() {
             }
           />
           <StatusBadge value={deposit.status} options={options.depositStatusOptions} />
+          {deposit.liabilityKind === 'waiver' ? (
+            <Alert tone="warning">{t('finance.deposits.waiverNotRefundable')}</Alert>
+          ) : (
+            <Alert tone="info">{t('finance.deposits.refundCapHint')}</Alert>
+          )}
           <dl className="grid gap-2 md:grid-cols-3" dir="ltr">
             <div>
               <dt>{t('finance.fields.amount')}</dt>
@@ -50,6 +56,14 @@ export function DepositDetailsPage() {
             <div>
               <dt>{t('finance.columns.remaining')}</dt>
               <dd>{deposit.remainingAmount}</dd>
+            </div>
+            <div>
+              <dt>{t('finance.deposits.liabilityKind')}</dt>
+              <dd>
+                {deposit.liabilityKind === 'waiver'
+                  ? t('finance.deposits.liabilityWaiver')
+                  : t('finance.deposits.liabilitySecurity')}
+              </dd>
             </div>
           </dl>
           <section className="space-y-2">

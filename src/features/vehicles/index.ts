@@ -1,4 +1,5 @@
 export { VehiclesPage } from './pages/VehiclesPage'
 export { VehicleDetailsPage } from './pages/VehicleDetailsPage'
+export { FleetCalendarPage } from './pages/FleetCalendarPage'
 export { vehiclesApi } from './api/vehiclesApi'
 export type { VehicleDetail, VehicleListItem } from './schemas/vehicle.schema'

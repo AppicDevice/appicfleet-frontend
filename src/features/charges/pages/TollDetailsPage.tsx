@@ -1,9 +1,12 @@
+import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { PERMISSIONS, chargesDirectoryRoles } from '@/app/router/access'
 import { useAppSelector } from '@/app/hooks'
 import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
+import { Input } from '@/components/ui/Input'
+import { Modal, ModalActions } from '@/components/ui/Modal'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { appConfig } from '@/config/app.config'
 import { hasAnyRole } from '@/features/auth/access'
@@ -21,6 +24,9 @@ export function TollDetailsPage() {
   const roles = useAppSelector((state) => state.auth.user?.roles)
   const query = useGetTollQuery(tollId, { skip: !tollId })
   const [action, actionState] = useTollActionMutation()
+  const [reviewOpen, setReviewOpen] = useState(false)
+  const [contractId, setContractId] = useState('')
+  const [customerId, setCustomerId] = useState('')
   useDocumentTitle(query.data?.documentNumber ?? t('charges.tolls.title'))
   const roleOk = hasAnyRole(roles, chargesDirectoryRoles)
 
@@ -33,6 +39,12 @@ export function TollDetailsPage() {
             description={toll.description}
             action={
               <div className="flex flex-wrap gap-2">
+                {['imported', 'pending_review'].includes(toll.status) &&
+                (can(PERMISSIONS.tollReview) || roleOk) ? (
+                  <Button disabled={actionState.isLoading} onClick={() => setReviewOpen(true)}>
+                    {t('charges.actions.review')}
+                  </Button>
+                ) : null}
                 {toll.status === 'assigned' && (can(PERMISSIONS.tollApprove) || roleOk) ? (
                   <Button disabled={actionState.isLoading} onClick={() => void action({ id: toll.id, action: 'approve' })}>{t('charges.actions.approve')}</Button>
                 ) : null}
@@ -65,6 +77,27 @@ export function TollDetailsPage() {
               ))}
             </ul>
           </section>
+          <Modal open={reviewOpen} onClose={() => setReviewOpen(false)} title={t('charges.actions.review')}>
+            <div className="grid gap-3">
+              <p className="text-muted text-sm">{t('charges.review.custodyHint')}</p>
+              <Input label={t('charges.fields.contractId')} value={contractId} onChange={(e) => setContractId(e.target.value)} dir="ltr" />
+              <Input label={t('charges.fields.customerId')} value={customerId} onChange={(e) => setCustomerId(e.target.value)} dir="ltr" />
+            </div>
+            <ModalActions>
+              <Button variant="ghost" onClick={() => setReviewOpen(false)}>{t('common.cancel')}</Button>
+              <Button
+                disabled={actionState.isLoading}
+                onClick={() => {
+                  const body: { contractId?: string; customerId?: string } = {}
+                  if (contractId.trim()) body.contractId = contractId.trim()
+                  if (customerId.trim()) body.customerId = customerId.trim()
+                  void action({ id: toll.id, action: 'review', body }).then(() => setReviewOpen(false))
+                }}
+              >
+                {t('charges.actions.review')}
+              </Button>
+            </ModalActions>
+          </Modal>
         </div>
       )}
     </QueryState>

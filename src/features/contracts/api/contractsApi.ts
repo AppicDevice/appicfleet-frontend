@@ -2,14 +2,18 @@ import { z } from 'zod'
 import { appConfig } from '@/config/app.config'
 import { API_ENDPOINTS } from '@/config/constants'
 import {
+  contractClosureBundleSchema,
   contractDetailSchema,
   contractDocumentSchema,
   contractSchema,
+  contractSettlementSchema,
   contractStatsSchema,
   quoteSchema,
   type Contract,
+  type ContractClosureBundle,
   type ContractDetail,
   type ContractListQuery,
+  type ContractSettlement,
   type ContractStats,
   type ContractStatsQuery,
   type ContractWriteBody,
@@ -280,6 +284,18 @@ export const contractsApi = baseApi.injectEndpoints({
         parseResource(z.object({ id: z.string() }), response, LOAD_ERROR),
       invalidatesTags: (_result, _error, { id }) => invalidates(id),
     }),
+    getContractClosure: builder.query<ContractClosureBundle, string>({
+      query: (id) => url(id, '/closure'),
+      transformResponse: (response: unknown) =>
+        parseResource(contractClosureBundleSchema, response, LOAD_ERROR),
+      providesTags: (_result, _error, id) => [detailTag(id)],
+    }),
+    issueFinalStatement: builder.mutation<ContractSettlement, string>({
+      query: (id) => ({ url: url(id, '/final-statement'), method: 'POST' }),
+      transformResponse: (response: unknown) =>
+        parseResource(contractSettlementSchema, response, LOAD_ERROR),
+      invalidatesTags: (_result, _error, id) => invalidates(id),
+    }),
   }),
 })
 
@@ -299,4 +315,6 @@ export const {
   useUploadContractDocumentMutation,
   useLazyGetContractDocumentContentQuery,
   useDeleteContractDocumentMutation,
+  useGetContractClosureQuery,
+  useIssueFinalStatementMutation,
 } = contractsApi

@@ -24,6 +24,7 @@ export const API_ENDPOINTS = {
   vehicles: '/vehicles',
   customers: '/customers',
   bookings: '/bookings',
+  crm: '/crm',
   contracts: '/contracts',
   invoices: '/invoices',
   payments: '/payments',

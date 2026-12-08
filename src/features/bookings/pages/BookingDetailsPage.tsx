@@ -147,6 +147,9 @@ export function BookingDetailsPage() {
             }
           />
           {actionError ? <Alert tone="danger">{tm(actionError)}</Alert> : null}
+          {row.status === 'hold' ? (
+            <Alert tone="info">{t('bookings.confirmRevalidateHint')}</Alert>
+          ) : null}
           {row.conversionKey ? (
             <p className="text-muted text-sm">
               {t('bookings.convertNote')} <span dir="ltr">{row.conversionKey}</span>

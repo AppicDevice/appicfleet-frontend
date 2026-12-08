@@ -77,6 +77,8 @@ import {
   bookingCalendarPermissions,
   bookingDirectoryRoles,
   bookingPermissions,
+  crmDirectoryRoles,
+  crmPermissions,
   chargesDirectoryRoles,
   contractDirectoryRoles,
   contractPermissions,
@@ -199,6 +201,11 @@ const VehicleDetailsPage = lazy(() =>
     default: module.VehicleDetailsPage,
   })),
 )
+const FleetCalendarPage = lazy(() =>
+  import('@/features/vehicles/pages/FleetCalendarPage').then((module) => ({
+    default: module.FleetCalendarPage,
+  })),
+)
 const CustomersPage = lazy(() =>
   import('@/features/customers/pages/CustomersPage').then((module) => ({
     default: module.CustomersPage,
@@ -222,6 +229,16 @@ const BookingCalendarPage = lazy(() =>
 const BookingDetailsPage = lazy(() =>
   import('@/features/bookings/pages/BookingDetailsPage').then((module) => ({
     default: module.BookingDetailsPage,
+  })),
+)
+const LeadsPage = lazy(() =>
+  import('@/features/crm/pages/LeadsPage').then((module) => ({
+    default: module.LeadsPage,
+  })),
+)
+const LeadDetailsPage = lazy(() =>
+  import('@/features/crm/pages/LeadDetailsPage').then((module) => ({
+    default: module.LeadDetailsPage,
   })),
 )
 const ContractsPage = lazy(() =>
@@ -1099,6 +1116,7 @@ export function AppRoutes() {
             <Route path="settings/appearance" element={<AppearancePage />} />
             <Route element={<PermissionRoute allow={vehiclePermissions} roles={vehicleDirectoryRoles} />}>
               <Route path="vehicles" element={<VehiclesPage />} />
+              <Route path="vehicles/calendar" element={<FleetCalendarPage />} />
               <Route path="vehicles/:vehicleId" element={<VehicleDetailsPage />} />
             </Route>
             <Route element={<PermissionRoute allow={customerPermissions} roles={customerDirectoryRoles} />}>
@@ -1116,6 +1134,10 @@ export function AppRoutes() {
               <Route path="bookings" element={<BookingsPage />} />
               <Route path="bookings/calendar" element={<BookingCalendarPage />} />
               <Route path="bookings/:bookingId" element={<BookingDetailsPage />} />
+            </Route>
+            <Route element={<PermissionRoute allow={crmPermissions} roles={crmDirectoryRoles} />}>
+              <Route path="crm/leads" element={<LeadsPage />} />
+              <Route path="crm/leads/:leadId" element={<LeadDetailsPage />} />
             </Route>
             <Route element={<PermissionRoute allow={contractPermissions} roles={contractDirectoryRoles} />}>
               <Route path="contracts" element={<ContractsPage />} />

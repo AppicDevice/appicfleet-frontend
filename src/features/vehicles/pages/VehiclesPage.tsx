@@ -31,7 +31,9 @@ import {
   useGetVehicleTypesQuery,
   useGetVehiclesQuery,
 } from '@/features/vehicles/api/vehiclesApi'
+import { BulkImportVehiclesDialog } from '@/features/vehicles/components/BulkImportVehiclesDialog'
 import { DeleteVehicleDialog } from '@/features/vehicles/components/DeleteVehicleDialog'
+import { PriceRulesDialog } from '@/features/vehicles/components/PriceRulesDialog'
 import { VehicleFormDialog } from '@/features/vehicles/components/VehicleFormDialog'
 import { VehicleOwnershipBadge } from '@/features/vehicles/components/VehicleOwnershipBadge'
 import { VehicleStatCards } from '@/features/vehicles/components/VehicleStatCards'
@@ -97,6 +99,8 @@ export function VehiclesPage() {
   const [category, setCategory] = useState('')
   const [branchId, setBranchId] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
+  const [priceRulesOpen, setPriceRulesOpen] = useState(false)
   const [editId, setEditId] = useState<string | null>(null)
   const [menuId, setMenuId] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null)
@@ -106,6 +110,8 @@ export function VehiclesPage() {
     hasAnyRole(roles, ['admin', 'org_admin', 'super_admin'])
   const canUpdate = can(PERMISSIONS.vehicleUpdate)
   const canDelete = can(PERMISSIONS.vehicleDeactivate)
+  const canManageRates = can(PERMISSIONS.vehicleManageRates)
+  const canCheckAvailability = can(PERMISSIONS.vehicleCheckAvailability)
   const hasFilters = Boolean(search || status || ownershipType || category || branchId)
 
   const listFilters = {
@@ -314,13 +320,20 @@ export function VehiclesPage() {
         title={t('vehicles.title')}
         description={t('vehicles.description')}
         action={
-          <button
-            type="button"
-            className="border-line bg-surface text-ink inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-sm font-medium"
-          >
-            <CalendarDaysIcon className="text-brand size-4" />
-            {monthLabel}
-          </button>
+          canCheckAvailability ? (
+            <Link
+              to={appConfig.routes.fleetCalendar}
+              className="border-line bg-surface text-ink inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-sm font-medium"
+            >
+              <CalendarDaysIcon className="text-brand size-4" />
+              {t('vehicles.calendar.open')}
+            </Link>
+          ) : (
+            <span className="border-line bg-surface text-ink inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-sm font-medium">
+              <CalendarDaysIcon className="text-brand size-4" />
+              {monthLabel}
+            </span>
+          )
         }
       />
 
@@ -352,6 +365,16 @@ export function VehiclesPage() {
               <DownloadIcon className="size-4" />
               {t('vehicles.actions.export')}
             </Button>
+            {canManageRates ? (
+              <Button type="button" variant="outline" onClick={() => setPriceRulesOpen(true)}>
+                {t('vehicles.priceRules.open')}
+              </Button>
+            ) : null}
+            {canCreate ? (
+              <Button type="button" variant="outline" onClick={() => setImportOpen(true)}>
+                {t('vehicles.import.open')}
+              </Button>
+            ) : null}
             {canCreate ? (
               <Button type="button" onClick={() => setCreateOpen(true)}>
                 <PlusIcon className="size-4" />
@@ -453,6 +476,9 @@ export function VehiclesPage() {
           onClose={() => setDeleteTarget(null)}
         />
       ) : null}
+
+      <BulkImportVehiclesDialog open={importOpen} onClose={() => setImportOpen(false)} />
+      <PriceRulesDialog open={priceRulesOpen} onClose={() => setPriceRulesOpen(false)} />
     </>
   )
 }

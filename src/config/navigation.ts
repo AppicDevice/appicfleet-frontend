@@ -17,6 +17,8 @@ import {
   bookingCalendarPermissions,
   bookingDirectoryRoles,
   bookingPermissions,
+  crmDirectoryRoles,
+  crmPermissions,
   accountingDirectoryRoles,
   accountingPermissions,
   einvoicePermissions,
@@ -108,6 +110,36 @@ export type NavLeaf = {
   breadcrumbKey?: MessageKey
 }
 
+function normalizeNavPath(path: string): string {
+  if (path.length > 1 && path.endsWith('/')) return path.slice(0, -1)
+  return path || '/'
+}
+
+/**
+ * Active nav matching. Prefix matches keep detail pages highlighted, but a longer
+ * sibling path wins (e.g. `/vehicles/calendar` activates Fleet calendar, not Vehicles).
+ */
+export function isNavLeafActive(
+  pathname: string,
+  item: NavLeaf,
+  siblings: readonly NavLeaf[] = [],
+): boolean {
+  if (!item.to) return false
+  const path = normalizeNavPath(pathname)
+  const to = normalizeNavPath(item.to)
+
+  if (item.end) return path === to
+  if (path === to) return true
+  if (!path.startsWith(`${to}/`)) return false
+
+  return !siblings.some((sibling) => {
+    if (!sibling.to || sibling.id === item.id) return false
+    const siblingTo = normalizeNavPath(sibling.to)
+    if (siblingTo.length <= to.length) return false
+    return path === siblingTo || path.startsWith(`${siblingTo}/`)
+  })
+}
+
 export type NavGroup = {
   id: string
   labelKey: MessageKey
@@ -155,12 +187,16 @@ export const navigationEntries: readonly NavEntry[] = [
           roles: vehicleDirectoryRoles,
           breadcrumbKey: 'navigation.vehicles',
         },
-        // {
-        //   id: 'availability',
-        //   labelKey: 'navigation.availability',
-        //   icon: 'availability',
-        //   status: 'soon',
-        // },
+        {
+          id: 'fleet-calendar',
+          labelKey: 'navigation.fleetCalendar',
+          icon: 'availability',
+          status: 'active',
+          to: appConfig.routes.fleetCalendar,
+          permissions: vehiclePermissions,
+          roles: vehicleDirectoryRoles,
+          breadcrumbKey: 'navigation.fleetCalendar',
+        },
       ],
     },
   },
@@ -212,6 +248,17 @@ export const navigationEntries: readonly NavEntry[] = [
           permissions: bookingCalendarPermissions,
           roles: bookingDirectoryRoles,
           breadcrumbKey: 'navigation.bookingCalendar',
+        },
+        {
+          id: 'crm-leads',
+          labelKey: 'navigation.crmLeads',
+          icon: 'customers',
+          status: 'active',
+          to: appConfig.routes.crmLeads,
+          end: true,
+          permissions: crmPermissions,
+          roles: crmDirectoryRoles,
+          breadcrumbKey: 'navigation.crmLeads',
         },
         {
           id: 'contracts',
@@ -1266,9 +1313,11 @@ export const routeBreadcrumbs: Record<string, MessageKey[]> = {
   '/settings/platform': ['navigation.settings', 'navigation.platformFoundation'],
   '/settings/appearance': ['navigation.settings', 'navigation.appearance'],
   '/vehicles': ['navigation.fleet', 'navigation.vehicles'],
+  '/vehicles/calendar': ['navigation.fleet', 'navigation.fleetCalendar'],
   '/customers': ['navigation.customers'],
   '/bookings': ['navigation.operations', 'navigation.bookings'],
   '/bookings/calendar': ['navigation.operations', 'navigation.bookingCalendar'],
+  '/crm/leads': ['navigation.operations', 'navigation.crmLeads'],
   '/contracts': ['navigation.operations', 'navigation.contracts'],
   '/invoices': ['navigation.finance', 'navigation.invoices'],
   '/payments': ['navigation.finance', 'navigation.payments'],
@@ -1415,6 +1464,9 @@ export function breadcrumbsForPath(pathname: string): MessageKey[] {
   if (pathname.startsWith('/users/')) {
     return ['navigation.settings', 'navigation.users']
   }
+  if (pathname.startsWith('/vehicles/calendar')) {
+    return ['navigation.fleet', 'navigation.fleetCalendar']
+  }
   if (pathname.startsWith('/vehicles/')) {
     return ['navigation.fleet', 'navigation.vehicles']
   }
@@ -1423,6 +1475,9 @@ export function breadcrumbsForPath(pathname: string): MessageKey[] {
   }
   if (pathname.startsWith('/bookings/')) {
     return ['navigation.operations', 'navigation.bookings']
+  }
+  if (pathname.startsWith('/crm/leads')) {
+    return ['navigation.operations', 'navigation.crmLeads']
   }
   if (pathname.startsWith('/contracts/')) {
     return ['navigation.operations', 'navigation.contracts']

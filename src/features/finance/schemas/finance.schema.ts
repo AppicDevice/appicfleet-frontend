@@ -201,6 +201,7 @@ export const depositSchema = z.object({
   releasedAmount: money,
   remainingAmount: money,
   status: z.string(),
+  liabilityKind: z.string().optional().default('security'),
   paymentId: z.string().optional(),
   heldAt: iso,
   releasedAt: iso.optional(),
@@ -244,6 +245,7 @@ export type InvoiceListQuery = {
   branchId?: string
   customerId?: string
   contractId?: string
+  organizationId?: string
   sort?: string
   order?: 'asc' | 'desc'
 }

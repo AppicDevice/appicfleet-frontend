@@ -44,6 +44,23 @@ export const financeApi = baseApi.injectEndpoints({
       providesTags: (result) =>
         result ? [...result.items.map((item) => ({ type: 'Invoice' as const, id: item.id })), invoiceTag] : [invoiceTag],
     }),
+    getInvoiceStats: builder.query<
+      { total: number; draft: number; posted: number; overdue: number },
+      Pick<InvoiceListQuery, 'search' | 'branchId' | 'customerId' | 'organizationId'>
+    >({
+      query: (query) => ({ url: `${API_ENDPOINTS.invoices}/stats`, params: buildListParams(query) }),
+      transformResponse: (response: unknown) => {
+        const envelope = response as { data?: { total?: number; draft?: number; posted?: number; overdue?: number } }
+        const data = envelope.data ?? {}
+        return {
+          total: Number(data.total ?? 0),
+          draft: Number(data.draft ?? 0),
+          posted: Number(data.posted ?? 0),
+          overdue: Number(data.overdue ?? 0),
+        }
+      },
+      providesTags: [invoiceTag],
+    }),
     getInvoice: builder.query<InvoiceDetail, string>({
       query: (id) => `${API_ENDPOINTS.invoices}/${encodeURIComponent(id)}`,
       transformResponse: (response: unknown) => parseResource(invoiceDetailSchema, response, 'finance.loadError'),
@@ -186,6 +203,7 @@ export const financeApi = baseApi.injectEndpoints({
 
 export const {
   useGetInvoicesQuery,
+  useGetInvoiceStatsQuery,
   useGetInvoiceQuery,
   useCreateInvoiceMutation,
   useUpdateInvoiceMutation,

@@ -1,19 +1,24 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { PERMISSIONS, contractDirectoryRoles } from '@/app/router/access'
 import { useAppSelector } from '@/app/hooks'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { LoadingState } from '@/components/feedback/LoadingState'
 import { PageHeader } from '@/components/layout/PageHeader'
+import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { Input } from '@/components/ui/Input'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { appConfig } from '@/config/app.config'
 import { hasAnyRole } from '@/features/auth/access'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
 import { RelatedContractsSection } from '@/features/contracts/components/RelatedContractsSection'
 import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
-import { useGetCustomerQuery } from '@/features/customers/api/customersApi'
+import {
+  useGetCustomerQuery,
+  useUpdateCustomerMutation,
+} from '@/features/customers/api/customersApi'
 import { ContactsSection } from '@/features/customers/components/ContactsSection'
 import { CustomerFormDialog } from '@/features/customers/components/CustomerFormDialog'
 import { CustomerStatusDialog } from '@/features/customers/components/CustomerStatusDialog'
@@ -24,6 +29,7 @@ import { useCustomerOptions } from '@/features/customers/hooks/useCustomerOption
 import type { CustomerDetail } from '@/features/customers/schemas/customer.schema'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
+import { normalizeApiError } from '@/lib/api/apiError'
 import { cn } from '@/utils/cn'
 import { formatDateTime } from '@/utils/formatDate'
 
@@ -113,6 +119,14 @@ function CustomerDetails({
 
   return (
     <>
+      {customer.blacklisted ? (
+        <div className="mb-4">
+          <Alert tone="danger">
+            {t('customers.detail.blacklistedBanner')}
+            {customer.blacklistReason ? ` — ${customer.blacklistReason}` : null}
+          </Alert>
+        </div>
+      ) : null}
       <PageHeader
         title={customer.displayName}
         description={customer.customerNumber}
@@ -174,6 +188,7 @@ function CustomerDetails({
               customer={customer}
               reveal={reveal}
               canReveal={canReadFile}
+              canUpdate={canUpdate}
               onRevealChange={onRevealChange}
             />
           ) : null}
@@ -215,11 +230,13 @@ function Overview({
   customer,
   reveal,
   canReveal,
+  canUpdate,
   onRevealChange,
 }: {
   customer: CustomerDetail
   reveal: boolean
   canReveal: boolean
+  canUpdate: boolean
   onRevealChange: (value: boolean) => void
 }) {
   const { t } = useTranslation()
@@ -228,7 +245,9 @@ function Overview({
   const placeholder = t('common.notSet')
 
   return (
-    <Card className="grid gap-4 p-4">
+    <div className="grid gap-4">
+      <CreditExposureCard customer={customer} canUpdate={canUpdate} />
+      <Card className="grid gap-4 p-4">
       {canReveal ? (
         <label className="text-ink flex items-center gap-2 text-sm">
           <input
@@ -339,6 +358,111 @@ function Overview({
           {customer.notes}
         </DetailField>
       </dl>
+    </Card>
+    </div>
+  )
+}
+
+function CreditExposureCard({
+  customer,
+  canUpdate,
+}: {
+  customer: CustomerDetail
+  canUpdate: boolean
+}) {
+  const { t } = useTranslation()
+  const [updateCustomer, state] = useUpdateCustomerMutation()
+  const [limit, setLimit] = useState(customer.creditLimitAmount ?? customer.credit?.limitAmount ?? '')
+  const [blacklisted, setBlacklisted] = useState(Boolean(customer.blacklisted))
+  const [reason, setReason] = useState(customer.blacklistReason ?? '')
+  const [error, setError] = useState<string>()
+
+  useEffect(() => {
+    setLimit(customer.creditLimitAmount ?? customer.credit?.limitAmount ?? '')
+    setBlacklisted(Boolean(customer.blacklisted))
+    setReason(customer.blacklistReason ?? '')
+  }, [customer])
+
+  const credit = customer.credit
+  const placeholder = t('common.notSet')
+
+  async function save() {
+    setError(undefined)
+    try {
+      const trimmed = limit.trim()
+      await updateCustomer({
+        id: customer.id,
+        body: {
+          creditLimitAmount: trimmed === '' ? null : trimmed,
+          blacklisted,
+          blacklistReason: blacklisted ? reason.trim() || null : null,
+        },
+      }).unwrap()
+    } catch (caught) {
+      setError(normalizeApiError(caught).message)
+    }
+  }
+
+  return (
+    <Card className="grid gap-4 p-4">
+      <div>
+        <h2 className="text-ink text-base font-semibold">{t('customers.detail.credit.title')}</h2>
+        <p className="text-muted mt-1 text-sm">{t('customers.detail.credit.hint')}</p>
+      </div>
+      <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <DetailField label={t('customers.detail.credit.outstanding')} placeholder={placeholder} ltr>
+          {credit ? `${credit.outstandingInvoices} ${credit.currency}` : undefined}
+        </DetailField>
+        <DetailField label={t('customers.detail.credit.commitments')} placeholder={placeholder} ltr>
+          {credit ? `${credit.bookingCommitments} ${credit.currency}` : undefined}
+        </DetailField>
+        <DetailField label={t('customers.detail.credit.exposure')} placeholder={placeholder} ltr>
+          {credit ? `${credit.exposure} ${credit.currency}` : undefined}
+        </DetailField>
+        <DetailField label={t('customers.detail.credit.available')} placeholder={placeholder} ltr>
+          {credit?.available != null
+            ? `${credit.available} ${credit.currency}`
+            : t('customers.detail.credit.unlimited')}
+        </DetailField>
+      </dl>
+      {canUpdate ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Input
+            label={t('customers.detail.credit.limit')}
+            value={limit}
+            onChange={(event) => setLimit(event.target.value)}
+            numeric="decimal"
+            hint={t('customers.detail.credit.clearLimit')}
+          />
+          <label className="text-ink flex items-center gap-2 self-end pb-2 text-sm">
+            <input
+              type="checkbox"
+              checked={blacklisted}
+              onChange={(event) => setBlacklisted(event.target.checked)}
+            />
+            {t('customers.detail.credit.blacklisted')}
+          </label>
+          {blacklisted ? (
+            <div className="sm:col-span-2">
+              <Input
+                label={t('customers.detail.credit.blacklistReason')}
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+              />
+            </div>
+          ) : null}
+          {error ? (
+            <div className="sm:col-span-2">
+              <Alert tone="danger">{error}</Alert>
+            </div>
+          ) : null}
+          <div className="sm:col-span-2">
+            <Button type="button" onClick={() => void save()} disabled={state.isLoading}>
+              {t('customers.detail.credit.save')}
+            </Button>
+          </div>
+        </div>
+      ) : null}
     </Card>
   )
 }

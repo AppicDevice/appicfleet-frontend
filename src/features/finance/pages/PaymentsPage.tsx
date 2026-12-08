@@ -7,7 +7,8 @@ import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable'
-import { Select } from '@/components/ui/Input'
+import { FilterDropdown } from '@/components/ui/FilterDropdown'
+import { DownloadIcon, EyeIcon, PlusIcon } from '@/components/ui/icons'
 import { Pagination } from '@/components/ui/Pagination'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { appConfig } from '@/config/app.config'
@@ -23,6 +24,31 @@ import { useTranslation } from '@/i18n'
 
 const PAGE_SIZE = 20
 
+function exportCsv(rows: readonly Payment[], filename: string) {
+  const header = ['Number', 'Customer', 'Amount', 'Method', 'Status', 'Currency']
+  const lines = rows.map((row) =>
+    [
+      row.paymentNumber ?? '',
+      row.customerName ?? '',
+      row.amount,
+      row.method,
+      row.status,
+      row.currency,
+    ]
+      .map((cell) => `"${String(cell).replaceAll('"', '""')}"`)
+      .join(','),
+  )
+  const blob = new Blob([`\uFEFF${[header.join(','), ...lines].join('\n')}`], {
+    type: 'text/csv;charset=utf-8',
+  })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = filename
+  anchor.click()
+  URL.revokeObjectURL(url)
+}
+
 export function PaymentsPage() {
   const { t } = useTranslation()
   useDocumentTitle(t('finance.payments.title'))
@@ -35,6 +61,8 @@ export function PaymentsPage() {
   const [creating, setCreating] = useState(false)
   const [createPayment] = useCreatePaymentMutation()
   const canCreate = can(PERMISSIONS.paymentCreate) || hasAnyRole(roles, financeDirectoryRoles)
+  const hasFilters = Boolean(search || status)
+
   const query = useGetPaymentsQuery({
     page,
     pageSize: PAGE_SIZE,
@@ -44,22 +72,46 @@ export function PaymentsPage() {
     order: 'desc',
   })
 
+  const onFilter = (apply: (value: string) => void) => (value: string) => {
+    apply(value)
+    setPage(1)
+  }
+
+  const detailPath = (id: string) => `${appConfig.routes.payments}/${encodeURIComponent(id)}`
+  const cellLink =
+    'text-brand hover:text-brand-strong inline-block max-w-[10rem] truncate text-[11px] font-medium sm:max-w-[14rem] sm:text-xs md:text-sm'
+  const cellText = 'inline-block max-w-[10rem] truncate text-[11px] sm:max-w-[14rem] sm:text-xs md:text-sm'
+
   const columns: DataTableColumn<Payment>[] = [
     {
       id: 'number',
       header: t('finance.columns.number'),
+      className: 'whitespace-nowrap',
       cell: (row) => (
-        <Link to={`${appConfig.routes.payments}/${row.id}`} className="text-brand font-medium" dir="ltr">
+        <Link to={detailPath(row.id)} className={cellLink} dir="ltr" title={row.paymentNumber ?? undefined}>
           {row.paymentNumber ?? t('finance.draftLabel')}
         </Link>
       ),
     },
-    { id: 'customer', header: t('finance.columns.customer'), cell: (row) => row.customerName ?? t('common.notSet') },
+    {
+      id: 'customer',
+      header: t('finance.columns.customer'),
+      className: 'whitespace-nowrap',
+      cell: (row) => {
+        const name = row.customerName ?? t('common.notSet')
+        return (
+          <span className={cellText} title={name}>
+            {name}
+          </span>
+        )
+      },
+    },
     {
       id: 'amount',
       header: t('finance.columns.amount'),
+      className: 'whitespace-nowrap',
       cell: (row) => (
-        <span dir="ltr">
+        <span dir="ltr" className="text-[11px] sm:text-xs md:text-sm">
           {row.currency} {row.amount}
         </span>
       ),
@@ -67,39 +119,79 @@ export function PaymentsPage() {
     {
       id: 'method',
       header: t('finance.fields.method'),
-      cell: (row) => options.labelOf(options.methodOptions, row.method),
+      className: 'whitespace-nowrap',
+      cell: (row) => (
+        <span className={cellText}>{options.labelOf(options.methodOptions, row.method)}</span>
+      ),
     },
     {
       id: 'status',
       header: t('common.status'),
+      className: 'whitespace-nowrap',
       cell: (row) => <StatusBadge value={row.status} options={options.paymentStatusOptions} />,
+    },
+    {
+      id: 'actions',
+      header: t('common.actions'),
+      className: 'w-16 text-end whitespace-nowrap',
+      cell: (row) => (
+        <Link
+          to={detailPath(row.id)}
+          className="text-muted hover:bg-control hover:text-brand inline-flex size-8 items-center justify-center rounded-lg"
+          aria-label={t('contracts.actions.view')}
+          title={t('contracts.actions.view')}
+        >
+          <EyeIcon className="size-4" />
+        </Link>
+      ),
     },
   ]
 
   return (
     <>
-      <PageHeader
-        title={t('finance.payments.title')}
-        description={t('finance.payments.description')}
-        action={canCreate ? <Button type="button" onClick={() => setCreating(true)}>{t('finance.payments.create')}</Button> : undefined}
-      />
-      <div className="grid gap-3">
-        <SearchField
-          value={searchInput}
-          onChange={setSearchInput}
-          label={t('finance.search.payments')}
-          placeholder={t('finance.search.payments')}
-        />
-        <Select
-          label={t('common.status')}
-          value={status}
-          onChange={(event) => {
-            setStatus(event.target.value)
-            setPage(1)
-          }}
-          options={[{ value: '', label: t('common.all') }, ...options.paymentStatusOptions]}
-        />
+      <PageHeader title={t('finance.payments.title')} description={t('finance.payments.description')} />
+
+      <div className="border-line bg-surface shadow-card flex min-w-0 flex-col gap-3 rounded-2xl border p-3">
+        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 w-full sm:max-w-sm sm:flex-1">
+            <SearchField
+              value={searchInput}
+              onChange={setSearchInput}
+              label={t('finance.search.payments')}
+              placeholder={t('finance.search.payments')}
+              showLabel={false}
+            />
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                exportCsv(query.data?.items ?? [], `payments-${new Date().toISOString().slice(0, 10)}.csv`)
+              }
+              disabled={!query.data?.items.length}
+            >
+              <DownloadIcon className="size-4" />
+              {t('contracts.actions.export')}
+            </Button>
+            {canCreate ? (
+              <Button type="button" onClick={() => setCreating(true)}>
+                <PlusIcon className="size-4" />
+                {t('finance.payments.create')}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+        <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
+          <FilterDropdown
+            aria-label={t('common.status')}
+            value={status}
+            onChange={onFilter(setStatus)}
+            options={[{ value: '', label: t('common.all') }, ...options.paymentStatusOptions]}
+          />
+        </div>
       </div>
+
       <QueryState
         data={query.data}
         isLoading={query.isLoading}
@@ -108,16 +200,18 @@ export function PaymentsPage() {
         onRetry={query.refetch}
         isEmpty={(data) => data.items.length === 0}
         emptyTitle={t('finance.payments.empty')}
+        emptyDescription={hasFilters ? t('contracts.emptyFiltered') : undefined}
       >
         {(data) => (
           <div className="grid min-w-0 gap-3">
-            <div className="border-line bg-surface min-w-0 overflow-x-auto rounded-lg border">
+            <div className="border-line bg-surface shadow-card min-w-0 overflow-x-auto rounded-2xl border">
               <DataTable columns={columns} rows={data.items} rowKey={(row) => row.id} />
             </div>
             <Pagination data={data} page={page} onPageChange={setPage} disabled={query.isFetching} />
           </div>
         )}
       </QueryState>
+
       {creating ? (
         <PaymentFormDialog
           open={creating}

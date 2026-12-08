@@ -1,8 +1,8 @@
-import { NavLink, useLocation } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { BrandMark } from '@/components/common/BrandMark'
 import { ChevronIcon, CloseIcon } from '@/components/ui/icons'
 import { NavIcon } from '@/config/navIcons'
-import { navigationEntries, type NavLeaf } from '@/config/navigation'
+import { isNavLeafActive, navigationEntries, type NavLeaf } from '@/config/navigation'
 import { hasAnyPermission, hasAnyRole } from '@/features/auth/access'
 import { useAppDispatch, useAppSelector } from '@/app/hooks'
 import {
@@ -113,8 +113,8 @@ export function Sidebar() {
             )
             if (visibleItems.length === 0) return null
             const isOpen = openNavGroups.includes(entry.group.id)
-            const groupActive = visibleItems.some(
-              (item) => item.to && location.pathname.startsWith(item.to),
+            const groupActive = visibleItems.some((item) =>
+              isNavLeafActive(location.pathname, item, visibleItems),
             )
 
             return (
@@ -146,6 +146,7 @@ export function Sidebar() {
                       <NavItemLink
                         key={item.id}
                         item={item}
+                        siblings={visibleItems}
                         collapsed={collapsed}
                         nested={!collapsed}
                         onNavigate={() => dispatch(setMobileNavOpen(false))}
@@ -192,18 +193,22 @@ export function Sidebar() {
 
 function NavItemLink({
   item,
+  siblings = [],
   collapsed,
   nested = false,
   onNavigate,
 }: {
   item: NavLeaf
+  siblings?: readonly NavLeaf[]
   collapsed: boolean
   nested?: boolean
   onNavigate: () => void
 }) {
   const { t } = useTranslation()
+  const location = useLocation()
   const label = t(item.labelKey)
   const soonLabel = `${label} — ${t('common.comingSoon')}`
+  const isActive = isNavLeafActive(location.pathname, item, siblings)
 
   if (item.status === 'soon' || !item.to) {
     return (
@@ -228,25 +233,23 @@ function NavItemLink({
   }
 
   return (
-    <NavLink
+    <Link
       to={item.to}
-      end={item.end}
       title={label}
       aria-label={label}
+      aria-current={isActive ? 'page' : undefined}
       onClick={onNavigate}
-      className={({ isActive }) =>
-        cn(
-          'text-sidebar-muted hover:text-sidebar-ink relative flex items-center gap-2 rounded-xl border border-transparent px-3 py-2.5 text-sm font-medium hover:bg-brand-soft/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand/40 motion-safe:transition-[background-color,box-shadow,color,border-color] motion-safe:duration-normal dark:hover:bg-white/8 dark:focus-visible:outline-white/40',
-          nested && 'ps-5',
-          // Light: soft blue fill + left brand bar. Dark: outlined glow pill.
-          isActive &&
-            'bg-brand-soft text-brand shadow-sm before:bg-brand hover:bg-brand-soft hover:text-brand before:absolute before:inset-y-1.5 before:start-0 before:w-1 before:rounded-full dark:border-brand dark:bg-white/6 dark:text-white dark:shadow-glow dark:before:hidden dark:hover:bg-white/8 dark:hover:text-white',
-          collapsed && 'lg:h-10 lg:justify-center lg:px-0 lg:ps-0',
-        )
-      }
+      className={cn(
+        'text-sidebar-muted hover:text-sidebar-ink relative flex items-center gap-2 rounded-xl border border-transparent px-3 py-2.5 text-sm font-medium hover:bg-brand-soft/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand/40 motion-safe:transition-[background-color,box-shadow,color,border-color] motion-safe:duration-normal dark:hover:bg-white/8 dark:focus-visible:outline-white/40',
+        nested && 'ps-5',
+        // Light: soft blue fill + left brand bar. Dark: outlined glow pill.
+        isActive &&
+          'bg-brand-soft text-brand shadow-sm before:bg-brand hover:bg-brand-soft hover:text-brand before:absolute before:inset-y-1.5 before:start-0 before:w-1 before:rounded-full dark:border-brand dark:bg-white/6 dark:text-white dark:shadow-glow dark:before:hidden dark:hover:bg-white/8 dark:hover:text-white',
+        collapsed && 'lg:h-10 lg:justify-center lg:px-0 lg:ps-0',
+      )}
     >
       <NavIcon name={item.icon} className="size-5 shrink-0" />
       <span className={cn('min-w-0 flex-1 truncate', collapsed && 'lg:hidden')}>{label}</span>
-    </NavLink>
+    </Link>
   )
 }

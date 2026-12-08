@@ -36,6 +36,17 @@ import { AvailabilityPanel } from '@/features/vehicles/components/AvailabilityPa
 import { DeleteVehicleDialog } from '@/features/vehicles/components/DeleteVehicleDialog'
 import { VehicleDocumentsSection } from '@/features/vehicles/components/VehicleDocumentsSection'
 import { VehicleFormDialog } from '@/features/vehicles/components/VehicleFormDialog'
+import {
+  VehicleBookingsSection,
+  VehicleClaimsSection,
+  VehicleExpensesSection,
+  VehicleFinesSection,
+  VehicleFuelSection,
+  VehicleInspectionsSection,
+  VehicleLifecyclePanel,
+  VehicleMaintenanceSection,
+  VehicleTransfersSection,
+} from '@/features/vehicles/components/VehicleOpsSections'
 import { VehicleRatesSection } from '@/features/vehicles/components/VehicleRatesSection'
 import { VehicleStatusSection } from '@/features/vehicles/components/VehicleStatusSection'
 import { VehicleThumbnail } from '@/features/vehicles/components/VehicleThumbnail'
@@ -54,6 +65,9 @@ const NAV = [
   'contracts',
   'maintenance',
   'fuel',
+  'inspections',
+  'transfers',
+  'claims',
   'expenses',
   'fines',
   'documents',
@@ -68,6 +82,9 @@ const NAV_ICONS: Record<NavId, typeof OverviewIcon> = {
   contracts: BookingsIcon,
   maintenance: ServiceIcon,
   fuel: FuelIcon,
+  inspections: GaugeIcon,
+  transfers: MapPinIcon,
+  claims: FineIcon,
   expenses: ExpenseIcon,
   fines: FineIcon,
   documents: TollIcon,
@@ -223,16 +240,17 @@ function VehicleDetails({ vehicle }: { vehicle: VehicleDetail }) {
               canAllocate={can(PERMISSIONS.vehicleAllocate)}
             />
           ) : null}
-          {nav === 'bookings' ? <ComingSoon title={t('vehicles.detail.nav.bookings')} /> : null}
+          {nav === 'bookings' ? <VehicleBookingsSection vehicle={vehicle} /> : null}
           {nav === 'contracts' && canViewContracts ? (
             <RelatedContractsSection vehicleId={vehicle.id} />
           ) : null}
-          {nav === 'maintenance' ? (
-            <ComingSoon title={t('vehicles.detail.nav.maintenance')} />
-          ) : null}
-          {nav === 'fuel' ? <ComingSoon title={t('vehicles.detail.nav.fuel')} /> : null}
-          {nav === 'expenses' ? <ComingSoon title={t('vehicles.detail.nav.expenses')} /> : null}
-          {nav === 'fines' ? <ComingSoon title={t('vehicles.detail.nav.fines')} /> : null}
+          {nav === 'maintenance' ? <VehicleMaintenanceSection vehicle={vehicle} /> : null}
+          {nav === 'fuel' ? <VehicleFuelSection vehicle={vehicle} /> : null}
+          {nav === 'inspections' ? <VehicleInspectionsSection vehicle={vehicle} /> : null}
+          {nav === 'transfers' ? <VehicleTransfersSection vehicle={vehicle} /> : null}
+          {nav === 'claims' ? <VehicleClaimsSection vehicle={vehicle} /> : null}
+          {nav === 'expenses' ? <VehicleExpensesSection vehicle={vehicle} /> : null}
+          {nav === 'fines' ? <VehicleFinesSection vehicle={vehicle} /> : null}
           {nav === 'documents' ? <VehicleDocumentsSection vehicle={vehicle} /> : null}
           {nav === 'history' ? (
             <div className="grid gap-4">
@@ -262,16 +280,6 @@ function VehicleDetails({ vehicle }: { vehicle: VehicleDetail }) {
         onDeleted={() => navigate(appConfig.routes.vehicles)}
       />
     </div>
-  )
-}
-
-function ComingSoon({ title }: { title: string }) {
-  const { t } = useTranslation()
-  return (
-    <section className="border-line bg-surface shadow-card rounded-2xl border p-6">
-      <h2 className="text-ink text-base font-semibold">{title}</h2>
-      <p className="text-muted mt-2 text-sm">{t('vehicles.detail.comingSoon')}</p>
-    </section>
   )
 }
 
@@ -470,6 +478,8 @@ function OverviewPanel({
           )}
         </InfoCard>
       </div>
+
+      <VehicleLifecyclePanel vehicle={vehicle} />
     </div>
   )
 }

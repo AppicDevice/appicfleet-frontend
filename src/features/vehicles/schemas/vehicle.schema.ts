@@ -116,6 +116,31 @@ export const vehicleDetailSchema = vehicleListItemSchema
     seatingCapacity: z.number(),
     engineNumber: z.string().nullish(),
     mileageKm: z.number(),
+    physicalStatus: z.string().optional().default('ready'),
+    financialStatus: z.string().optional().default('clear'),
+    preparationRequired: z.boolean().optional().default(false),
+    acquisition: z
+      .object({
+        purchaseOrderId: z.string().nullish(),
+        goodsReceiptId: z.string().nullish(),
+        vendorInvoiceId: z.string().nullish(),
+        landedCost: z.string().nullish(),
+        landedCostCurrency: z.string().nullish(),
+        financingId: z.string().nullish(),
+        investorId: z.string().nullish(),
+        assetRecognized: z.boolean().nullish(),
+      })
+      .nullable()
+      .optional(),
+    gps: z
+      .object({
+        latitude: z.string().nullable(),
+        longitude: z.string().nullable(),
+        gpsUpdatedAt: z.string().nullable(),
+        stale: z.boolean(),
+        immobilizationSupported: z.boolean(),
+      })
+      .optional(),
     purchasedOn: z.string().nullish(),
     salikTagNumber: z.string().nullish(),
     mulkiyaNumber: z.string().nullish(),

@@ -357,6 +357,117 @@ export const vehiclesApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: (_result, error, argument) => (error ? [] : [assignments(argument.id)]),
     }),
+
+    bulkImportVehicles: builder.mutation<
+      Record<string, unknown>,
+      { rows: Record<string, unknown>[] }
+    >({
+      query: (body) => ({ url: `${API_ENDPOINTS.vehicles}/bulk-import`, method: 'POST', body }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      invalidatesTags: (_r, error) => (error ? [] : [{ type: 'Vehicles', id: 'LIST' }, { type: 'Vehicles', id: 'STATS' }]),
+    }),
+    getFleetCalendar: builder.query<
+      { from: string; to: string; items: Record<string, unknown>[] },
+      { from: string; to: string; organizationId?: string; branchId?: string }
+    >({
+      query: (params) => ({ url: `${API_ENDPOINTS.vehicles}/calendar`, params }),
+      transformResponse: (response: unknown) =>
+        unwrapEnvelope(response) as { from: string; to: string; items: Record<string, unknown>[] },
+    }),
+    getVehicle360: builder.query<Record<string, unknown>, string>({
+      query: (id) => vehicleUrl(id, '/360'),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      providesTags: (_r, _e, id) => [{ type: 'Vehicle', id: `${id}:360` }],
+    }),
+    getVehicleInspections: builder.query<{ items: Record<string, unknown>[] }, string>({
+      query: (id) => vehicleUrl(id, '/inspections'),
+      transformResponse: (response: unknown) =>
+        unwrapEnvelope(response) as { items: Record<string, unknown>[] },
+      providesTags: (_r, _e, id) => [{ type: 'Vehicle', id: `${id}:inspections` }],
+    }),
+    createVehicleInspection: builder.mutation<unknown, { id: string; body: Record<string, unknown> }>({
+      query: ({ id, body }) => ({ url: vehicleUrl(id, '/inspections'), method: 'POST', body }),
+      invalidatesTags: (_r, error, arg) =>
+        error ? [] : [{ type: 'Vehicle', id: `${arg.id}:inspections` }, { type: 'Vehicle', id: `${arg.id}:360` }],
+    }),
+    getVehicleFuelLogs: builder.query<{ items: Record<string, unknown>[] }, string>({
+      query: (id) => vehicleUrl(id, '/fuel-logs'),
+      transformResponse: (response: unknown) =>
+        unwrapEnvelope(response) as { items: Record<string, unknown>[] },
+      providesTags: (_r, _e, id) => [{ type: 'Vehicle', id: `${id}:fuel` }],
+    }),
+    addVehicleFuelLog: builder.mutation<unknown, { id: string; body: Record<string, unknown> }>({
+      query: ({ id, body }) => ({ url: vehicleUrl(id, '/fuel-logs'), method: 'POST', body }),
+      invalidatesTags: (_r, error, arg) =>
+        error ? [] : [{ type: 'Vehicle', id: `${arg.id}:fuel` }, { type: 'Vehicle', id: `${arg.id}:360` }],
+    }),
+    getVehicleClaims: builder.query<{ items: Record<string, unknown>[] }, string>({
+      query: (id) => vehicleUrl(id, '/claims'),
+      transformResponse: (response: unknown) =>
+        unwrapEnvelope(response) as { items: Record<string, unknown>[] },
+      providesTags: (_r, _e, id) => [{ type: 'Vehicle', id: `${id}:claims` }],
+    }),
+    createVehicleClaim: builder.mutation<unknown, { id: string; body: Record<string, unknown> }>({
+      query: ({ id, body }) => ({ url: vehicleUrl(id, '/claims'), method: 'POST', body }),
+      invalidatesTags: (_r, error, arg) =>
+        error ? [] : [{ type: 'Vehicle', id: `${arg.id}:claims` }, { type: 'Vehicle', id: `${arg.id}:360` }],
+    }),
+    getVehicleTransfers: builder.query<{ items: Record<string, unknown>[] }, string>({
+      query: (id) => vehicleUrl(id, '/transfers'),
+      transformResponse: (response: unknown) =>
+        unwrapEnvelope(response) as { items: Record<string, unknown>[] },
+      providesTags: (_r, _e, id) => [{ type: 'Vehicle', id: `${id}:transfers` }],
+    }),
+    requestVehicleTransfer: builder.mutation<unknown, { id: string; body: Record<string, unknown> }>({
+      query: ({ id, body }) => ({ url: vehicleUrl(id, '/transfers'), method: 'POST', body }),
+      invalidatesTags: (_r, error, arg) =>
+        error ? [] : [{ type: 'Vehicle', id: `${arg.id}:transfers` }, { type: 'Vehicle', id: arg.id }],
+    }),
+    completeVehicleTransfer: builder.mutation<unknown, { id: string; transferId: string }>({
+      query: ({ id, transferId }) => ({
+        url: vehicleUrl(id, `/transfers/${encodeURIComponent(transferId)}/complete`),
+        method: 'POST',
+      }),
+      invalidatesTags: (_r, error, arg) =>
+        error ? [] : [{ type: 'Vehicle', id: `${arg.id}:transfers` }, { type: 'Vehicle', id: arg.id }],
+    }),
+    updateVehicleGps: builder.mutation<unknown, { id: string; body: { latitude: string; longitude: string } }>({
+      query: ({ id, body }) => ({ url: vehicleUrl(id, '/gps'), method: 'POST', body }),
+      invalidatesTags: (_r, error, arg) => (error ? [] : [{ type: 'Vehicle', id: arg.id }]),
+    }),
+    updateVehicleAcquisition: builder.mutation<unknown, { id: string; body: Record<string, unknown> }>({
+      query: ({ id, body }) => ({ url: vehicleUrl(id, '/acquisition'), method: 'PUT', body }),
+      invalidatesTags: (_r, error, arg) => (error ? [] : [{ type: 'Vehicle', id: arg.id }]),
+    }),
+    clearVehiclePreparation: builder.mutation<unknown, string>({
+      query: (id) => ({ url: vehicleUrl(id, '/preparation/clear'), method: 'POST' }),
+      invalidatesTags: (_r, error, id) => (error ? [] : [{ type: 'Vehicle', id }]),
+    }),
+    getPlateHistory: builder.query<{ items: Record<string, unknown>[] }, string>({
+      query: (id) => vehicleUrl(id, '/plate-history'),
+      transformResponse: (response: unknown) =>
+        unwrapEnvelope(response) as { items: Record<string, unknown>[] },
+    }),
+    getPriceRules: builder.query<{ items: Record<string, unknown>[] }, { organizationId?: string } | void>({
+      query: (query) => ({
+        url: `${API_ENDPOINTS.vehicles}/price-rules`,
+        params: query?.organizationId ? { organizationId: query.organizationId } : undefined,
+      }),
+      transformResponse: (response: unknown) =>
+        unwrapEnvelope(response) as { items: Record<string, unknown>[] },
+      providesTags: [{ type: 'Vehicle', id: 'price-rules' }],
+    }),
+    applyPriceRule: builder.mutation<unknown, Record<string, unknown>>({
+      query: (body) => ({ url: `${API_ENDPOINTS.vehicles}/price-rules`, method: 'POST', body }),
+      invalidatesTags: [{ type: 'Vehicle', id: 'price-rules' }],
+    }),
+    disablePriceRule: builder.mutation<unknown, string>({
+      query: (id) => ({
+        url: `${API_ENDPOINTS.vehicles}/price-rules/${encodeURIComponent(id)}/disable`,
+        method: 'POST',
+      }),
+      invalidatesTags: [{ type: 'Vehicle', id: 'price-rules' }],
+    }),
   }),
 })
 
@@ -383,4 +494,23 @@ export const {
   useGetVehicleAssignmentsQuery,
   useCreateVehicleAssignmentMutation,
   useReleaseVehicleAssignmentMutation,
+  useBulkImportVehiclesMutation,
+  useGetFleetCalendarQuery,
+  useGetVehicle360Query,
+  useGetVehicleInspectionsQuery,
+  useCreateVehicleInspectionMutation,
+  useGetVehicleFuelLogsQuery,
+  useAddVehicleFuelLogMutation,
+  useGetVehicleClaimsQuery,
+  useCreateVehicleClaimMutation,
+  useGetVehicleTransfersQuery,
+  useRequestVehicleTransferMutation,
+  useCompleteVehicleTransferMutation,
+  useUpdateVehicleGpsMutation,
+  useUpdateVehicleAcquisitionMutation,
+  useClearVehiclePreparationMutation,
+  useGetPlateHistoryQuery,
+  useGetPriceRulesQuery,
+  useApplyPriceRuleMutation,
+  useDisablePriceRuleMutation,
 } = vehiclesApi

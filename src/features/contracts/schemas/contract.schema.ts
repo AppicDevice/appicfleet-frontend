@@ -37,6 +37,41 @@ const chargeSchema = z.object({
   periodEnd: z.string().optional(),
 })
 
+export const contractClosureSchema = z.object({
+  operationalStatus: z.string(),
+  financialStatus: z.string(),
+  depositStatus: z.string(),
+  readinessStatus: z.string(),
+  operationalClosedAt: z.string().optional(),
+  financialSettledAt: z.string().optional(),
+  depositClosedAt: z.string().optional(),
+  readinessReadyAt: z.string().optional(),
+  allClosed: z.boolean().optional(),
+})
+export type ContractClosure = z.infer<typeof contractClosureSchema>
+
+export const contractSettlementSchema = z.object({
+  id: z.string(),
+  statementNumber: z.string(),
+  kind: z.string(),
+  status: z.string(),
+  currency: z.string(),
+  lines: z.array(
+    z.object({
+      description: z.string(),
+      amount: z.string(),
+      sourceKind: z.string().optional(),
+      sourceId: z.string().optional(),
+    }),
+  ),
+  totalAmount: z.string(),
+  isTaxInvoice: z.boolean(),
+  disclaimer: z.string(),
+  issuedAt: z.string().optional(),
+  createdAt: z.string(),
+})
+export type ContractSettlement = z.infer<typeof contractSettlementSchema>
+
 export const contractSchema = z.object({
   id: z.string(),
   contractNumber: z.string(),
@@ -66,6 +101,7 @@ export const contractSchema = z.object({
   /** Extra form fields (see ContractDetails in contractFormState.ts). */
   details: z.record(z.string(), z.unknown()).optional(),
   acceptedTermsVersionId: z.string().optional(),
+  closure: contractClosureSchema.optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 })
@@ -104,6 +140,7 @@ const assignmentSchema = z.object({
 
 export const contractDetailSchema = contractSchema.extend({
   documents: z.array(contractDocumentSchema).default([]),
+  settlements: z.array(contractSettlementSchema).default([]),
   assignments: z.array(assignmentSchema),
   charges: z.array(chargeSchema),
   billableCharges: z.array(chargeSchema),
@@ -174,6 +211,12 @@ export const contractDetailSchema = contractSchema.extend({
   })),
 })
 export type ContractDetail = z.infer<typeof contractDetailSchema>
+
+export const contractClosureBundleSchema = z.object({
+  closure: contractClosureSchema,
+  settlements: z.array(contractSettlementSchema),
+})
+export type ContractClosureBundle = z.infer<typeof contractClosureBundleSchema>
 
 export const quoteSchema = z.object({
   currency: z.string(),

@@ -4,6 +4,7 @@ import type { PageQuery } from '@/types/pagination'
 
 export const addonCategories = ['extra', 'protection'] as const
 export const addonChargeTypes = ['none', 'fixed', 'per_unit', 'address_fee'] as const
+export const addonLiabilityKinds = ['none', 'waiver', 'security_deposit'] as const
 
 export const addonFormSchema = z.object({
   organizationId: z.string(),
@@ -12,6 +13,7 @@ export const addonFormSchema = z.object({
   nameAr: z.string().trim().max(120, 'validation.tooLong'),
   category: z.enum(addonCategories),
   chargeType: z.enum(addonChargeTypes),
+  liabilityKind: z.enum(addonLiabilityKinds),
   includesProtection: z.boolean(),
   defaultFee: z.string().trim(),
   showOnContract: z.boolean(),
@@ -27,6 +29,7 @@ export const addonResponseSchema = z.object({
   nameAr: z.string().optional(),
   category: z.enum(addonCategories),
   chargeType: z.enum(addonChargeTypes),
+  liabilityKind: z.enum(addonLiabilityKinds).optional().default('none'),
   includesProtection: z.boolean(),
   defaultFee: z.number().optional(),
   showOnContract: z.boolean(),
@@ -53,6 +56,7 @@ export type AddonCreateBody = {
   nameAr?: string
   category: (typeof addonCategories)[number]
   chargeType?: (typeof addonChargeTypes)[number]
+  liabilityKind?: (typeof addonLiabilityKinds)[number]
   includesProtection?: boolean
   defaultFee?: number
   showOnContract?: boolean
@@ -65,6 +69,7 @@ export type AddonUpdateBody = {
   nameAr?: string | null
   category?: (typeof addonCategories)[number]
   chargeType?: (typeof addonChargeTypes)[number]
+  liabilityKind?: (typeof addonLiabilityKinds)[number]
   includesProtection?: boolean
   defaultFee?: number | null
   showOnContract?: boolean
@@ -93,7 +98,17 @@ export function toAddonCreateBody(values: AddonFormValues): AddonCreateBody {
     name: values.name.trim(),
     nameAr: values.nameAr.trim() || undefined,
     category: values.category,
-    chargeType: values.category === 'protection' ? 'none' : values.chargeType,
+    chargeType: values.category === 'protection'
+      ? values.chargeType === 'none'
+        ? 'none'
+        : 'fixed'
+      : values.chargeType,
+    liabilityKind:
+      values.category === 'protection'
+        ? 'waiver'
+        : values.liabilityKind === 'security_deposit'
+          ? 'security_deposit'
+          : values.liabilityKind,
     includesProtection: values.category === 'extra' ? values.includesProtection : false,
     defaultFee: parseFee(values.defaultFee),
     showOnContract: values.showOnContract,
@@ -107,7 +122,17 @@ export function toAddonUpdateBody(values: AddonFormValues): AddonUpdateBody {
     name: values.name.trim(),
     nameAr: values.nameAr.trim() || null,
     category: values.category,
-    chargeType: values.category === 'protection' ? 'none' : values.chargeType,
+    chargeType: values.category === 'protection'
+      ? values.chargeType === 'none'
+        ? 'none'
+        : 'fixed'
+      : values.chargeType,
+    liabilityKind:
+      values.category === 'protection'
+        ? 'waiver'
+        : values.liabilityKind === 'security_deposit'
+          ? 'security_deposit'
+          : values.liabilityKind,
     includesProtection: values.category === 'extra' ? values.includesProtection : false,
     defaultFee: parseFee(values.defaultFee) ?? null,
     showOnContract: values.showOnContract,

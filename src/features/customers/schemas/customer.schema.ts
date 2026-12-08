@@ -97,6 +97,16 @@ const corporateSchema = z.object({
   taxNumber: z.string().optional(),
 })
 
+export const customerCreditSchema = z.object({
+  limitAmount: z.string().nullable(),
+  outstandingInvoices: z.string(),
+  bookingCommitments: z.string(),
+  exposure: z.string(),
+  available: z.string().nullable(),
+  currency: z.string(),
+})
+export type CustomerCredit = z.infer<typeof customerCreditSchema>
+
 export const customerDetailSchema = customerListItemSchema.extend({
   organizationId: z.string(),
   alternatePhone: z.string().optional(),
@@ -114,6 +124,11 @@ export const customerDetailSchema = customerListItemSchema.extend({
   licenseIssuedOn: z.string().optional(),
   licenseExpiresOn: z.string().optional(),
   vatNumber: z.string().optional(),
+  creditLimitAmount: z.string().nullable().optional(),
+  blacklisted: z.boolean().optional().default(false),
+  blacklistReason: z.string().optional(),
+  blacklistedAt: z.string().optional(),
+  credit: customerCreditSchema.optional(),
   createdBy: z.string(),
   updatedAt: z.string(),
 })
@@ -535,7 +550,11 @@ export function toContactCreateBody(values: ContactFormValues) {
 }
 
 export type CustomerCreatePayload = ReturnType<typeof toCustomerCreateBody>
-export type CustomerUpdatePayload = ReturnType<typeof toCustomerUpdateBody>
+export type CustomerUpdatePayload = ReturnType<typeof toCustomerUpdateBody> & {
+  creditLimitAmount?: string | null
+  blacklisted?: boolean
+  blacklistReason?: string | null
+}
 export type ContactCreatePayload = ReturnType<typeof toContactCreateBody>
 
 export function toContactUpdateBody(values: ContactFormValues) {

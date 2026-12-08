@@ -246,6 +246,7 @@ export type ListQuery = {
   status?: string
   fineType?: string
   provider?: string
+  vehicleId?: string
   sort?: string
   order?: 'asc' | 'desc'
 }
