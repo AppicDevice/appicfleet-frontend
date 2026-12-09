@@ -236,8 +236,16 @@ export const depositDetailSchema = depositSchema.extend({
     .default([]),
 })
 
+export const invoiceStatsSchema = z.object({
+  total: z.number(),
+  draft: z.number(),
+  posted: z.number(),
+  overdue: z.number(),
+})
+
 export type Invoice = z.infer<typeof invoiceSchema>
 export type InvoiceDetail = z.infer<typeof invoiceDetailSchema>
+export type InvoiceStats = z.infer<typeof invoiceStatsSchema>
 export type Payment = z.infer<typeof paymentSchema>
 export type PaymentDetail = z.infer<typeof paymentDetailSchema>
 export type Receipt = z.infer<typeof receiptSchema>

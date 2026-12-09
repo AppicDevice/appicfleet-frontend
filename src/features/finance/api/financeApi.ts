@@ -4,6 +4,7 @@ import {
   depositSchema,
   invoiceDetailSchema,
   invoiceSchema,
+  invoiceStatsSchema,
   noteDetailSchema,
   noteSchema,
   paymentDetailSchema,
@@ -49,16 +50,7 @@ export const financeApi = baseApi.injectEndpoints({
       Pick<InvoiceListQuery, 'search' | 'branchId' | 'customerId' | 'organizationId'>
     >({
       query: (query) => ({ url: `${API_ENDPOINTS.invoices}/stats`, params: buildListParams(query) }),
-      transformResponse: (response: unknown) => {
-        const envelope = response as { data?: { total?: number; draft?: number; posted?: number; overdue?: number } }
-        const data = envelope.data ?? {}
-        return {
-          total: Number(data.total ?? 0),
-          draft: Number(data.draft ?? 0),
-          posted: Number(data.posted ?? 0),
-          overdue: Number(data.overdue ?? 0),
-        }
-      },
+      transformResponse: (response: unknown) => parseResource(invoiceStatsSchema, response, 'finance.loadError'),
       providesTags: [invoiceTag],
     }),
     getInvoice: builder.query<InvoiceDetail, string>({

@@ -1,13 +1,9 @@
 import { InteractiveStatCards, shareOf } from '@/components/common/InteractiveStatCards'
 import { CheckCircleIcon, InvoiceIcon, PencilIcon, FineIcon } from '@/components/ui/icons'
+import type { InvoiceStats } from '@/features/finance/schemas/finance.schema'
 import { useTranslation } from '@/i18n'
 
-export type InvoiceStats = {
-  total: number
-  draft: number
-  posted: number
-  overdue: number
-}
+export type { InvoiceStats }
 
 export function InvoiceStatCards({ stats }: { stats: InvoiceStats }) {
   const { t } = useTranslation()

@@ -26,13 +26,14 @@ import type { Paginated } from '@/types/pagination'
 const LOAD_ERROR = 'contracts.loadError'
 const listTag = { type: 'Contracts' as const, id: 'LIST' }
 const customerListTag = { type: 'Customers' as const, id: 'LIST' }
+const invoiceListTag = { type: 'Invoices' as const, id: 'LIST' }
 const detailTag = (id: string) => ({ type: 'Contract' as const, id })
 
 function url(id: string, path = ''): string {
   return `${API_ENDPOINTS.contracts}/${encodeURIComponent(id)}${path}`
 }
 
-const invalidates = (id: string) => [detailTag(id), listTag]
+const invalidates = (id: string) => [detailTag(id), listTag, invoiceListTag]
 
 export const contractsApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
@@ -72,7 +73,9 @@ export const contractsApi = baseApi.injectEndpoints({
       invalidatesTags: (_result, _error, body) => {
         const touchesCustomers =
           Boolean(body.newCustomer) || body.details?.addDriver === true
-        return touchesCustomers ? [listTag, customerListTag] : [listTag]
+        return touchesCustomers
+          ? [listTag, customerListTag, invoiceListTag]
+          : [listTag, invoiceListTag]
       },
     }),
     updateContract: builder.mutation<ContractDetail, { id: string; body: Partial<ContractWriteBody> }>({
@@ -92,7 +95,7 @@ export const contractsApi = baseApi.injectEndpoints({
         method: 'POST',
       }),
       transformResponse: (response: unknown) => parseResource(contractDetailSchema, response, LOAD_ERROR),
-      invalidatesTags: [listTag, 'Bookings', 'Booking'],
+      invalidatesTags: [listTag, invoiceListTag, 'Bookings', 'Booking'],
     }),
     contractAction: builder.mutation<ContractDetail, { id: string; action: string; body?: unknown }>({
       query: ({ id, action, body }) => ({ url: url(id, action), method: 'POST', body }),
