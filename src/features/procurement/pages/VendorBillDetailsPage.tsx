@@ -1,4 +1,4 @@
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { PERMISSIONS, procurementDirectoryRoles } from '@/app/router/access'
 import { useAppSelector } from '@/app/hooks'
 import { QueryState } from '@/components/feedback/QueryState'
@@ -31,6 +31,10 @@ export function VendorBillDetailsPage() {
           <PageHeader
             title={bill.documentNumber ?? t('procurement.draftLabel')}
             description={bill.vendorName}
+            back={{
+              to: appConfig.routes.vendorBills,
+              label: t('common.backTo', { name: t('navigation.vendorBills') }),
+            }}
             action={
               <div className="flex flex-wrap gap-2">
                 {bill.status === 'draft' && (can(PERMISSIONS.vendorBillEdit) || roleOk) ? (
@@ -42,7 +46,6 @@ export function VendorBillDetailsPage() {
                 {bill.status === 'approved' && (can(PERMISSIONS.vendorBillPost) || roleOk) ? (
                   <Button disabled={actionState.isLoading} onClick={() => void action({ id: bill.id, action: 'post' })}>{t('procurement.actions.post')}</Button>
                 ) : null}
-                <Link to={appConfig.routes.vendorBills} className="text-brand self-center text-sm font-medium">{t('common.back')}</Link>
               </div>
             }
           />

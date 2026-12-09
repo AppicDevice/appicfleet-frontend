@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router'
-import { PERMISSIONS, contractDirectoryRoles } from '@/app/router/access'
+import { Link, useNavigate, useParams } from 'react-router'
+import { PERMISSIONS, contractDirectoryRoles, financeDirectoryRoles } from '@/app/router/access'
 import { useAppSelector } from '@/app/hooks'
 import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
@@ -19,6 +19,7 @@ import {
   useLazyGetContractDocumentContentQuery,
   useUpdateContractMutation,
 } from '@/features/contracts/api/contractsApi'
+import { useGetInvoicesQuery } from '@/features/finance/api/financeApi'
 import { ContractB2bFormDialog } from '@/features/contracts/components/ContractB2bFormDialog'
 import { ContractDocumentCard } from '@/features/contracts/components/ContractDocumentCard'
 import { ContractFormDialog } from '@/features/contracts/components/ContractFormDialog'
@@ -43,12 +44,20 @@ import { normalizeApiError } from '@/lib/api/apiError'
 
 export function ContractDetailsPage() {
   const { contractId = '' } = useParams()
+  const navigate = useNavigate()
   const { t, locale, tm } = useTranslation()
   const { can } = usePermissions()
   const roles = useAppSelector((state) => state.auth.user?.roles)
   const options = useContractOptions()
   const branches = useBranchOptions()
   const query = useGetContractQuery(contractId, { skip: !contractId })
+  const canViewInvoice =
+    can(PERMISSIONS.invoiceView) || hasAnyRole(roles, financeDirectoryRoles) || hasAnyRole(roles, contractDirectoryRoles)
+  const invoicesQuery = useGetInvoicesQuery(
+    { contractId, page: 1, pageSize: 1, sort: 'createdAt', order: 'asc' },
+    { skip: !contractId || !canViewInvoice },
+  )
+  const linkedInvoice = invoicesQuery.data?.items[0]
   const [act, state] = useContractActionMutation()
   const [updateContract] = useUpdateContractMutation()
   const [issueStatement, statementState] = useIssueFinalStatementMutation()
@@ -119,8 +128,23 @@ export function ContractDetailsPage() {
           <PageHeader
             title={contract.contractNumber}
             description={contract.customerName}
+            back={{
+              to: appConfig.routes.contracts,
+              label: t('common.backTo', { name: t('navigation.contracts') }),
+            }}
             action={
               <div className="flex flex-wrap gap-2">
+                {linkedInvoice ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() =>
+                      navigate(`${appConfig.routes.invoices}/${encodeURIComponent(linkedInvoice.id)}`)
+                    }
+                  >
+                    {t('contracts.actions.viewInvoice')}
+                  </Button>
+                ) : null}
                 {(isLeaseFormContractType(contract.type) ||
                   isLpoFormContractType(contract.type) ||
                   isNrcFormContractType(contract.type)) &&
@@ -132,7 +156,7 @@ export function ContractDetailsPage() {
                 ) : null}
                 {contract.status === 'approved' && staff ? (
                   <Button type="button" loading={state.isLoading} onClick={() => void run('/activate')}>
-                    {t('contracts.actions.prepareHandover')}
+                    {t('contracts.actions.activate')}
                   </Button>
                 ) : null}
                 {contract.status === 'active' && staff ? <Button type="button" variant="secondary" onClick={() => void run('/suspend')}>{t('contracts.actions.suspend')}</Button> : null}

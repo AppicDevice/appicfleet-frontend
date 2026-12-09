@@ -126,6 +126,7 @@ export const hrApi = baseApi.injectEndpoints({
         dateOfExpiry?: string
         createLoginAccount?: boolean
         password?: string
+        moduleAccess?: string[]
         employmentType?: string
         jobTitle?: string
         departmentId?: string

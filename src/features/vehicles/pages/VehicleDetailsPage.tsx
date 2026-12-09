@@ -1,12 +1,12 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 import { PERMISSIONS, contractDirectoryRoles } from '@/app/router/access'
 import { useAppSelector } from '@/app/hooks'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { LoadingState } from '@/components/feedback/LoadingState'
 import { Button } from '@/components/ui/Button'
+import { BackLink } from '@/components/navigation/BackLink'
 import {
-  ArrowLeftIcon,
   BookingsIcon,
   BuildingIcon,
   CalendarIcon,
@@ -107,23 +107,13 @@ export function VehicleDetailsPage() {
 
   return (
     <div className="grid gap-4">
-      <BackLink />
+      <BackLink
+        to={appConfig.routes.vehicles}
+        label={t('common.backTo', { name: t('navigation.vehicles') })}
+      />
       {query.isLoading ? <LoadingState label={t('vehicles.detail.loading')} /> : null}
       {query.error ? <ErrorState error={query.error} onRetry={query.refetch} /> : null}
     </div>
-  )
-}
-
-function BackLink() {
-  const { t } = useTranslation()
-  return (
-    <Link
-      to={appConfig.routes.vehicles}
-      className="text-brand hover:text-brand-strong inline-flex items-center gap-1.5 text-sm font-medium"
-    >
-      <ArrowLeftIcon className="size-4" />
-      {t('vehicles.detail.back')}
-    </Link>
   )
 }
 
@@ -147,7 +137,10 @@ function VehicleDetails({ vehicle }: { vehicle: VehicleDetail }) {
   return (
     <div className="grid min-w-0 gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <BackLink />
+        <BackLink
+          to={appConfig.routes.vehicles}
+          label={t('common.backTo', { name: t('navigation.vehicles') })}
+        />
         <div className="relative flex flex-wrap items-center gap-2">
           {canUpdate ? (
             <Button type="button" variant="outline" onClick={() => setEditOpen(true)}>

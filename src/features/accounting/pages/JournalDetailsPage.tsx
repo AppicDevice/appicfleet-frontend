@@ -49,6 +49,10 @@ export function JournalDetailsPage() {
           <PageHeader
             title={journal.journalNumber ?? t('accounting.draftLabel')}
             description={journal.description}
+            back={{
+              to: appConfig.routes.accountingJournals,
+              label: t('common.backTo', { name: t('navigation.journals') }),
+            }}
             action={
               <div className="flex flex-wrap gap-2">
                 {journal.status === 'draft' && (can(PERMISSIONS.accountingPost) || roleOk) ? (
@@ -67,7 +71,6 @@ export function JournalDetailsPage() {
                   <Button variant="ghost" disabled={actionState.isLoading || !reason} onClick={() => void action({ id: journal.id, action: 'cancel', body: { reason } })}>{t('accounting.actions.cancel')}</Button>
                 ) : null}
                 <Link to={appConfig.routes.accountingApprovals} className="text-brand self-center text-sm font-medium">{t('navigation.journalApprovals')}</Link>
-                <Link to={appConfig.routes.accountingJournals} className="text-brand self-center text-sm font-medium">{t('common.back')}</Link>
               </div>
             }
           />

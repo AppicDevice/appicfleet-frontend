@@ -1,45 +1,56 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
-import { PERMISSIONS, financeDirectoryRoles } from '@/app/router/access'
-import { useAppSelector } from '@/app/hooks'
+import { Link } from 'react-router'
 import { SearchField } from '@/components/common/SearchField'
 import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable'
 import { FilterDropdown } from '@/components/ui/FilterDropdown'
-import { DownloadIcon, EyeIcon, PlusIcon } from '@/components/ui/icons'
+import { DownloadIcon, EyeIcon } from '@/components/ui/icons'
 import { Pagination } from '@/components/ui/Pagination'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { appConfig } from '@/config/app.config'
-import { hasAnyRole } from '@/features/auth/access'
-import { usePermissions } from '@/features/auth/hooks/usePermissions'
 import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
-import {
-  useCreateInvoiceMutation,
-  useGetInvoiceStatsQuery,
-  useGetInvoicesQuery,
-} from '@/features/finance/api/financeApi'
-import { InvoiceFormDialog } from '@/features/finance/components/InvoiceFormDialog'
+import { useGetInvoiceStatsQuery, useGetInvoicesQuery } from '@/features/finance/api/financeApi'
 import { InvoiceStatCards } from '@/features/finance/components/InvoiceStatCards'
 import { useFinanceOptions } from '@/features/finance/hooks/useFinanceOptions'
 import type { Invoice } from '@/features/finance/schemas/finance.schema'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useSearchPagination } from '@/hooks/useSearchPagination'
 import { useTranslation } from '@/i18n'
+import { cn } from '@/utils/cn'
 
 const PAGE_SIZE = 20
 
 function exportCsv(rows: readonly Invoice[], filename: string) {
-  const header = ['Number', 'Customer', 'Total', 'Outstanding', 'Status', 'Currency']
+  const header = [
+    'Invoice Date',
+    'Invoice #',
+    'Contract #',
+    'Vehicle',
+    'Plate',
+    'Start',
+    'Customer',
+    'Days',
+    'Total',
+    'Fines',
+    'Outstanding',
+    'Status',
+  ]
   const lines = rows.map((row) =>
     [
+      row.documentDate?.slice(0, 10) ?? '',
       row.documentNumber ?? '',
+      row.contractNumber ?? '',
+      row.vehicleName ?? '',
+      row.vehiclePlate ?? '',
+      row.rentalStartsAt?.slice(0, 10) ?? '',
       row.customerName ?? '',
+      row.rentalDays != null ? String(row.rentalDays) : '',
       row.totalAmount,
+      row.finesTotal ?? '0.00',
       row.outstandingAmount,
       row.status,
-      row.currency,
     ]
       .map((cell) => `"${String(cell).replaceAll('"', '""')}"`)
       .join(','),
@@ -55,19 +66,18 @@ function exportCsv(rows: readonly Invoice[], filename: string) {
   URL.revokeObjectURL(url)
 }
 
+function formatDate(value?: string) {
+  if (!value) return '—'
+  return value.slice(0, 10)
+}
+
 export function InvoicesPage() {
   const { t } = useTranslation()
   useDocumentTitle(t('finance.invoices.title'))
-  const navigate = useNavigate()
-  const { can } = usePermissions()
-  const roles = useAppSelector((state) => state.auth.user?.roles)
   const options = useFinanceOptions()
   const organizationScope = useOrganizationScope()
   const { searchInput, setSearchInput, search, page, setPage } = useSearchPagination()
   const [status, setStatus] = useState('')
-  const [creating, setCreating] = useState(false)
-  const [createInvoice] = useCreateInvoiceMutation()
-  const canCreate = can(PERMISSIONS.invoiceCreate) || hasAnyRole(roles, financeDirectoryRoles)
   const hasFilters = Boolean(search || status)
 
   const listFilters = {
@@ -98,9 +108,19 @@ export function InvoicesPage() {
   const detailPath = (id: string) => `${appConfig.routes.invoices}/${encodeURIComponent(id)}`
   const cellLink =
     'text-brand hover:text-brand-strong inline-block max-w-[10rem] truncate text-[11px] font-medium sm:max-w-[14rem] sm:text-xs md:text-sm'
-  const cellText = 'inline-block max-w-[10rem] truncate text-[11px] sm:max-w-[14rem] sm:text-xs md:text-sm'
+  const cellText = 'text-ink inline-block max-w-[10rem] truncate text-[11px] sm:max-w-[14rem] sm:text-xs md:text-sm'
 
   const columns: DataTableColumn<Invoice>[] = [
+    {
+      id: 'documentDate',
+      header: t('finance.columns.invoiceDate'),
+      className: 'whitespace-nowrap',
+      cell: (row) => (
+        <span dir="ltr" className={cellText}>
+          {formatDate(row.documentDate)}
+        </span>
+      ),
+    },
     {
       id: 'number',
       header: t('finance.columns.number'),
@@ -109,6 +129,57 @@ export function InvoicesPage() {
         <Link to={detailPath(row.id)} className={cellLink} dir="ltr" title={row.documentNumber ?? undefined}>
           {row.documentNumber ?? t('finance.draftLabel')}
         </Link>
+      ),
+    },
+    {
+      id: 'contract',
+      header: t('finance.columns.contractId'),
+      className: 'whitespace-nowrap',
+      cell: (row) =>
+        row.contractId ? (
+          <Link
+            to={`${appConfig.routes.contracts}/${row.contractId}`}
+            className={cellLink}
+            dir="ltr"
+            title={row.contractNumber}
+          >
+            {row.contractNumber ?? row.contractId.slice(-8)}
+          </Link>
+        ) : (
+          <span className={cellText}>—</span>
+        ),
+    },
+    {
+      id: 'vehicle',
+      header: t('finance.columns.makeModelYear'),
+      className: 'min-w-40',
+      cell: (row) => {
+        const name = row.vehicleName ?? t('common.notSetDash')
+        return (
+          <span className={cellText} title={name}>
+            {name}
+          </span>
+        )
+      },
+    },
+    {
+      id: 'plate',
+      header: t('finance.columns.plateNo'),
+      className: 'whitespace-nowrap',
+      cell: (row) => (
+        <span className="text-ink font-medium" dir="ltr">
+          {row.vehiclePlate ?? '—'}
+        </span>
+      ),
+    },
+    {
+      id: 'start',
+      header: t('finance.columns.startDate'),
+      className: 'whitespace-nowrap',
+      cell: (row) => (
+        <span dir="ltr" className={cellText}>
+          {formatDate(row.rentalStartsAt)}
+        </span>
       ),
     },
     {
@@ -125,22 +196,32 @@ export function InvoicesPage() {
       },
     },
     {
-      id: 'total',
-      header: t('finance.columns.total'),
+      id: 'days',
+      header: t('finance.columns.days'),
       className: 'whitespace-nowrap',
       cell: (row) => (
-        <span dir="ltr" className="text-[11px] sm:text-xs md:text-sm">
+        <span dir="ltr" className={cellText}>
+          {row.rentalDays != null ? row.rentalDays : '—'}
+        </span>
+      ),
+    },
+    {
+      id: 'total',
+      header: t('finance.columns.totalFees'),
+      className: 'whitespace-nowrap',
+      cell: (row) => (
+        <span dir="ltr" className="text-ink text-[11px] font-medium sm:text-xs md:text-sm">
           {row.currency} {row.totalAmount}
         </span>
       ),
     },
     {
-      id: 'outstanding',
-      header: t('finance.columns.outstanding'),
+      id: 'fines',
+      header: t('finance.columns.fines'),
       className: 'whitespace-nowrap',
       cell: (row) => (
-        <span dir="ltr" className="text-[11px] sm:text-xs md:text-sm">
-          {row.outstandingAmount}
+        <span dir="ltr" className={cellText}>
+          {row.finesTotal ?? '0.00'}
         </span>
       ),
     },
@@ -154,6 +235,7 @@ export function InvoicesPage() {
       id: 'actions',
       header: t('common.actions'),
       className: 'w-16 text-end whitespace-nowrap',
+      sortable: false,
       cell: (row) => (
         <Link
           to={detailPath(row.id)}
@@ -169,7 +251,10 @@ export function InvoicesPage() {
 
   return (
     <>
-      <PageHeader title={t('finance.invoices.title')} description={t('finance.invoices.description')} />
+      <PageHeader
+        title={t('finance.invoices.title')}
+        description={t('finance.invoices.autoFromContract')}
+      />
 
       <QueryState
         data={statsQuery.data}
@@ -206,12 +291,6 @@ export function InvoicesPage() {
               <DownloadIcon className="size-4" />
               {t('contracts.actions.export')}
             </Button>
-            {canCreate ? (
-              <Button type="button" onClick={() => setCreating(true)}>
-                <PlusIcon className="size-4" />
-                {t('finance.invoices.create')}
-              </Button>
-            ) : null}
           </div>
         </div>
         <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
@@ -232,28 +311,19 @@ export function InvoicesPage() {
         onRetry={query.refetch}
         isEmpty={(data) => data.items.length === 0}
         emptyTitle={t('finance.invoices.empty')}
-        emptyDescription={hasFilters ? t('contracts.emptyFiltered') : undefined}
+        emptyDescription={
+          hasFilters ? t('contracts.emptyFiltered') : t('finance.invoices.emptyFromContracts')
+        }
       >
         {(data) => (
           <div className="grid min-w-0 gap-3">
-            <div className="border-line bg-surface shadow-card min-w-0 overflow-x-auto rounded-2xl border">
-              <DataTable columns={columns} rows={data.items} rowKey={(row) => row.id} />
+            <div className={cn('border-line bg-surface shadow-card min-w-0 overflow-x-auto rounded-2xl border')}>
+              <DataTable variant="fleet" columns={columns} rows={data.items} rowKey={(row) => row.id} />
             </div>
             <Pagination data={data} page={page} onPageChange={setPage} disabled={query.isFetching} />
           </div>
         )}
       </QueryState>
-
-      {creating ? (
-        <InvoiceFormDialog
-          open={creating}
-          onClose={() => setCreating(false)}
-          onSubmit={async (body) => {
-            const created = await createInvoice(body).unwrap()
-            navigate(`${appConfig.routes.invoices}/${created.id}`)
-          }}
-        />
-      ) : null}
     </>
   )
 }

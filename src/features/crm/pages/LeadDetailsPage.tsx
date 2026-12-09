@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { PERMISSIONS, crmDirectoryRoles } from '@/app/router/access'
 import { useAppSelector } from '@/app/hooks'
 import { QueryState } from '@/components/feedback/QueryState'
@@ -82,11 +82,12 @@ export function LeadDetailsPage() {
           <PageHeader
             title={row.leadNumber}
             description={row.contactName}
+            back={{
+              to: appConfig.routes.crmLeads,
+              label: t('common.backTo', { name: t('navigation.crmLeads') }),
+            }}
             action={
               <div className="flex flex-wrap gap-2">
-                <Link to={appConfig.routes.crmLeads} className="text-brand self-center text-sm font-medium">
-                  {t('common.back')}
-                </Link>
                 {(can(PERMISSIONS.crmQuoteCreate) || staff) && (
                   <Button type="button" onClick={() => setQuoteOpen(true)}>
                     {t('crm.actions.createQuote')}

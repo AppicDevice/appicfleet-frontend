@@ -1,4 +1,4 @@
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { PERMISSIONS, procurementDirectoryRoles } from '@/app/router/access'
 import { useAppSelector } from '@/app/hooks'
 import { QueryState } from '@/components/feedback/QueryState'
@@ -31,6 +31,10 @@ export function LpoDetailsPage() {
           <PageHeader
             title={lpo.documentNumber ?? t('procurement.draftLabel')}
             description={lpo.vendorName}
+            back={{
+              to: appConfig.routes.lpos,
+              label: t('common.backTo', { name: t('navigation.purchaseOrders') }),
+            }}
             action={
               <div className="flex flex-wrap gap-2">
                 {lpo.status === 'draft' && (can(PERMISSIONS.lpoSubmit) || roleOk) ? (
@@ -42,7 +46,6 @@ export function LpoDetailsPage() {
                 {lpo.status !== 'cancelled' && lpo.status !== 'closed' && (can(PERMISSIONS.lpoCancel) || roleOk) ? (
                   <Button variant="ghost" disabled={actionState.isLoading} onClick={() => void action({ id: lpo.id, action: 'cancel', body: { reason: 'Cancelled from UI' } })}>{t('procurement.actions.cancel')}</Button>
                 ) : null}
-                <Link to={appConfig.routes.lpos} className="text-brand self-center text-sm font-medium">{t('common.back')}</Link>
               </div>
             }
           />

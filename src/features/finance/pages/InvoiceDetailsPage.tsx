@@ -29,7 +29,6 @@ export function InvoiceDetailsPage() {
   useDocumentTitle(query.data?.documentNumber ?? t('finance.invoices.title'))
 
   const canPost = can(PERMISSIONS.invoicePost) || hasAnyRole(roles, financeDirectoryRoles)
-  const canVoid = can(PERMISSIONS.invoiceVoid) || hasAnyRole(roles, financeDirectoryRoles)
   const canGenerateEInvoice =
     can(PERMISSIONS.einvoiceGenerate) || hasAnyRole(roles, taxDirectoryRoles) || hasAnyRole(roles, financeDirectoryRoles)
 
@@ -47,6 +46,10 @@ export function InvoiceDetailsPage() {
           <PageHeader
             title={invoice.documentNumber ?? t('finance.draftLabel')}
             description={invoice.customerName}
+            back={{
+              to: appConfig.routes.invoices,
+              label: t('common.backTo', { name: t('navigation.invoices') }),
+            }}
             action={
               <div className="flex flex-wrap gap-2">
                 {invoice.status === 'draft' && canPost ? (
@@ -68,18 +71,6 @@ export function InvoiceDetailsPage() {
                     {generateState.isLoading ? t('common.updating') : t('finance.actions.generateEInvoice')}
                   </Button>
                 ) : null}
-                {invoice.status !== 'voided' && canVoid ? (
-                  <Button
-                    variant="ghost"
-                    disabled={actionState.isLoading}
-                    onClick={() => void action({ id: invoice.id, action: 'void', body: { reason: 'Voided from UI' } })}
-                  >
-                    {t('finance.actions.void')}
-                  </Button>
-                ) : null}
-                <Link to={appConfig.routes.invoices} className="text-brand self-center text-sm font-medium">
-                  {t('common.back')}
-                </Link>
               </div>
             }
           />
@@ -98,6 +89,69 @@ export function InvoiceDetailsPage() {
               <p dir="ltr">{invoice.outstandingAmount}</p>
             </div>
           </div>
+          <section className="space-y-2">
+            <h2 className="text-lg font-semibold">{t('finance.sections.contract')}</h2>
+            <dl className="grid gap-3 md:grid-cols-3">
+              <div>
+                <dt className="text-muted text-sm">{t('finance.columns.contractId')}</dt>
+                <dd>
+                  {invoice.contractId ? (
+                    <Link
+                      to={`${appConfig.routes.contracts}/${invoice.contractId}`}
+                      className="text-brand text-sm font-medium"
+                      dir="ltr"
+                    >
+                      {invoice.contractNumber ?? invoice.contractId}
+                    </Link>
+                  ) : (
+                    <span className="text-muted text-sm">{t('common.notSetDash')}</span>
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted text-sm">{t('finance.columns.makeModelYear')}</dt>
+                <dd className="text-sm">{invoice.vehicleName ?? t('common.notSetDash')}</dd>
+              </div>
+              <div>
+                <dt className="text-muted text-sm">{t('finance.columns.plateNo')}</dt>
+                <dd className="text-sm" dir="ltr">
+                  {invoice.vehiclePlate ?? t('common.notSetDash')}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted text-sm">{t('finance.columns.startDate')}</dt>
+                <dd className="text-sm" dir="ltr">
+                  {invoice.rentalStartsAt?.slice(0, 10) ?? t('common.notSetDash')}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted text-sm">{t('finance.columns.days')}</dt>
+                <dd className="text-sm" dir="ltr">
+                  {invoice.rentalDays != null ? invoice.rentalDays : t('common.notSetDash')}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted text-sm">{t('finance.columns.fines')}</dt>
+                <dd className="text-sm" dir="ltr">
+                  {invoice.finesTotal ?? '0.00'}
+                </dd>
+              </div>
+            </dl>
+          </section>
+          <section className="space-y-2">
+            <h2 className="text-lg font-semibold">{t('finance.sections.accounting')}</h2>
+            {invoice.accountingJournalId ? (
+              <Link
+                to={`${appConfig.routes.accountingJournals}/${invoice.accountingJournalId}`}
+                className="text-brand text-sm font-medium"
+                dir="ltr"
+              >
+                {t('finance.accountingLink.openJournal')}
+              </Link>
+            ) : (
+              <p className="text-muted text-sm">{t('finance.accountingLink.notLinked')}</p>
+            )}
+          </section>
           <section className="space-y-2">
             <h2 className="text-lg font-semibold">{t('finance.sections.summary')}</h2>
             <dl className="grid gap-2 md:grid-cols-2" dir="ltr">

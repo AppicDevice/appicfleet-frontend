@@ -50,6 +50,10 @@ export function ExpenseDetailsPage() {
           <PageHeader
             title={expense.documentNumber ?? expense.receiptNumber ?? t('procurement.expenses.title')}
             description={expense.description}
+            back={{
+              to: appConfig.routes.expenses,
+              label: t('common.backTo', { name: t('navigation.expenses') }),
+            }}
             action={
               <div className="flex flex-wrap gap-2">
                 {canUpdate ? (
@@ -62,9 +66,6 @@ export function ExpenseDetailsPage() {
                     {t('common.delete')}
                   </Button>
                 ) : null}
-                <Link to={appConfig.routes.expenses} className="text-brand self-center text-sm font-medium">
-                  {t('common.back')}
-                </Link>
               </div>
             }
           />

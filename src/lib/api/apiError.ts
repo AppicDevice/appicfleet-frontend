@@ -88,6 +88,16 @@ function readFieldErrors(data: unknown): Record<string, string> | undefined {
   return entries.length > 0 ? Object.fromEntries(entries) : undefined
 }
 
+/** Prefer exact field messages over generic "Some fields need to be corrected." */
+function summarizeFieldErrors(fieldErrors?: Record<string, string>): string | undefined {
+  if (!fieldErrors) return undefined
+  const parts = Object.entries(fieldErrors).map(([field, message]) => {
+    if (!field || field === 'root' || field === '_root') return message
+    return `${field}: ${message}`
+  })
+  return parts.length > 0 ? parts.join(' ') : undefined
+}
+
 function isFetchBaseQueryError(error: unknown): error is FetchBaseQueryError {
   return isRecord(error) && 'status' in error
 }
@@ -115,15 +125,21 @@ export function normalizeApiError(error: unknown): NormalizedApiError {
 
     if (typeof error.status === 'number') {
       const code = readCode(error.data)
+      const fieldErrors = readFieldErrors(error.data)
+      const fieldSummary = summarizeFieldErrors(fieldErrors)
+      const serverMessage = readMessage(error.data)
       const message =
         code && LOCALIZED_ERROR_CODES.has(code)
           ? `errors.code.${code}`
-          : (readMessage(error.data) ?? STATUS_MESSAGE_KEYS[error.status] ?? 'errors.requestFailed')
+          : (fieldSummary ??
+            serverMessage ??
+            STATUS_MESSAGE_KEYS[error.status] ??
+            'errors.requestFailed')
       return {
         status: error.status,
         message,
         code,
-        fieldErrors: readFieldErrors(error.data),
+        fieldErrors,
       }
     }
   }

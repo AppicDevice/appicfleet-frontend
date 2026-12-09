@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { PERMISSIONS, chargesDirectoryRoles } from '@/app/router/access'
 import { useAppSelector } from '@/app/hooks'
 import { QueryState } from '@/components/feedback/QueryState'
@@ -37,6 +37,10 @@ export function TollDetailsPage() {
           <PageHeader
             title={toll.documentNumber ?? toll.externalReference}
             description={toll.description}
+            back={{
+              to: appConfig.routes.tolls,
+              label: t('common.backTo', { name: t('navigation.tolls') }),
+            }}
             action={
               <div className="flex flex-wrap gap-2">
                 {['imported', 'pending_review'].includes(toll.status) &&
@@ -51,7 +55,6 @@ export function TollDetailsPage() {
                 {toll.status === 'approved' && (can(PERMISSIONS.tollRecover) || roleOk) ? (
                   <Button disabled={actionState.isLoading} onClick={() => void action({ id: toll.id, action: 'recover', body: { policy: 'exact' } })}>{t('charges.actions.recover')}</Button>
                 ) : null}
-                <Link to={appConfig.routes.tolls} className="text-brand self-center text-sm font-medium">{t('common.back')}</Link>
               </div>
             }
           />

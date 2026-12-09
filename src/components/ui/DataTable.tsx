@@ -3,13 +3,16 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/Table'
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { LoadingState } from '@/components/feedback/LoadingState'
+import { SortIcon } from '@/components/ui/icons'
 import { useTranslation } from '@/i18n'
+import { cn } from '@/utils/cn'
 
 export type DataTableColumn<T> = {
   id: string
   header: string
   cell: (row: T) => ReactNode
   className?: string
+  sortable?: boolean
 }
 
 type DataTableProps<T> = {
@@ -22,6 +25,8 @@ type DataTableProps<T> = {
   emptyTitle?: string
   emptyDescription?: string
   loadingLabel?: string
+  /** `fleet` = blue header + white labels (contracts/vehicles list look). */
+  variant?: 'default' | 'fleet'
 }
 
 /**
@@ -38,6 +43,7 @@ export function DataTable<T>({
   emptyTitle,
   emptyDescription,
   loadingLabel,
+  variant = 'default',
 }: DataTableProps<T>) {
   const { t } = useTranslation()
 
@@ -60,11 +66,16 @@ export function DataTable<T>({
 
   return (
     <Table>
-      <THead>
+      <THead variant={variant}>
         <TR>
           {columns.map((column) => (
-            <TH key={column.id} className={column.className}>
-              {column.header}
+            <TH key={column.id} className={column.className} variant={variant}>
+              <span className="inline-flex items-center gap-1.5">
+                {column.header}
+                {column.sortable !== false && variant === 'fleet' ? (
+                  <SortIcon className={cn('size-3.5 opacity-80', variant === 'fleet' ? 'text-white/80' : 'text-muted')} />
+                ) : null}
+              </span>
             </TH>
           ))}
         </TR>

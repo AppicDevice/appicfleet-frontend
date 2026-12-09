@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
+import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/Table'
@@ -11,22 +12,32 @@ import {
 import { useLegalEntityOptions } from '@/features/legal-entities/hooks/useLegalEntityOptions'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
+import { normalizeApiError } from '@/lib/api/apiError'
+
+const EMPTY_FORM = {
+  legalEntityId: '',
+  name: '',
+  periodNumber: '',
+  startDate: '',
+  endDate: '',
+  payDate: '',
+}
 
 export function PayrollPeriodsPage() {
-  const { t } = useTranslation()
+  const { t, tm } = useTranslation()
   useDocumentTitle(t('payroll.periods.title'))
   const [open, setOpen] = useState(false)
-  const [form, setForm] = useState({
-    legalEntityId: '',
-    name: '',
-    periodNumber: '',
-    startDate: '',
-    endDate: '',
-    payDate: '',
-  })
+  const [formError, setFormError] = useState<string | null>(null)
+  const [form, setForm] = useState(EMPTY_FORM)
   const query = useGetPayrollPeriodsQuery({ page: 1, pageSize: 50 })
   const [createPeriod, createState] = useCreatePayrollPeriodMutation()
   const legalEntities = useLegalEntityOptions()
+
+  const closeModal = () => {
+    setOpen(false)
+    setFormError(null)
+    setForm(EMPTY_FORM)
+  }
 
   return (
     <>
@@ -81,18 +92,23 @@ export function PayrollPeriodsPage() {
         )}
       </QueryState>
 
-      <Modal open={open} onClose={() => setOpen(false)} title={t('payroll.periods.createTitle')}>
+      <Modal open={open} onClose={closeModal} title={t('payroll.periods.createTitle')}>
         <form
           className="space-y-3"
           onSubmit={async (event) => {
             event.preventDefault()
-            await createPeriod({
-              ...form,
-              startDate: new Date(form.startDate).toISOString(),
-              endDate: new Date(form.endDate).toISOString(),
-              payDate: new Date(form.payDate).toISOString(),
-            }).unwrap()
-            setOpen(false)
+            setFormError(null)
+            try {
+              await createPeriod({
+                ...form,
+                startDate: new Date(form.startDate).toISOString(),
+                endDate: new Date(form.endDate).toISOString(),
+                payDate: new Date(form.payDate).toISOString(),
+              }).unwrap()
+              closeModal()
+            } catch (error) {
+              setFormError(normalizeApiError(error).message)
+            }
           }}
         >
           <label className="block space-y-1 text-sm">
@@ -143,11 +159,7 @@ export function PayrollPeriodsPage() {
               </label>
             ))}
           </div>
-          {createState.error ? (
-            <p className="text-sm text-danger" role="alert">
-              {t('payroll.saveError')}
-            </p>
-          ) : null}
+          {formError ? <Alert tone="danger">{tm(formError)}</Alert> : null}
           <Button type="submit" disabled={createState.isLoading}>
             {t('payroll.periods.create')}
           </Button>

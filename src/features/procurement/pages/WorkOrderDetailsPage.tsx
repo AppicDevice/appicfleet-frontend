@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { PERMISSIONS, procurementDirectoryRoles } from '@/app/router/access'
 import { useAppSelector } from '@/app/hooks'
 import { QueryState } from '@/components/feedback/QueryState'
@@ -37,6 +37,10 @@ export function WorkOrderDetailsPage() {
           <PageHeader
             title={order.documentNumber ?? t('procurement.draftLabel')}
             description={order.vehiclePlate}
+            back={{
+              to: appConfig.routes.service,
+              label: t('common.backTo', { name: t('navigation.service') }),
+            }}
             action={
               <div className="flex flex-wrap gap-2">
                 {order.status === 'draft' && (can(PERMISSIONS.serviceEdit) || roleOk) ? (
@@ -54,7 +58,6 @@ export function WorkOrderDetailsPage() {
                 {(order.status === 'in_progress' || order.status === 'waiting_for_parts') && (can(PERMISSIONS.serviceComplete) || roleOk) ? (
                   <Button disabled={actionState.isLoading} onClick={() => void action({ id: order.id, action: 'complete', body: {} })}>{t('procurement.actions.complete')}</Button>
                 ) : null}
-                <Link to={appConfig.routes.service} className="text-brand self-center text-sm font-medium">{t('common.back')}</Link>
               </div>
             }
           />

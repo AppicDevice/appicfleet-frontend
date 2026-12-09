@@ -38,6 +38,10 @@ export function CreditNoteDetailsPage() {
           <PageHeader
             title={note.documentNumber ?? t('finance.draftLabel')}
             description={note.reason}
+            back={{
+              to: appConfig.routes.creditNotes,
+              label: t('common.backTo', { name: t('navigation.creditNotes') }),
+            }}
             action={
               <div className="flex flex-wrap gap-2">
                 {note.status === 'draft' && canPost ? (
@@ -45,9 +49,6 @@ export function CreditNoteDetailsPage() {
                     {t('finance.actions.post')}
                   </Button>
                 ) : null}
-                <Link to={appConfig.routes.creditNotes} className="text-brand text-sm font-medium self-center">
-                  {t('common.back')}
-                </Link>
               </div>
             }
           />

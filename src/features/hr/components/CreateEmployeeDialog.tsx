@@ -4,6 +4,7 @@ import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { CloseIcon } from '@/components/ui/icons'
 import { Modal, ModalActions } from '@/components/ui/Modal'
+import { usePermissions } from '@/features/auth/hooks/usePermissions'
 import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
 import {
   useArchiveEmployeeDocumentMutation,
@@ -13,6 +14,10 @@ import {
   useUpdateEmployeeMutation,
   useUploadEmployeeDocumentMutation,
 } from '@/features/hr/api/hrApi'
+import {
+  EMPLOYEE_ACCESS_MODULES,
+  type EmployeeAccessModuleKey,
+} from '@/features/hr/constants/employeeAccessModules'
 import type { Employee, HrDocument } from '@/features/hr/schemas/hr.schema'
 import { useLegalEntityOptions } from '@/features/legal-entities/hooks/useLegalEntityOptions'
 import { useTranslation } from '@/i18n'
@@ -48,6 +53,7 @@ type FormValues = {
   dateOfExpiry: string
   jobTitle: string
   password: string
+  moduleAccess: EmployeeAccessModuleKey[]
 }
 
 function visibleText(value: string | null | undefined): string {
@@ -63,6 +69,7 @@ function dateInstant(value: string): string | undefined {
 }
 
 function employeeFormValues(employee?: Employee): FormValues {
+  const allowedKeys = new Set(EMPLOYEE_ACCESS_MODULES.map((module) => module.key))
   return {
     legalEntityId: employee?.legalEntityId ?? '',
     branchId: employee?.branchId ?? '',
@@ -84,6 +91,10 @@ function employeeFormValues(employee?: Employee): FormValues {
     dateOfExpiry: dateValue(employee?.dateOfExpiry),
     jobTitle: visibleText(employee?.jobTitle),
     password: '',
+    moduleAccess: (employee?.moduleAccess ?? []).filter(
+      (key): key is EmployeeAccessModuleKey =>
+        allowedKeys.has(key as EmployeeAccessModuleKey),
+    ),
   }
 }
 
@@ -251,6 +262,8 @@ export function CreateEmployeeDialog({
   onSaved?: () => void
 }) {
   const { t, tm } = useTranslation()
+  const { can, accessAllOrganizations } = usePermissions()
+  const canAssignAdmin = accessAllOrganizations
   const legalEntities = useLegalEntityOptions()
   const branches = useBranchOptions()
   const [createEmployee, createState] = useCreateEmployeeMutation()
@@ -271,7 +284,22 @@ export function CreateEmployeeDialog({
   const [documentError, setDocumentError] = useState<string | null>(null)
   const form = useForm<FormValues>({ defaultValues: employeeFormValues(employee) })
   const selectedLegalEntityId = form.watch('legalEntityId')
+  const selectedCategory = form.watch('employeeCategory')
+  const selectedModules = form.watch('moduleAccess')
   const currentEmployee = employee ?? savedEmployee
+  const isAdminCategory = selectedCategory === 'admin'
+  const grantableModules = useMemo(
+    () =>
+      EMPLOYEE_ACCESS_MODULES.filter((module) =>
+        module.permissionKeys.every((permission) => can(permission)),
+      ),
+    [can],
+  )
+  const grantableKeys = useMemo(
+    () => new Set(grantableModules.map((module) => module.key)),
+    [grantableModules],
+  )
+  const showAdminCategoryOption = canAssignAdmin || currentEmployee?.employeeCategory === 'admin'
   const documentsQuery = useGetEmployeeDocumentsQuery(
     { employeeId: currentEmployee?.id ?? '', pageSize: 100 },
     { skip: !currentEmployee || !canViewDocuments },
@@ -345,10 +373,26 @@ export function CreateEmployeeDialog({
       setRootError(t('hr.employees.validation.loginRequired'))
       return
     }
+    if (values.employeeCategory === 'admin' && !canAssignAdmin) {
+      setRootError(t('hr.employees.adminAccountNotice'))
+      return
+    }
     if (currentEmployee?.userId && !values.workEmail.trim()) {
       form.setError('workEmail', { message: t('hr.employees.validation.emailRequired') })
       return
     }
+    const preservedModules = (currentEmployee?.moduleAccess ?? []).filter(
+      (key): key is EmployeeAccessModuleKey =>
+        !grantableKeys.has(key as EmployeeAccessModuleKey) &&
+        EMPLOYEE_ACCESS_MODULES.some((module) => module.key === key),
+    )
+    const moduleAccess =
+      values.employeeCategory === 'admin'
+        ? []
+        : [
+            ...preservedModules,
+            ...values.moduleAccess.filter((key) => grantableKeys.has(key)),
+          ]
     try {
       let saved = currentEmployee
       if (!saved) {
@@ -361,6 +405,7 @@ export function CreateEmployeeDialog({
           employeeCategory: values.employeeCategory,
           createLoginAccount: true,
           password: values.password,
+          moduleAccess,
           employmentType: 'full_time',
           jobTitle: values.jobTitle.trim() || undefined,
           ...(canSubmitSensitive
@@ -390,6 +435,7 @@ export function CreateEmployeeDialog({
               ? { workEmail: values.workEmail.trim() || null }
               : {}),
             employeeCategory: values.employeeCategory,
+            moduleAccess,
             jobTitle: values.jobTitle.trim() || null,
             ...(values.password ? { password: values.password } : {}),
             ...(canSubmitSensitive
@@ -599,10 +645,24 @@ export function CreateEmployeeDialog({
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid gap-1 text-sm">
               <span className="font-medium">{t('hr.fields.employeeCategory')}</span>
-              <select className={fieldClass} {...register('employeeCategory', { required: true })}>
+              <select
+                className={fieldClass}
+                {...register('employeeCategory', {
+                  required: true,
+                  onChange: (event) => {
+                    if (event.target.value === 'admin') {
+                      form.setValue('moduleAccess', [])
+                    }
+                  },
+                })}
+              >
                 <option value="driver">{t('hr.employees.categories.driver')}</option>
                 <option value="staff">{t('hr.employees.categories.staff')}</option>
-                <option value="admin">{t('hr.employees.categories.admin')}</option>
+                {showAdminCategoryOption ? (
+                  <option value="admin" disabled={!canAssignAdmin}>
+                    {t('hr.employees.categories.admin')}
+                  </option>
+                ) : null}
               </select>
             </label>
             <label className="grid gap-1 text-sm">
@@ -686,7 +746,11 @@ export function CreateEmployeeDialog({
           <section className="grid gap-3">
             <div>
               <h3 className="text-ink text-sm font-semibold">{t('hr.employees.sections.login')}</h3>
-              <p className="text-muted mt-1 text-xs">{t('hr.employees.accountNotice')}</p>
+              <p className="text-muted mt-1 text-xs">
+                {isAdminCategory
+                  ? t('hr.employees.adminAccountNotice')
+                  : t('hr.employees.accountNotice')}
+              </p>
             </div>
             <label className="grid gap-1 text-sm">
               <span className="font-medium">{t('hr.fields.password')} <span className="text-danger">*</span></span>
@@ -733,6 +797,80 @@ export function CreateEmployeeDialog({
             </label>
           </section>
         ) : null}
+
+        <section className="grid gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 className="text-ink text-sm font-semibold">{t('hr.employees.sections.modules')}</h3>
+              <p className="text-muted mt-1 text-xs">
+                {isAdminCategory
+                  ? t('hr.employees.modulesAdminHint')
+                  : t('hr.employees.modulesHint')}
+              </p>
+            </div>
+            {!isAdminCategory && grantableModules.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={isSaving}
+                  onClick={() =>
+                    form.setValue(
+                      'moduleAccess',
+                      grantableModules.map((module) => module.key),
+                      { shouldDirty: true },
+                    )
+                  }
+                >
+                  {t('hr.employees.selectAllModules')}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={isSaving || selectedModules.length === 0}
+                  onClick={() => form.setValue('moduleAccess', [], { shouldDirty: true })}
+                >
+                  {t('hr.employees.clearModules')}
+                </Button>
+              </div>
+            ) : null}
+          </div>
+          {isAdminCategory ? null : grantableModules.length === 0 && selectedModules.length === 0 ? (
+            <p className="text-muted text-sm">{t('hr.employees.modulesEmpty')}</p>
+          ) : (
+            <ul className="border-line grid max-h-56 gap-1 overflow-y-auto rounded-md border p-2 sm:grid-cols-2">
+              {EMPLOYEE_ACCESS_MODULES.filter(
+                (module) =>
+                  grantableKeys.has(module.key) || selectedModules.includes(module.key),
+              ).map((module) => {
+                const checked = selectedModules.includes(module.key)
+                const canToggle = grantableKeys.has(module.key)
+                return (
+                  <li key={module.key}>
+                    <label className="text-ink flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-canvas">
+                      <input
+                        type="checkbox"
+                        className="accent-brand size-4"
+                        checked={checked}
+                        disabled={isSaving || !canToggle}
+                        onChange={(event) => {
+                          if (!canToggle) return
+                          const next = event.target.checked
+                            ? [...selectedModules, module.key]
+                            : selectedModules.filter((key) => key !== module.key)
+                          form.setValue('moduleAccess', next, { shouldDirty: true })
+                        }}
+                      />
+                      <span>{t(module.labelKey)}</span>
+                    </label>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </section>
 
         <section className="grid gap-3">
           <div>

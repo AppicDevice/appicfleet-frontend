@@ -1,7 +1,10 @@
 import { useParams } from 'react-router'
+import { appConfig } from '@/config/app.config'
 import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
+import { Alert } from '@/components/ui/Alert'
+import { Modal, ModalActions } from '@/components/ui/Modal'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { PERMISSIONS } from '@/app/router/access'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
@@ -27,6 +30,9 @@ export function EmployeeDetailsPage() {
   )
   const [changeStatus] = useChangeEmployeeStatusMutation()
   const [error, setError] = useState<string | undefined>()
+  const [terminationOpen, setTerminationOpen] = useState(false)
+  const [terminationError, setTerminationError] = useState<string | undefined>()
+  const [terminating, setTerminating] = useState(false)
 
   useDocumentTitle(
     query.data
@@ -34,113 +40,178 @@ export function EmployeeDetailsPage() {
       : t('hr.employees.title'),
   )
 
+  const terminateEmployee = async () => {
+    setTerminationError(undefined)
+    setTerminating(true)
+    try {
+      await changeStatus({ id: employeeId, status: 'terminated' }).unwrap()
+      setTerminationOpen(false)
+    } catch (caught) {
+      setTerminationError(normalizeApiError(caught).message)
+    } finally {
+      setTerminating(false)
+    }
+  }
+
   return (
-    <QueryState
-      data={query.data}
-      isLoading={query.isLoading}
-      isFetching={query.isFetching && !query.isLoading}
-      error={query.error}
-      onRetry={query.refetch}
-      isEmpty={() => false}
-      emptyTitle={t('hr.employees.emptyTitle')}
-      emptyDescription={t('hr.employees.emptyDescription')}
-    >
-      {(employee) => (
-        <div className="grid gap-6">
-          <PageHeader
-            title={[employee.firstName, employee.middleName, employee.lastName]
-              .filter(Boolean)
-              .join(' ')}
-            description={employee.employeeNumber}
-            action={
-              can(PERMISSIONS.hrEmployeeStatusManage) ? (
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() =>
-                      void changeStatus({ id: employee.id, status: 'on_leave' })
-                        .unwrap()
-                        .catch((err) => setError(normalizeApiError(err).message))
-                    }
-                  >
-                    {t('hr.employees.markOnLeave')}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() =>
-                      void changeStatus({ id: employee.id, status: 'active' })
-                        .unwrap()
-                        .catch((err) => setError(normalizeApiError(err).message))
-                    }
-                  >
-                    {t('hr.employees.markActive')}
-                  </Button>
-                </div>
-              ) : undefined
-            }
-          />
-          <div className="border-line bg-surface grid gap-3 rounded-lg border p-5 sm:grid-cols-2">
-            <p>
-              <span className="text-muted text-sm">{t('common.status')}</span>
-              <br />
-              <StatusBadge value={employee.status} options={employmentStatusOptions} />
-            </p>
-            <p>
-              <span className="text-muted text-sm">{t('hr.fields.employmentType')}</span>
-              <br />
-              {employee.employmentType}
-            </p>
-            <p>
-              <span className="text-muted text-sm">{t('hr.fields.workEmail')}</span>
-              <br />
-              <span dir="ltr">{employee.workEmail ?? '—'}</span>
-            </p>
-            <p>
-              <span className="text-muted text-sm">{t('hr.fields.workPhone')}</span>
-              <br />
-              <span dir="ltr">{employee.workPhone ?? '—'}</span>
-            </p>
-            <p>
-              <span className="text-muted text-sm">{t('hr.fields.personalEmail')}</span>
-              <br />
-              <span dir="ltr">{String(employee.personalEmail ?? '—')}</span>
-            </p>
-            <p>
-              <span className="text-muted text-sm">{t('hr.fields.hireDate')}</span>
-              <br />
-              <span dir="ltr">{employee.hireDate ?? '—'}</span>
-            </p>
+    <>
+      <QueryState
+        data={query.data}
+        isLoading={query.isLoading}
+        isFetching={query.isFetching && !query.isLoading}
+        error={query.error}
+        onRetry={query.refetch}
+        isEmpty={() => false}
+        emptyTitle={t('hr.employees.emptyTitle')}
+        emptyDescription={t('hr.employees.emptyDescription')}
+      >
+        {(employee) => (
+          <div className="grid gap-6">
+            <PageHeader
+              title={[employee.firstName, employee.middleName, employee.lastName]
+                .filter(Boolean)
+                .join(' ')}
+              description={employee.employeeNumber}
+              back={{
+                to: appConfig.routes.hrEmployees,
+                label: t('common.backTo', { name: t('navigation.hrEmployees') }),
+              }}
+              action={
+                can(PERMISSIONS.hrEmployeeStatusManage) ? (
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() =>
+                        void changeStatus({ id: employee.id, status: 'on_leave' })
+                          .unwrap()
+                          .catch((err) => setError(normalizeApiError(err).message))
+                      }
+                    >
+                      {t('hr.employees.markOnLeave')}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() =>
+                        void changeStatus({ id: employee.id, status: 'active' })
+                          .unwrap()
+                          .catch((err) => setError(normalizeApiError(err).message))
+                      }
+                    >
+                      {t('hr.employees.markActive')}
+                    </Button>
+                    {!['TERMINATED', 'RESIGNED', 'RETIRED'].includes(employee.status.toUpperCase()) &&
+                    (!employee.userId || can(PERMISSIONS.usersDeactivate)) ? (
+                      <Button
+                        type="button"
+                        variant="danger"
+                        onClick={() => {
+                          setTerminationError(undefined)
+                          setTerminationOpen(true)
+                        }}
+                      >
+                        {t('hr.employees.terminate')}
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : undefined
+              }
+            />
+            <div className="border-line bg-surface grid gap-3 rounded-lg border p-5 sm:grid-cols-2">
+              <p>
+                <span className="text-muted text-sm">{t('common.status')}</span>
+                <br />
+                <StatusBadge value={employee.status} options={employmentStatusOptions} />
+              </p>
+              <p>
+                <span className="text-muted text-sm">{t('hr.fields.employmentType')}</span>
+                <br />
+                {employee.employmentType}
+              </p>
+              <p>
+                <span className="text-muted text-sm">{t('hr.fields.workEmail')}</span>
+                <br />
+                <span dir="ltr">{employee.workEmail ?? '—'}</span>
+              </p>
+              <p>
+                <span className="text-muted text-sm">{t('hr.fields.workPhone')}</span>
+                <br />
+                <span dir="ltr">{employee.workPhone ?? '—'}</span>
+              </p>
+              <p>
+                <span className="text-muted text-sm">{t('hr.fields.personalEmail')}</span>
+                <br />
+                <span dir="ltr">{String(employee.personalEmail ?? '—')}</span>
+              </p>
+              <p>
+                <span className="text-muted text-sm">{t('hr.fields.hireDate')}</span>
+                <br />
+                <span dir="ltr">{employee.hireDate ?? '—'}</span>
+              </p>
+            </div>
+            {error ? (
+              <p role="alert" className="text-danger text-sm">
+                {error}
+              </p>
+            ) : null}
+            {can(PERMISSIONS.hrEmployeeDocumentView) ? (
+              <section className="grid gap-3">
+                <h2 className="text-ink text-lg font-semibold">{t('hr.documents.title')}</h2>
+                <ul className="border-line bg-surface divide-line divide-y rounded-lg border">
+                  {(documents.data?.items ?? []).map((doc) => (
+                    <li key={doc.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+                      <div>
+                        <p className="font-medium">{doc.documentType}</p>
+                        <p className="text-muted" dir="ltr">
+                          {doc.originalFilename}
+                        </p>
+                      </div>
+                      <StatusBadge value={doc.status} options={hrDocumentStatusOptions} />
+                    </li>
+                  ))}
+                  {(documents.data?.items.length ?? 0) === 0 ? (
+                    <li className="text-muted px-4 py-3 text-sm">{t('hr.documents.empty')}</li>
+                  ) : null}
+                </ul>
+              </section>
+            ) : null}
           </div>
-          {error ? (
-            <p role="alert" className="text-danger text-sm">
-              {error}
-            </p>
-          ) : null}
-          {can(PERMISSIONS.hrEmployeeDocumentView) ? (
-            <section className="grid gap-3">
-              <h2 className="text-ink text-lg font-semibold">{t('hr.documents.title')}</h2>
-              <ul className="border-line bg-surface divide-line divide-y rounded-lg border">
-                {(documents.data?.items ?? []).map((doc) => (
-                  <li key={doc.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
-                    <div>
-                      <p className="font-medium">{doc.documentType}</p>
-                      <p className="text-muted" dir="ltr">
-                        {doc.originalFilename}
-                      </p>
-                    </div>
-                    <StatusBadge value={doc.status} options={hrDocumentStatusOptions} />
-                  </li>
-                ))}
-                {(documents.data?.items.length ?? 0) === 0 ? (
-                  <li className="text-muted px-4 py-3 text-sm">{t('hr.documents.empty')}</li>
-                ) : null}
-              </ul>
-            </section>
-          ) : null}
-        </div>
-      )}
-    </QueryState>
+        )}
+      </QueryState>
+      {query.data ? (
+        <Modal
+          open={terminationOpen}
+          onClose={() => {
+            if (!terminating) setTerminationOpen(false)
+          }}
+          title={t('hr.employees.terminationTitle')}
+          description={t('hr.employees.terminationDescription')}
+        >
+          <div className="grid gap-4">
+            {terminationError ? <Alert tone="danger">{terminationError}</Alert> : null}
+            <p className="text-muted text-sm">{t('hr.employees.terminationNotice')}</p>
+            <ModalActions>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setTerminationOpen(false)}
+                disabled={terminating}
+              >
+                {t('common.cancel')}
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                loading={terminating}
+                onClick={() => void terminateEmployee()}
+              >
+                {t('hr.employees.terminate')}
+              </Button>
+            </ModalActions>
+          </div>
+        </Modal>
+      ) : null}
+    </>
   )
 }

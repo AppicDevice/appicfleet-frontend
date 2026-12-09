@@ -33,11 +33,12 @@ export function PayslipsPage() {
             <Table className="table-fixed">
               <THead>
                 <TR>
-                  <TH className="w-[20%]">{t('payroll.payslips.columns.number')}</TH>
-                  <TH className="w-[16%]">{t('payroll.payslips.columns.employee')}</TH>
-                  <TH className="w-[14%]">{t('payroll.payslips.columns.payDate')}</TH>
-                  <TH className="w-[14%]">{t('payroll.payslips.columns.gross')}</TH>
-                  <TH className="w-[14%]">{t('payroll.payslips.columns.net')}</TH>
+                  <TH className="w-[16%]">{t('payroll.payslips.columns.number')}</TH>
+                  <TH className="w-[14%]">{t('payroll.payslips.columns.employee')}</TH>
+                  <TH className="w-[12%]">{t('payroll.payslips.columns.payDate')}</TH>
+                  <TH className="w-[12%]">{t('payroll.payslips.columns.gross')}</TH>
+                  <TH className="w-[12%]">{t('payroll.payslips.columns.reimbursement')}</TH>
+                  <TH className="w-[12%]">{t('payroll.payslips.columns.net')}</TH>
                   <TH className="w-[10%]">{t('payroll.payslips.columns.status')}</TH>
                   <TH className="w-[12%]">{t('payroll.payslips.columns.actions')}</TH>
                 </TR>
@@ -49,6 +50,7 @@ export function PayslipsPage() {
                     <TD>{row.employeeNumber}</TD>
                     <TD>{row.payDate?.slice(0, 10)}</TD>
                     <TD>{row.grossSalary ?? '—'}</TD>
+                    <TD>{row.reimbursementTotal ?? '—'}</TD>
                     <TD>{row.netSalary ?? '—'}</TD>
                     <TD>{row.status}</TD>
                     <TD>

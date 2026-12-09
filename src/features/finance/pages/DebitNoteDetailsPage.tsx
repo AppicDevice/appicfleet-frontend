@@ -1,4 +1,4 @@
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { PERMISSIONS, financeDirectoryRoles } from '@/app/router/access'
 import { useAppSelector } from '@/app/hooks'
 import { QueryState } from '@/components/feedback/QueryState'
@@ -38,6 +38,10 @@ export function DebitNoteDetailsPage() {
           <PageHeader
             title={note.documentNumber ?? t('finance.draftLabel')}
             description={note.reason}
+            back={{
+              to: appConfig.routes.debitNotes,
+              label: t('common.backTo', { name: t('navigation.debitNotes') }),
+            }}
             action={
               <div className="flex flex-wrap gap-2">
                 {note.status === 'draft' && canPost ? (
@@ -45,9 +49,6 @@ export function DebitNoteDetailsPage() {
                     {t('finance.actions.post')}
                   </Button>
                 ) : null}
-                <Link to={appConfig.routes.debitNotes} className="text-brand text-sm font-medium self-center">
-                  {t('common.back')}
-                </Link>
               </div>
             }
           />

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { Input, Select } from '@/components/ui/Input'
@@ -91,11 +91,10 @@ export function JournalFormPage() {
       <PageHeader
         title={t('accounting.journals.createTitle')}
         description={t('accounting.journals.description')}
-        action={
-          <Link to={appConfig.routes.accountingJournals} className="text-brand text-sm font-medium">
-            {t('common.back')}
-          </Link>
-        }
+        back={{
+          to: appConfig.routes.accountingJournals,
+          label: t('common.backTo', { name: t('navigation.journals') }),
+        }}
       />
       <div className="grid gap-3 md:grid-cols-2">
         <Select

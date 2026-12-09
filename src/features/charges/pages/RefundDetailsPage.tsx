@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { PERMISSIONS, chargesDirectoryRoles } from '@/app/router/access'
 import { useAppSelector } from '@/app/hooks'
 import { QueryState } from '@/components/feedback/QueryState'
@@ -34,6 +34,10 @@ export function RefundDetailsPage() {
           <PageHeader
             title={refund.documentNumber ?? refund.id}
             description={refund.reason}
+            back={{
+              to: appConfig.routes.refunds,
+              label: t('common.backTo', { name: t('navigation.refunds') }),
+            }}
             action={
               <div className="flex flex-wrap gap-2">
                 {refund.status === 'draft' && (can(PERMISSIONS.refundCreate) || roleOk) ? (
@@ -54,7 +58,6 @@ export function RefundDetailsPage() {
                 {['approved', 'failed'].includes(refund.status) && (can(PERMISSIONS.refundExecute) || roleOk) ? (
                   <Button disabled={actionState.isLoading} onClick={() => void action({ id: refund.id, action: 'execute' })}>{t('charges.actions.execute')}</Button>
                 ) : null}
-                <Link to={appConfig.routes.refunds} className="text-brand self-center text-sm font-medium">{t('common.back')}</Link>
               </div>
             }
           />

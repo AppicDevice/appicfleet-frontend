@@ -564,6 +564,16 @@ export function ArrowLeftIcon(props: IconProps) {
   )
 }
 
+/** Double chevron used in fleet-style table headers (sort affordance). */
+export function SortIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M8 9 12 5l4 4" />
+      <path d="M8 15 12 19l4-4" />
+    </Icon>
+  )
+}
+
 export function CalendarDaysIcon(props: IconProps) {
   return (
     <Icon {...props}>

@@ -92,6 +92,10 @@ export const PERMISSIONS = {
   paymentCreate: 'payment.create',
   paymentComplete: 'payment.complete',
   paymentReverse: 'payment.reverse',
+  bankingView: 'banking.view',
+  bankingManage: 'banking.manage',
+  bankingTransfer: 'banking.transfer',
+  bankingReconcile: 'banking.reconcile',
   receiptView: 'receipt.view',
   receiptIssue: 'receipt.issue',
   creditNoteView: 'credit_note.view',
@@ -353,6 +357,7 @@ export const contractPermissions = [PERMISSIONS.contractView] as const
 export const financeDirectoryRoles = vehicleDirectoryRoles
 export const invoicePermissions = [PERMISSIONS.invoiceView] as const
 export const paymentPermissions = [PERMISSIONS.paymentView] as const
+export const bankingPermissions = [PERMISSIONS.bankingView] as const
 export const receiptPermissions = [PERMISSIONS.receiptView] as const
 export const creditNotePermissions = [PERMISSIONS.creditNoteView] as const
 export const debitNotePermissions = [PERMISSIONS.debitNoteView] as const

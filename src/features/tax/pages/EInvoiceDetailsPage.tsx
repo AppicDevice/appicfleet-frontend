@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { PERMISSIONS, taxDirectoryRoles } from '@/app/router/access'
 import { useAppSelector } from '@/app/hooks'
 import { QueryState } from '@/components/feedback/QueryState'
@@ -42,6 +42,10 @@ export function EInvoiceDetailsPage() {
           <PageHeader
             title={doc.documentNumber ?? doc.id}
             description={doc.customerDisplayName}
+            back={{
+              to: appConfig.routes.taxEinvoices,
+              label: t('common.backTo', { name: t('navigation.eInvoicing') }),
+            }}
             action={
               <div className="flex flex-wrap gap-2">
                 {['generated', 'ready', 'failed', 'rejected'].includes(doc.status) && (can(PERMISSIONS.einvoiceSubmit) || roleOk) ? (
@@ -53,7 +57,6 @@ export function EInvoiceDetailsPage() {
                 {!['accepted', 'cancelled'].includes(doc.status) && (can(PERMISSIONS.einvoiceCancel) || roleOk) ? (
                   <Button variant="ghost" disabled={actionState.isLoading || !reason} onClick={() => void action({ id: doc.id, action: 'cancel', body: { reason } })}>{t('tax.actions.cancel')}</Button>
                 ) : null}
-                <Link to={appConfig.routes.taxEinvoices} className="text-brand self-center text-sm font-medium">{t('common.back')}</Link>
               </div>
             }
           />

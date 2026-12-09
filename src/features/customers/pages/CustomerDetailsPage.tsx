@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { PERMISSIONS, contractDirectoryRoles } from '@/app/router/access'
 import { useAppSelector } from '@/app/hooks'
 import { ErrorState } from '@/components/feedback/ErrorState'
@@ -68,23 +68,14 @@ export function CustomerDetailsPage() {
       <PageHeader
         title={t('customers.detail.title')}
         description={t('customers.detail.description')}
-        action={<BackLink />}
+        back={{
+          to: appConfig.routes.customers,
+          label: t('common.backTo', { name: t('navigation.customers') }),
+        }}
       />
       {query.isLoading ? <LoadingState label={t('customers.detail.loading')} /> : null}
       {query.error ? <ErrorState error={query.error} onRetry={query.refetch} /> : null}
     </>
-  )
-}
-
-function BackLink() {
-  const { t } = useTranslation()
-  return (
-    <Link
-      to={appConfig.routes.customers}
-      className="text-brand hover:text-brand-strong text-sm font-medium"
-    >
-      {t('customers.detail.back')}
-    </Link>
   )
 }
 
@@ -131,7 +122,10 @@ function CustomerDetails({
         title={customer.displayName}
         description={customer.customerNumber}
         status={<StatusBadge value={customer.status} options={options.statusOptions} />}
-        secondaryActions={<BackLink />}
+        back={{
+          to: appConfig.routes.customers,
+          label: t('common.backTo', { name: t('navigation.customers') }),
+        }}
         action={
           canUpdate || showStatus ? (
             <div className="flex flex-wrap gap-2">

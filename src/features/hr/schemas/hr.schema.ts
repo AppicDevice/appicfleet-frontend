@@ -34,6 +34,7 @@ export const employeeSchema = z.object({
   positionId: z.string().nullable().optional(),
   managerEmployeeId: z.string().nullable().optional(),
   userId: z.string().nullable().optional(),
+  moduleAccess: z.array(z.string()).optional().default([]),
   hireDate: z.string().nullable().optional(),
   notes: z.union([z.string(), z.literal('[REDACTED]')]).nullable().optional(),
   createdAt: z.string(),
@@ -95,7 +96,7 @@ export const employeeStatsSchema = z.object({
   active: z.number(),
   drivers: z.number(),
   staff: z.number(),
-  admins: z.number(),
+  admins: z.number().optional(),
 })
 
 export type EmployeeStats = z.infer<typeof employeeStatsSchema>

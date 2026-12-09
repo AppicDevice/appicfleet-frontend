@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
+import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/Table'
@@ -13,15 +14,23 @@ import {
 } from '@/features/payroll/api/payrollApi'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
+import { normalizeApiError } from '@/lib/api/apiError'
 
 export function PayrollRunsPage() {
-  const { t } = useTranslation()
+  const { t, tm } = useTranslation()
   useDocumentTitle(t('payroll.runs.title'))
   const [open, setOpen] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
   const [payrollPeriodId, setPayrollPeriodId] = useState('')
   const query = useGetPayrollRunsQuery({ page: 1, pageSize: 50 })
   const periods = useGetPayrollPeriodsQuery({ page: 1, pageSize: 100 })
   const [createRun, createState] = useCreatePayrollRunMutation()
+
+  const closeModal = () => {
+    setOpen(false)
+    setFormError(null)
+    setPayrollPeriodId('')
+  }
 
   return (
     <>
@@ -49,12 +58,13 @@ export function PayrollRunsPage() {
             <Table className="table-fixed">
               <THead>
                 <TR>
-                  <TH className="w-[18%]">{t('payroll.runs.columns.number')}</TH>
-                  <TH className="w-[14%]">{t('payroll.runs.columns.status')}</TH>
-                  <TH className="w-[12%]">{t('payroll.runs.columns.employees')}</TH>
-                  <TH className="w-[14%]">{t('payroll.runs.columns.gross')}</TH>
-                  <TH className="w-[14%]">{t('payroll.runs.columns.net')}</TH>
-                  <TH className="w-[14%]">{t('payroll.runs.columns.exceptions')}</TH>
+                  <TH className="w-[16%]">{t('payroll.runs.columns.number')}</TH>
+                  <TH className="w-[12%]">{t('payroll.runs.columns.status')}</TH>
+                  <TH className="w-[10%]">{t('payroll.runs.columns.employees')}</TH>
+                  <TH className="w-[12%]">{t('payroll.runs.columns.gross')}</TH>
+                  <TH className="w-[12%]">{t('payroll.runs.columns.reimbursement')}</TH>
+                  <TH className="w-[12%]">{t('payroll.runs.columns.net')}</TH>
+                  <TH className="w-[12%]">{t('payroll.runs.columns.exceptions')}</TH>
                   <TH className="w-[14%]">{t('payroll.runs.columns.actions')}</TH>
                 </TR>
               </THead>
@@ -67,6 +77,7 @@ export function PayrollRunsPage() {
                     </TD>
                     <TD>{String(row.employeeCount ?? 0)}</TD>
                     <TD>{row.grossTotal != null ? String(row.grossTotal) : '—'}</TD>
+                    <TD>{row.reimbursementTotal != null ? String(row.reimbursementTotal) : '—'}</TD>
                     <TD>{row.netTotal != null ? String(row.netTotal) : '—'}</TD>
                     <TD>{String(row.exceptionCount ?? 0)}</TD>
                     <TD>
@@ -85,13 +96,18 @@ export function PayrollRunsPage() {
         )}
       </QueryState>
 
-      <Modal open={open} onClose={() => setOpen(false)} title={t('payroll.runs.createTitle')}>
+      <Modal open={open} onClose={closeModal} title={t('payroll.runs.createTitle')}>
         <form
           className="space-y-3"
           onSubmit={async (event) => {
             event.preventDefault()
-            await createRun({ payrollPeriodId }).unwrap()
-            setOpen(false)
+            setFormError(null)
+            try {
+              await createRun({ payrollPeriodId }).unwrap()
+              closeModal()
+            } catch (error) {
+              setFormError(normalizeApiError(error).message)
+            }
           }}
         >
           <label className="block space-y-1 text-sm">
@@ -110,11 +126,7 @@ export function PayrollRunsPage() {
               ))}
             </select>
           </label>
-          {createState.error ? (
-            <p className="text-sm text-danger" role="alert">
-              {t('payroll.saveError')}
-            </p>
-          ) : null}
+          {formError ? <Alert tone="danger">{tm(formError)}</Alert> : null}
           <Button type="submit" disabled={createState.isLoading}>
             {t('payroll.runs.create')}
           </Button>

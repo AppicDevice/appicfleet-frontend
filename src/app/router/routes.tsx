@@ -77,6 +77,7 @@ import {
   bookingCalendarPermissions,
   bookingDirectoryRoles,
   bookingPermissions,
+  bankingPermissions,
   crmDirectoryRoles,
   crmPermissions,
   chargesDirectoryRoles,
@@ -297,6 +298,11 @@ const DepositsPage = lazy(() =>
 const DepositDetailsPage = lazy(() =>
   import('@/features/finance/pages/DepositDetailsPage').then((module) => ({
     default: module.DepositDetailsPage,
+  })),
+)
+const BankingPage = lazy(() =>
+  import('@/features/banking/pages/BankingPage').then((module) => ({
+    default: module.BankingPage,
   })),
 )
 const VendorsPage = lazy(() =>
@@ -1150,6 +1156,9 @@ export function AppRoutes() {
             <Route element={<PermissionRoute allow={paymentPermissions} roles={financeDirectoryRoles} />}>
               <Route path="payments" element={<PaymentsPage />} />
               <Route path="payments/:paymentId" element={<PaymentDetailsPage />} />
+            </Route>
+            <Route element={<PermissionRoute allow={bankingPermissions} roles={financeDirectoryRoles} />}>
+              <Route path="banking" element={<BankingPage />} />
             </Route>
             <Route element={<PermissionRoute allow={receiptPermissions} roles={financeDirectoryRoles} />}>
               <Route path="receipts" element={<ReceiptsPage />} />

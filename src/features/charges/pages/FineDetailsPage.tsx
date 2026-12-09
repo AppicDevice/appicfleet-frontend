@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { PERMISSIONS, chargesDirectoryRoles } from '@/app/router/access'
 import { useAppSelector } from '@/app/hooks'
 import { QueryState } from '@/components/feedback/QueryState'
@@ -40,6 +40,10 @@ export function FineDetailsPage() {
           <PageHeader
             title={fine.documentNumber ?? fine.externalReference}
             description={fine.description}
+            back={{
+              to: appConfig.routes.fines,
+              label: t('common.backTo', { name: t('navigation.fines') }),
+            }}
             action={
               <div className="flex flex-wrap gap-2">
                 {['imported', 'pending_review'].includes(fine.status) && (can(PERMISSIONS.fineReview) || roleOk) ? (
@@ -69,7 +73,6 @@ export function FineDetailsPage() {
                     {t('charges.actions.waive')}
                   </Button>
                 ) : null}
-                <Link to={appConfig.routes.fines} className="text-brand self-center text-sm font-medium">{t('common.back')}</Link>
               </div>
             }
           />

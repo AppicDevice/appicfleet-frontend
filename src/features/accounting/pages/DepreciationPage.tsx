@@ -7,7 +7,7 @@ import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { buttonClassName } from '@/components/ui/buttonStyles'
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable'
-import { Select } from '@/components/ui/Input'
+import { Input, Select } from '@/components/ui/Input'
 import { appConfig } from '@/config/app.config'
 import {
   useCreateFixedAssetMutation,
@@ -59,6 +59,16 @@ export function DepreciationPage() {
   const [selectedId, setSelectedId] = useState('')
   const [preview, setPreview] = useState<Record<string, unknown>>()
   const [error, setError] = useState<string>()
+  const [showCreateForm, setShowCreateForm] = useState(false)
+  const [assetForm, setAssetForm] = useState({
+    assetNumber: '',
+    name: '',
+    cost: '',
+    residualValue: '0.00',
+    usefulLifeMonths: '60',
+    method: 'STRAIGHT_LINE',
+    availableForUseDate: new Date().toISOString().slice(0, 10),
+  })
   const canManage = can(PERMISSIONS.accountingManageAssets)
 
   const query = useGetFixedAssetsQuery(
@@ -98,9 +108,22 @@ export function DepreciationPage() {
     },
   ]
 
-  async function createSample() {
+  async function submitAsset() {
     if (!legalEntityId || !branchId) {
       setError(t('accounting.depreciation.entityBranchRequired'))
+      return
+    }
+    if (
+      !assetForm.assetNumber.trim() ||
+      !assetForm.name.trim() ||
+      !assetForm.cost ||
+      !assetForm.residualValue ||
+      !assetForm.availableForUseDate ||
+      !Number.isInteger(Number(assetForm.usefulLifeMonths)) ||
+      Number(assetForm.usefulLifeMonths) < 1 ||
+      Number(assetForm.usefulLifeMonths) > 600
+    ) {
+      setError(t('accounting.depreciation.requiredFields'))
       return
     }
     setError(undefined)
@@ -109,16 +132,26 @@ export function DepreciationPage() {
         organizationId: organizationScope.organizationId,
         legalEntityId,
         branchId,
-        assetNumber: `FA-${Date.now().toString().slice(-6)}`,
-        name: 'Demo vehicle asset',
-        cost: '60000.00',
-        residualValue: '6000.00',
-        usefulLifeMonths: 60,
-        method: 'STRAIGHT_LINE',
-        availableForUseDate: new Date().toISOString(),
+        assetNumber: assetForm.assetNumber.trim(),
+        name: assetForm.name.trim(),
+        cost: assetForm.cost,
+        residualValue: assetForm.residualValue,
+        usefulLifeMonths: Number(assetForm.usefulLifeMonths),
+        method: assetForm.method,
+        availableForUseDate: new Date(`${assetForm.availableForUseDate}T00:00:00.000Z`).toISOString(),
         activate: true,
       }).unwrap()
       setSelectedId(String(created.id))
+      setAssetForm({
+        assetNumber: '',
+        name: '',
+        cost: '',
+        residualValue: '0.00',
+        usefulLifeMonths: '60',
+        method: 'STRAIGHT_LINE',
+        availableForUseDate: new Date().toISOString().slice(0, 10),
+      })
+      setShowCreateForm(false)
     } catch (err) {
       setError(normalizeApiError(err).message)
     }
@@ -156,8 +189,8 @@ export function DepreciationPage() {
               {t('accounting.overview.links.journals')}
             </Link>
             {canManage ? (
-              <Button type="button" disabled={createState.isLoading} onClick={() => void createSample()}>
-                {t('accounting.depreciation.createSample')}
+              <Button type="button" onClick={() => setShowCreateForm((current) => !current)}>
+                {showCreateForm ? t('common.cancel') : t('accounting.depreciation.createAsset')}
               </Button>
             ) : null}
           </div>
@@ -183,6 +216,70 @@ export function DepreciationPage() {
       </div>
 
       {error ? <Alert tone="danger">{error}</Alert> : null}
+      {showCreateForm && canManage ? (
+        <section className="border-line bg-surface grid gap-3 rounded-xl border p-4 md:grid-cols-2 xl:grid-cols-3">
+          <Input
+            label={t('accounting.depreciation.assetNumber')}
+            value={assetForm.assetNumber}
+            onChange={(event) => setAssetForm((current) => ({ ...current, assetNumber: event.target.value }))}
+            maxLength={40}
+            required
+          />
+          <Input
+            label={t('accounting.fields.name')}
+            value={assetForm.name}
+            onChange={(event) => setAssetForm((current) => ({ ...current, name: event.target.value }))}
+            maxLength={200}
+            required
+          />
+          <Input
+            label={t('accounting.depreciation.cost')}
+            value={assetForm.cost}
+            onChange={(event) => setAssetForm((current) => ({ ...current, cost: event.target.value }))}
+            inputMode="decimal"
+            dir="ltr"
+            required
+          />
+          <Input
+            label={t('accounting.depreciation.residual')}
+            value={assetForm.residualValue}
+            onChange={(event) => setAssetForm((current) => ({ ...current, residualValue: event.target.value }))}
+            inputMode="decimal"
+            dir="ltr"
+            required
+          />
+          <Input
+            label={t('accounting.depreciation.usefulLife')}
+            type="number"
+            min={1}
+            max={600}
+            value={assetForm.usefulLifeMonths}
+            onChange={(event) => setAssetForm((current) => ({ ...current, usefulLifeMonths: event.target.value }))}
+            required
+          />
+          <Select
+            label={t('accounting.depreciation.method')}
+            value={assetForm.method}
+            onChange={(event) => setAssetForm((current) => ({ ...current, method: event.target.value }))}
+            options={[
+              { value: 'STRAIGHT_LINE', label: t('accounting.depreciation.straightLine') },
+              { value: 'DECLINING_BALANCE', label: t('accounting.depreciation.decliningBalance') },
+            ]}
+          />
+          <Input
+            label={t('accounting.depreciation.availableForUseDate')}
+            type="date"
+            value={assetForm.availableForUseDate}
+            onChange={(event) => setAssetForm((current) => ({ ...current, availableForUseDate: event.target.value }))}
+            required
+          />
+          <div className="md:col-span-2 xl:col-span-3">
+            <Button type="button" disabled={createState.isLoading} onClick={() => void submitAsset()}>
+              {t('accounting.depreciation.createAsset')}
+            </Button>
+          </div>
+        </section>
+      ) : null}
 
       <QueryState
         data={query.data}

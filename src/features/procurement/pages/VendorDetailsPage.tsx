@@ -52,6 +52,10 @@ export function VendorDetailsPage() {
           <PageHeader
             title={vendor.name}
             description={vendor.vendorCode}
+            back={{
+              to: appConfig.routes.vendors,
+              label: t('common.backTo', { name: t('navigation.vendors') }),
+            }}
             action={
               <div className="flex flex-wrap gap-2">
                 <Link
@@ -71,12 +75,6 @@ export function VendorDetailsPage() {
                     {t('common.delete')}
                   </Button>
                 ) : null}
-                <Link
-                  to={appConfig.routes.vendors}
-                  className="text-brand self-center text-sm font-medium"
-                >
-                  {t('common.back')}
-                </Link>
               </div>
             }
           />

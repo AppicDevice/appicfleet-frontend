@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -55,14 +55,10 @@ export function UserDetailsPage() {
       <PageHeader
         title={query.data?.name ?? t('users.detail.title')}
         description={t('users.detail.description')}
-        action={
-          <Link
-            to={appConfig.routes.users}
-            className="text-brand hover:text-brand-strong text-sm font-medium"
-          >
-            {t('users.detail.back')}
-          </Link>
-        }
+        back={{
+          to: appConfig.routes.users,
+          label: t('common.backTo', { name: t('navigation.users') }),
+        }}
       />
       {query.isLoading ? <LoadingState label={t('users.detail.loading')} /> : null}
       {query.error ? <ErrorState error={query.error} onRetry={query.refetch} /> : null}

@@ -96,6 +96,10 @@ export function BookingDetailsPage() {
           <PageHeader
             title={row.bookingNumber}
             description={row.customerDisplayName}
+            back={{
+              to: appConfig.routes.bookings,
+              label: t('common.backTo', { name: t('navigation.bookings') }),
+            }}
             action={
               <div className="flex flex-wrap gap-2">
                 {row.status === 'draft' && canUpdate ? (

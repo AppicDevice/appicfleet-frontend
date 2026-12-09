@@ -1,4 +1,4 @@
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable'
@@ -40,7 +40,10 @@ export function ChargeImportDetailsPage() {
           <PageHeader
             title={batch.documentNumber ?? batch.id}
             description={batch.fileName}
-            action={<Link to={appConfig.routes.chargeImports} className="text-brand text-sm font-medium">{t('common.back')}</Link>}
+            back={{
+              to: appConfig.routes.chargeImports,
+              label: t('common.backTo', { name: t('navigation.chargeImports') }),
+            }}
           />
           <div className="grid gap-4 md:grid-cols-4">
             <div><p className="text-muted text-sm">{t('common.status')}</p><StatusBadge value={batch.status} options={options.importStatusOptions} /></div>

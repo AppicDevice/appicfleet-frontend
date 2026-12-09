@@ -1,4 +1,4 @@
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Alert } from '@/components/ui/Alert'
@@ -30,11 +30,10 @@ export function DepositDetailsPage() {
           <PageHeader
             title={deposit.depositNumber}
             description={deposit.customerName}
-            action={
-              <Link to={appConfig.routes.deposits} className="text-brand text-sm font-medium">
-                {t('common.back')}
-              </Link>
-            }
+            back={{
+              to: appConfig.routes.deposits,
+              label: t('common.backTo', { name: t('navigation.deposits') }),
+            }}
           />
           <StatusBadge value={deposit.status} options={options.depositStatusOptions} />
           {deposit.liabilityKind === 'waiver' ? (
@@ -66,6 +65,20 @@ export function DepositDetailsPage() {
               </dd>
             </div>
           </dl>
+          <section className="space-y-2">
+            <h2 className="text-lg font-semibold">{t('finance.sections.accounting')}</h2>
+            {deposit.accountingJournalId ? (
+              <Link
+                to={`${appConfig.routes.accountingJournals}/${deposit.accountingJournalId}`}
+                className="text-brand text-sm font-medium"
+                dir="ltr"
+              >
+                {t('finance.accountingLink.openJournal')}
+              </Link>
+            ) : (
+              <p className="text-muted text-sm">{t('finance.accountingLink.notLinked')}</p>
+            )}
+          </section>
           <section className="space-y-2">
             <h2 className="text-lg font-semibold">{t('finance.sections.timeline')}</h2>
             <ul className="space-y-2">

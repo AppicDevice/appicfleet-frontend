@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Breadcrumbs } from '@/components/layout/Breadcrumbs'
+import { BackLink } from '@/components/navigation/BackLink'
 import { cn } from '@/utils/cn'
 
 export function PageHeader({
@@ -8,7 +8,7 @@ export function PageHeader({
   action,
   secondaryActions,
   status,
-  showBreadcrumbs = true,
+  back,
   className,
 }: {
   title: string
@@ -16,12 +16,13 @@ export function PageHeader({
   action?: ReactNode
   secondaryActions?: ReactNode
   status?: ReactNode
-  showBreadcrumbs?: boolean
+  /** Vehicle-style arrow back link shown above the title on detail/sub pages. */
+  back?: { to: string; label: string }
   className?: string
 }) {
   return (
     <header className={cn('grid gap-3', className)}>
-      {showBreadcrumbs ? <Breadcrumbs /> : null}
+      {back ? <BackLink to={back.to} label={back.label} /> : null}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">

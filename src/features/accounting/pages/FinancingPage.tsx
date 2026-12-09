@@ -68,6 +68,24 @@ export function FinancingPage() {
   const [paymentAmount, setPaymentAmount] = useState('1000.00')
   const [preview, setPreview] = useState<Record<string, unknown>>()
   const [error, setError] = useState<string>()
+  const [success, setSuccess] = useState<string>()
+  const [showAgreementForm, setShowAgreementForm] = useState(false)
+  const [showInvestorForm, setShowInvestorForm] = useState(false)
+  const [agreementForm, setAgreementForm] = useState({
+    agreementNumber: '',
+    agreementType: 'FINANCED',
+    legalOwnerName: '',
+    counterpartyName: '',
+    principal: '',
+    interestRatePercent: '0.00',
+    installmentCount: '48',
+    startsOn: new Date().toISOString().slice(0, 10),
+  })
+  const [investorForm, setInvestorForm] = useState({
+    investorName: '',
+    investorReference: '',
+    sharePercent: '',
+  })
   const canManage = can(PERMISSIONS.accountingManageFinancing)
 
   const agreementsQuery = useGetFinanceAgreementsQuery(
@@ -139,47 +157,81 @@ export function FinancingPage() {
     { id: 'status', header: t('common.status'), cell: (row) => row.status },
   ]
 
-  async function createSampleAgreement() {
+  async function submitAgreement() {
     if (!legalEntityId || !branchId) {
       setError(t('accounting.financing.entityBranchRequired'))
       return
     }
+    if (
+      !agreementForm.agreementNumber.trim() ||
+      !agreementForm.legalOwnerName.trim() ||
+      !agreementForm.principal ||
+      !agreementForm.startsOn ||
+      !Number.isInteger(Number(agreementForm.installmentCount)) ||
+      Number(agreementForm.installmentCount) < 1 ||
+      Number(agreementForm.installmentCount) > 600
+    ) {
+      setError(t('accounting.financing.requiredFields'))
+      return
+    }
     setError(undefined)
+    setSuccess(undefined)
     try {
       const created = await createAgreement({
         organizationId: organizationScope.organizationId,
         legalEntityId,
         branchId,
-        agreementNumber: `FA-${Date.now().toString().slice(-6)}`,
-        agreementType: 'FINANCED',
-        legalOwnerName: 'Demo Finance Co',
-        counterpartyName: 'Fleet Ops',
-        principal: '50000.00',
-        interestRatePercent: '1.00',
-        installmentCount: 48,
-        startsOn: new Date().toISOString(),
+        agreementNumber: agreementForm.agreementNumber.trim(),
+        agreementType: agreementForm.agreementType,
+        legalOwnerName: agreementForm.legalOwnerName.trim(),
+        counterpartyName: agreementForm.counterpartyName.trim() || undefined,
+        principal: agreementForm.principal,
+        interestRatePercent: agreementForm.interestRatePercent,
+        installmentCount: Number(agreementForm.installmentCount),
+        startsOn: new Date(`${agreementForm.startsOn}T00:00:00.000Z`).toISOString(),
         activate: true,
       }).unwrap()
       setSelectedId(String(created.id))
+      setAgreementForm({
+        agreementNumber: '',
+        agreementType: 'FINANCED',
+        legalOwnerName: '',
+        counterpartyName: '',
+        principal: '',
+        interestRatePercent: '0.00',
+        installmentCount: '48',
+        startsOn: new Date().toISOString().slice(0, 10),
+      })
+      setShowAgreementForm(false)
+      setSuccess(t('accounting.financing.agreementCreated'))
     } catch (err) {
       setError(normalizeApiError(err).message)
     }
   }
 
-  async function createSampleInvestor() {
+  async function submitInvestor() {
     if (!legalEntityId || !branchId) {
       setError(t('accounting.financing.entityBranchRequired'))
       return
     }
+    if (!investorForm.investorName.trim() || !investorForm.sharePercent) {
+      setError(t('accounting.financing.requiredFields'))
+      return
+    }
     setError(undefined)
+    setSuccess(undefined)
     try {
       await createInvestor({
         organizationId: organizationScope.organizationId,
         legalEntityId,
         branchId,
-        investorName: 'Demo Investor',
-        sharePercent: '25.00',
+        investorName: investorForm.investorName.trim(),
+        investorReference: investorForm.investorReference.trim() || undefined,
+        sharePercent: investorForm.sharePercent,
       }).unwrap()
+      setInvestorForm({ investorName: '', investorReference: '', sharePercent: '' })
+      setShowInvestorForm(false)
+      setSuccess(t('accounting.financing.investorCreated'))
     } catch (err) {
       setError(normalizeApiError(err).message)
     }
@@ -188,6 +240,7 @@ export function FinancingPage() {
   async function runPreview() {
     if (!selected) return
     setError(undefined)
+    setSuccess(undefined)
     try {
       setPreview(await loadPreview({ id: selected.id, paymentAmount }).unwrap())
     } catch (err) {
@@ -198,6 +251,7 @@ export function FinancingPage() {
   async function runPayment() {
     if (!selected) return
     setError(undefined)
+    setSuccess(undefined)
     try {
       await recordPayment({
         id: selected.id,
@@ -221,16 +275,15 @@ export function FinancingPage() {
             </Link>
             {canManage ? (
               <>
-                <Button type="button" disabled={createState.isLoading} onClick={() => void createSampleAgreement()}>
-                  {t('accounting.financing.createAgreement')}
+                <Button type="button" onClick={() => setShowAgreementForm((current) => !current)}>
+                  {showAgreementForm ? t('common.cancel') : t('accounting.financing.createAgreement')}
                 </Button>
                 <Button
                   type="button"
                   variant="secondary"
-                  disabled={investorState.isLoading}
-                  onClick={() => void createSampleInvestor()}
+                  onClick={() => setShowInvestorForm((current) => !current)}
                 >
-                  {t('accounting.financing.createInvestor')}
+                  {showInvestorForm ? t('common.cancel') : t('accounting.financing.createInvestor')}
                 </Button>
               </>
             ) : null}
@@ -257,6 +310,110 @@ export function FinancingPage() {
       </div>
 
       {error ? <Alert tone="danger">{error}</Alert> : null}
+      {success ? <Alert tone="success">{success}</Alert> : null}
+      {showAgreementForm && canManage ? (
+        <section className="border-line bg-surface grid gap-3 rounded-xl border p-4 md:grid-cols-2 xl:grid-cols-3">
+          <Input
+            label={t('accounting.financing.agreementNumber')}
+            value={agreementForm.agreementNumber}
+            onChange={(event) => setAgreementForm((current) => ({ ...current, agreementNumber: event.target.value }))}
+            maxLength={40}
+            required
+          />
+          <Select
+            label={t('accounting.financing.agreementType')}
+            value={agreementForm.agreementType}
+            onChange={(event) => setAgreementForm((current) => ({ ...current, agreementType: event.target.value }))}
+            options={[
+              { value: 'OWNED', label: t('accounting.financing.types.owned') },
+              { value: 'BORROWED', label: t('accounting.financing.types.borrowed') },
+              { value: 'FINANCED', label: t('accounting.financing.types.financed') },
+              { value: 'LEASED', label: t('accounting.financing.types.leased') },
+              { value: 'INVESTOR', label: t('accounting.financing.types.investor') },
+            ]}
+          />
+          <Input
+            label={t('accounting.financing.legalOwner')}
+            value={agreementForm.legalOwnerName}
+            onChange={(event) => setAgreementForm((current) => ({ ...current, legalOwnerName: event.target.value }))}
+            maxLength={200}
+            required
+          />
+          <Input
+            label={t('accounting.financing.counterparty')}
+            value={agreementForm.counterpartyName}
+            onChange={(event) => setAgreementForm((current) => ({ ...current, counterpartyName: event.target.value }))}
+            maxLength={200}
+          />
+          <Input
+            label={t('accounting.financing.principal')}
+            value={agreementForm.principal}
+            onChange={(event) => setAgreementForm((current) => ({ ...current, principal: event.target.value }))}
+            inputMode="decimal"
+            dir="ltr"
+            required
+          />
+          <Input
+            label={t('accounting.financing.interestRatePercent')}
+            value={agreementForm.interestRatePercent}
+            onChange={(event) => setAgreementForm((current) => ({ ...current, interestRatePercent: event.target.value }))}
+            inputMode="decimal"
+            dir="ltr"
+            required
+          />
+          <Input
+            label={t('accounting.financing.installmentCount')}
+            type="number"
+            min={1}
+            max={600}
+            value={agreementForm.installmentCount}
+            onChange={(event) => setAgreementForm((current) => ({ ...current, installmentCount: event.target.value }))}
+            required
+          />
+          <Input
+            label={t('accounting.financing.startsOn')}
+            type="date"
+            value={agreementForm.startsOn}
+            onChange={(event) => setAgreementForm((current) => ({ ...current, startsOn: event.target.value }))}
+            required
+          />
+          <div className="md:col-span-2 xl:col-span-3">
+            <Button type="button" disabled={createState.isLoading} onClick={() => void submitAgreement()}>
+              {t('accounting.financing.createAgreement')}
+            </Button>
+          </div>
+        </section>
+      ) : null}
+      {showInvestorForm && canManage ? (
+        <section className="border-line bg-surface grid gap-3 rounded-xl border p-4 md:grid-cols-2 xl:grid-cols-4">
+          <Input
+            label={t('accounting.financing.investorName')}
+            value={investorForm.investorName}
+            onChange={(event) => setInvestorForm((current) => ({ ...current, investorName: event.target.value }))}
+            maxLength={200}
+            required
+          />
+          <Input
+            label={t('accounting.financing.investorReference')}
+            value={investorForm.investorReference}
+            onChange={(event) => setInvestorForm((current) => ({ ...current, investorReference: event.target.value }))}
+            maxLength={80}
+          />
+          <Input
+            label={t('accounting.financing.sharePercent')}
+            value={investorForm.sharePercent}
+            onChange={(event) => setInvestorForm((current) => ({ ...current, sharePercent: event.target.value }))}
+            inputMode="decimal"
+            dir="ltr"
+            required
+          />
+          <div className="flex items-end">
+            <Button type="button" disabled={investorState.isLoading} onClick={() => void submitInvestor()}>
+              {t('accounting.financing.createInvestor')}
+            </Button>
+          </div>
+        </section>
+      ) : null}
 
       <QueryState
         data={agreementsQuery.data}

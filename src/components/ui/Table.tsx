@@ -22,9 +22,22 @@ export function Table({
   )
 }
 
-export function THead({ children }: { children: ReactNode }) {
+export function THead({
+  children,
+  variant = 'default',
+}: {
+  children: ReactNode
+  variant?: 'default' | 'fleet'
+}) {
   return (
-    <thead className="border-line text-muted border-b text-xs tracking-wide uppercase">
+    <thead
+      className={cn(
+        'text-xs tracking-wide uppercase',
+        variant === 'fleet'
+          ? 'bg-brand text-white'
+          : 'border-line text-muted border-b',
+      )}
+    >
       {children}
     </thead>
   )
@@ -38,9 +51,23 @@ export function TR({ children }: { children: ReactNode }) {
   return <tr>{children}</tr>
 }
 
-export function TH({ children, className }: { children: ReactNode; className?: string }) {
+export function TH({
+  children,
+  className,
+  variant = 'default',
+}: {
+  children: ReactNode
+  className?: string
+  variant?: 'default' | 'fleet'
+}) {
   return (
-    <th className={cn('px-4 py-3 text-start align-middle font-medium whitespace-nowrap', className)}>
+    <th
+      className={cn(
+        'px-4 py-3 text-start align-middle font-medium whitespace-nowrap',
+        variant === 'fleet' ? 'text-white' : undefined,
+        className,
+      )}
+    >
       {children}
     </th>
   )

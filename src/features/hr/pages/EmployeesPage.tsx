@@ -11,7 +11,6 @@ import { FilterDropdown } from '@/components/ui/FilterDropdown'
 import { Pagination } from '@/components/ui/Pagination'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import {
-  BuildingIcon,
   CheckCircleIcon,
   DownloadIcon,
   DriverIcon,
@@ -248,7 +247,7 @@ export function EmployeesPage() {
       >
         {(stats) => (
           <InteractiveStatCards
-            columns={5}
+            columns={4}
             items={[
               {
                 label: t('hr.employees.stats.total'),
@@ -276,13 +275,6 @@ export function EmployeesPage() {
                 icon: <UsersIcon className="size-5" />,
                 tone: 'up',
                 share: shareOf(stats.staff, stats.total),
-              },
-              {
-                label: t('hr.employees.stats.admins'),
-                value: stats.admins,
-                icon: <BuildingIcon className="size-5" />,
-                tone: 'down',
-                share: shareOf(stats.admins, stats.total),
               },
             ]}
           />

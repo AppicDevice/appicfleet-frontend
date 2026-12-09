@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useParams } from 'react-router'
+import { appConfig } from '@/config/app.config'
 import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
@@ -62,6 +63,10 @@ export function InvestorDetailsPage() {
             <PageHeader
               title={investor.displayName}
               description={investor.contactEmail}
+              back={{
+                to: appConfig.routes.investors,
+                label: t('common.backTo', { name: t('navigation.investors') }),
+              }}
               action={
                 <div className="flex flex-wrap gap-2">
                   {can(PERMISSIONS.investorsManageAccess) ? (

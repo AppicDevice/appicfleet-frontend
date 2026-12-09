@@ -38,6 +38,10 @@ export function PaymentDetailsPage() {
           <PageHeader
             title={payment.paymentNumber ?? t('finance.draftLabel')}
             description={payment.customerName}
+            back={{
+              to: appConfig.routes.payments,
+              label: t('common.backTo', { name: t('navigation.payments') }),
+            }}
             action={
               <div className="flex flex-wrap gap-2">
                 {payment.status === 'pending' && canComplete ? (
@@ -45,9 +49,6 @@ export function PaymentDetailsPage() {
                     {t('finance.actions.complete')}
                   </Button>
                 ) : null}
-                <Link to={appConfig.routes.payments} className="text-brand text-sm font-medium self-center">
-                  {t('common.back')}
-                </Link>
               </div>
             }
           />
@@ -67,6 +68,20 @@ export function PaymentDetailsPage() {
               <p dir="ltr">{payment.unallocatedAmount}</p>
             </div>
           </div>
+          <section className="space-y-2">
+            <h2 className="text-lg font-semibold">{t('finance.sections.accounting')}</h2>
+            {payment.accountingJournalId ? (
+              <Link
+                to={`${appConfig.routes.accountingJournals}/${payment.accountingJournalId}`}
+                className="text-brand text-sm font-medium"
+                dir="ltr"
+              >
+                {t('finance.accountingLink.openJournal')}
+              </Link>
+            ) : (
+              <p className="text-muted text-sm">{t('finance.accountingLink.notLinked')}</p>
+            )}
+          </section>
           <section className="space-y-2">
             <h2 className="text-lg font-semibold">{t('finance.sections.allocations')}</h2>
             <ul className="space-y-2">

@@ -1,4 +1,4 @@
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { StatusBadge } from '@/components/ui/StatusBadge'
@@ -29,11 +29,10 @@ export function ReceiptDetailsPage() {
           <PageHeader
             title={receipt.receiptNumber}
             description={receipt.customerName}
-            action={
-              <Link to={appConfig.routes.receipts} className="text-brand text-sm font-medium">
-                {t('common.back')}
-              </Link>
-            }
+            back={{
+              to: appConfig.routes.receipts,
+              label: t('common.backTo', { name: t('navigation.receipts') }),
+            }}
           />
           <div className="grid gap-4 md:grid-cols-3">
             <div>

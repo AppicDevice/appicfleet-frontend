@@ -12,6 +12,14 @@ export const invoiceSchema = z.object({
   customerId: z.string(),
   customerName: z.string().optional(),
   contractId: z.string().optional(),
+  contractNumber: z.string().optional(),
+  vehiclePlate: z.string().optional(),
+  vehicleName: z.string().optional(),
+  rentalStartsAt: iso.optional(),
+  rentalEndsAt: iso.optional(),
+  rentalDays: z.number().optional(),
+  finesTotal: money.optional(),
+  source: z.string().optional(),
   currency: z.string(),
   documentDate: iso,
   dueDate: iso,
@@ -27,6 +35,7 @@ export const invoiceSchema = z.object({
   outstandingAmount: money,
   notes: z.string().optional(),
   postedAt: iso.optional(),
+  accountingJournalId: z.string().optional(),
   createdAt: iso,
   updatedAt: iso,
 })
@@ -97,6 +106,7 @@ export const paymentSchema = z.object({
   externalReference: z.string().optional(),
   notes: z.string().optional(),
   completedAt: iso.optional(),
+  accountingJournalId: z.string().optional(),
   createdAt: iso,
   updatedAt: iso,
 })
@@ -206,6 +216,7 @@ export const depositSchema = z.object({
   heldAt: iso,
   releasedAt: iso.optional(),
   notes: z.string().optional(),
+  accountingJournalId: z.string().optional(),
   createdAt: iso,
   updatedAt: iso,
 })

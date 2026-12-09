@@ -43,6 +43,7 @@ export const API_ENDPOINTS = {
   refunds: '/refunds',
   fineTollImports: '/fine-toll-imports',
   accounting: '/accounting',
+  banking: '/banking',
   tax: '/tax',
   reporting: '',
   investors: '/investors',
