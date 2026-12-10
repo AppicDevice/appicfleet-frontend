@@ -18,7 +18,10 @@ type Props = {
   onRemove?: () => void
   onRestore?: () => void
   onDownload?: () => void
+  onOpen?: () => void
+  openLabel?: string
   downloadLoading?: boolean
+  openLoading?: boolean
 }
 
 /** Loads the stored file and shows an image thumbnail when the attachment is an image. */
@@ -34,7 +37,10 @@ export function ContractDocumentCard({
   onRemove,
   onRestore,
   onDownload,
+  onOpen,
+  openLabel,
   downloadLoading,
+  openLoading,
 }: Props) {
   const { t, tm } = useTranslation()
   const [loadContent, state] = useLazyGetContractDocumentContentQuery()
@@ -112,6 +118,11 @@ export function ContractDocumentCard({
         ) : null}
         {previewError ? <span className="text-danger text-xs">{tm(previewError)}</span> : null}
         <div className="mt-1 flex flex-wrap gap-2">
+          {canView && onOpen ? (
+            <Button type="button" size="sm" loading={openLoading} onClick={onOpen}>
+              {openLabel ?? t('contracts.agreementHistory.openPdf')}
+            </Button>
+          ) : null}
           {canView && onDownload ? (
             <Button type="button" size="sm" variant="secondary" loading={downloadLoading} onClick={onDownload}>
               {t('contracts.documents.download')}

@@ -1,4 +1,4 @@
-import { configureStore, type Action } from '@reduxjs/toolkit'
+import { configureStore, isPlain, type Action } from '@reduxjs/toolkit'
 import { setSession } from '@/features/auth/slices/authSlice'
 import { listenerMiddleware } from '@/app/listenerMiddleware'
 import { rootReducer } from '@/app/rootReducer'
@@ -6,10 +6,23 @@ import { baseApi } from '@/lib/api/baseApi'
 import { isRecord } from '@/lib/utils/typeGuards'
 import '@/app/registerFeatures'
 
+/** RTK Query caches image/PDF downloads as Blob; allow those binary values in the API cache. */
+function isSerializableStateValue(value: unknown): boolean {
+  if (typeof Blob !== 'undefined' && value instanceof Blob) return true
+  if (typeof File !== 'undefined' && value instanceof File) return true
+  return isPlain(value)
+}
+
 export const store = configureStore({
   reducer: rootReducer,
   middleware: (getDefaultMiddleware) =>
-    getDefaultMiddleware().prepend(listenerMiddleware.middleware).concat(baseApi.middleware),
+    getDefaultMiddleware({
+      serializableCheck: {
+        isSerializable: isSerializableStateValue,
+      },
+    })
+      .prepend(listenerMiddleware.middleware)
+      .concat(baseApi.middleware),
   devTools: import.meta.env.PROD
     ? false
     : {

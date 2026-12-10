@@ -206,6 +206,16 @@ export function InvoiceIcon(props: IconProps) {
   )
 }
 
+export function PdfFileIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M8 3.5h6l4 4V20a1.5 1.5 0 0 1-1.5 1.5h-8.5A1.5 1.5 0 0 1 7 20V5A1.5 1.5 0 0 1 8.5 3.5H8Z" />
+      <path d="M14 3.5V8h4.5" />
+      <path d="M9.5 13h5M9.5 16.5h3.5" />
+    </Icon>
+  )
+}
+
 export function PaymentIcon(props: IconProps) {
   return (
     <Icon {...props}>

@@ -220,10 +220,12 @@ export function ContractNrcFormDialog({ open, contract, onClose, onSubmit }: Pro
   const formId = 'nrc-contract-form'
   const vehicleOptions = [
     { value: '', label: t('contracts.form.vehiclePlaceholder') },
-    ...fleet.map((item) => ({
-      value: item.id,
-      label: `${item.plateNumber} · ${item.make} ${item.model}`,
-    })),
+    ...fleet
+      .filter((item) => !locked || item.id === form.vehicleId)
+      .map((item) => ({
+        value: item.id,
+        label: `${item.plateNumber} · ${item.make} ${item.model}`,
+      })),
     ...(form.vehicleId && !fleet.some((item) => item.id === form.vehicleId)
       ? [
           {

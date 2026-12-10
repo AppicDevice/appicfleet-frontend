@@ -125,6 +125,28 @@ export const contractDocumentSchema = z.object({
 })
 export type ContractDocument = z.infer<typeof contractDocumentSchema>
 
+export const contractDamageSchema = z.object({
+  id: z.string(),
+  direction: z.string(),
+  partType: z.string(),
+  description: z.string(),
+  originalFilename: z.string(),
+  byteSize: z.number(),
+  mimeType: z.string(),
+  createdAt: z.string(),
+})
+export type ContractDamage = z.infer<typeof contractDamageSchema>
+
+export const agreementHistorySchema = z.object({
+  id: z.string(),
+  reason: z.string(),
+  originalFilename: z.string(),
+  byteSize: z.number(),
+  mimeType: z.string(),
+  createdAt: z.string(),
+})
+export type AgreementHistoryEntry = z.infer<typeof agreementHistorySchema>
+
 const assignmentSchema = z.object({
   id: z.string(),
   vehicleId: z.string(),
@@ -140,6 +162,8 @@ const assignmentSchema = z.object({
 
 export const contractDetailSchema = contractSchema.extend({
   documents: z.array(contractDocumentSchema).default([]),
+  damages: z.array(contractDamageSchema).default([]),
+  agreementHistory: z.array(agreementHistorySchema).default([]),
   settlements: z.array(contractSettlementSchema).default([]),
   assignments: z.array(assignmentSchema),
   charges: z.array(chargeSchema),

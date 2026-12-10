@@ -3,9 +3,11 @@ import { appConfig } from '@/config/app.config'
 import { API_ENDPOINTS } from '@/config/constants'
 import {
   contractClosureBundleSchema,
+  contractDamageSchema,
   contractDetailSchema,
   contractDocumentSchema,
   contractSchema,
+  type ContractDamage,
   contractSettlementSchema,
   contractStatsSchema,
   quoteSchema,
@@ -287,6 +289,42 @@ export const contractsApi = baseApi.injectEndpoints({
         parseResource(z.object({ id: z.string() }), response, LOAD_ERROR),
       invalidatesTags: (_result, _error, { id }) => invalidates(id),
     }),
+    createContractDamage: builder.mutation<
+      ContractDamage,
+      {
+        id: string
+        body: {
+          direction: string
+          partType: string
+          description: string
+          filename: string
+          mimeType: 'image/jpeg' | 'image/png' | 'image/webp'
+          contentBase64: string
+        }
+      }
+    >({
+      query: ({ id, body }) => ({ url: url(id, '/damages'), method: 'POST', body }),
+      transformResponse: (response: unknown) => parseResource(contractDamageSchema, response, LOAD_ERROR),
+      invalidatesTags: (_result, _error, { id }) => invalidates(id),
+    }),
+    getContractDamageContent: builder.query<Blob, { id: string; damageId: string }>({
+      query: ({ id, damageId }) => ({
+        url: url(id, `/damages/${encodeURIComponent(damageId)}/content`),
+        responseHandler: async (response) => {
+          if (!response.ok) throw new Error(`Contract damage request failed (${response.status})`)
+          return response.blob()
+        },
+      }),
+    }),
+    getAgreementHistoryContent: builder.query<Blob, { id: string; historyId: string }>({
+      query: ({ id, historyId }) => ({
+        url: url(id, `/agreement-history/${encodeURIComponent(historyId)}/content`),
+        responseHandler: async (response) => {
+          if (!response.ok) throw new Error(`Agreement history request failed (${response.status})`)
+          return response.blob()
+        },
+      }),
+    }),
     getContractClosure: builder.query<ContractClosureBundle, string>({
       query: (id) => url(id, '/closure'),
       transformResponse: (response: unknown) =>
@@ -318,6 +356,9 @@ export const {
   useUploadContractDocumentMutation,
   useLazyGetContractDocumentContentQuery,
   useDeleteContractDocumentMutation,
+  useCreateContractDamageMutation,
+  useLazyGetContractDamageContentQuery,
+  useLazyGetAgreementHistoryContentQuery,
   useGetContractClosureQuery,
   useIssueFinalStatementMutation,
 } = contractsApi

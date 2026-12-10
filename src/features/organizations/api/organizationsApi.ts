@@ -2,7 +2,7 @@ import { API_ENDPOINTS } from '@/config/constants'
 import {
   organizationResponseSchema,
   type Organization,
-  type OrganizationFormValues,
+  type OrganizationCreateBody,
   type OrganizationListQuery,
   type OrganizationUpdateBody,
 } from '@/features/organizations/schemas/organization.schema'
@@ -36,11 +36,26 @@ export const organizationsApi = baseApi.injectEndpoints({
         parseResource(organizationResponseSchema, response, LOAD_ERROR),
       providesTags: (_result, _error, id) => [{ type: 'Organization', id }],
     }),
-    createOrganization: builder.mutation<Organization, OrganizationFormValues>({
+    getOrganizationPdfImage: builder.query<Blob, { id: string; slot: 'header' | 'footer' }>({
+      query: ({ id, slot }) => ({
+        url: `${API_ENDPOINTS.organizations}/${encodeURIComponent(id)}/pdf-branding/${slot}`,
+        responseHandler: async (response) => {
+          if (!response.ok) throw new Error(`Organization branding image request failed (${response.status})`)
+          return response.blob()
+        },
+      }),
+      providesTags: (_result, _error, { id, slot }) => [{ type: 'Organization', id: `${id}:pdf-${slot}` }],
+    }),
+    createOrganization: builder.mutation<Organization, OrganizationCreateBody>({
       query: (body) => ({
         url: API_ENDPOINTS.organizations,
         method: 'POST',
-        body: { name: body.name.trim(), code: body.code.trim(), status: body.status },
+        body: {
+          name: body.name.trim(),
+          code: body.code.trim(),
+          status: body.status,
+          pdfBranding: body.pdfBranding,
+        },
       }),
       transformResponse: (response: unknown) =>
         parseResource(organizationResponseSchema, response, LOAD_ERROR),
@@ -62,8 +77,9 @@ export const organizationsApi = baseApi.injectEndpoints({
           ? []
           : [
               { type: 'Organization', id: argument.id },
+              { type: 'Organization', id: `${argument.id}:pdf-header` },
+              { type: 'Organization', id: `${argument.id}:pdf-footer` },
               { type: 'Organizations', id: 'LIST' },
-              // The profile embeds the organization name.
               'Auth',
             ],
     }),
@@ -73,6 +89,7 @@ export const organizationsApi = baseApi.injectEndpoints({
 export const {
   useGetOrganizationsQuery,
   useGetOrganizationQuery,
+  useGetOrganizationPdfImageQuery,
   useCreateOrganizationMutation,
   useUpdateOrganizationMutation,
 } = organizationsApi

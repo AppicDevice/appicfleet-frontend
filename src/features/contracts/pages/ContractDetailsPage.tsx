@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { PERMISSIONS, contractDirectoryRoles, financeDirectoryRoles } from '@/app/router/access'
 import { useAppSelector } from '@/app/hooks'
@@ -6,27 +6,33 @@ import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
-import { Input } from '@/components/ui/Input'
+import { Input, Select } from '@/components/ui/Input'
+import { Menu, MenuItem } from '@/components/ui/Menu'
 import { Modal } from '@/components/ui/Modal'
 import { StatusBadge } from '@/components/ui/StatusBadge'
+import { API_MAX_PAGE_SIZE } from '@/config/constants'
 import { appConfig } from '@/config/app.config'
 import { hasAnyRole } from '@/features/auth/access'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
+import { PdfFileIcon } from '@/components/ui/icons'
 import {
   useContractActionMutation,
   useGetContractQuery,
   useIssueFinalStatementMutation,
+  useLazyGetAgreementHistoryContentQuery,
   useLazyGetContractDocumentContentQuery,
   useUpdateContractMutation,
 } from '@/features/contracts/api/contractsApi'
 import { useGetInvoicesQuery } from '@/features/finance/api/financeApi'
 import { ContractB2bFormDialog } from '@/features/contracts/components/ContractB2bFormDialog'
+import { ContractDamageCard } from '@/features/contracts/components/ContractDamageCard'
 import { ContractDocumentCard } from '@/features/contracts/components/ContractDocumentCard'
 import { ContractFormDialog } from '@/features/contracts/components/ContractFormDialog'
 import { ContractLpoFormDialog } from '@/features/contracts/components/ContractLpoFormDialog'
 import { ContractLpoSummary } from '@/features/contracts/components/ContractLpoSummary'
 import { ContractNrcFormDialog } from '@/features/contracts/components/ContractNrcFormDialog'
 import { ContractNrcSummary } from '@/features/contracts/components/ContractNrcSummary'
+import { ContractUpdateDialog } from '@/features/contracts/components/ContractUpdateDialog'
 import { useContractOptions } from '@/features/contracts/hooks/useContractOptions'
 import type { ContractWriteBody } from '@/features/contracts/schemas/contract.schema'
 import {
@@ -38,6 +44,7 @@ import {
 } from '@/features/contracts/utils/contractTypeGuards'
 import { formatInZone } from '@/features/bookings/utils/zonedTime'
 import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
+import { useGetVehiclesQuery } from '@/features/vehicles/api/vehiclesApi'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation, type MessageKey } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
@@ -64,6 +71,7 @@ export function ContractDetailsPage() {
   const [error, setError] = useState<string>()
   const [documentError, setDocumentError] = useState<string>()
   const [editing, setEditing] = useState(false)
+  const [updatingContract, setUpdatingContract] = useState(false)
   const [dialog, setDialog] = useState<'cancel' | 'extend' | 'replace' | 'handover' | 'return' | 'amend' | 'sign' | 'terms' | null>(null)
   const [reason, setReason] = useState('')
   const [extra, setExtra] = useState('')
@@ -71,7 +79,35 @@ export function ContractDetailsPage() {
   const [fuel, setFuel] = useState('50')
   const [replaceKind, setReplaceKind] = useState<'temporary' | 'permanent'>('permanent')
   const [downloadDocument, downloadState] = useLazyGetContractDocumentContentQuery()
+  const [downloadAgreementPdf, agreementPdfState] = useLazyGetAgreementHistoryContentQuery()
+  const [historyError, setHistoryError] = useState<string>()
+  const [openingHistoryId, setOpeningHistoryId] = useState<string>()
+  const [openingDocumentId, setOpeningDocumentId] = useState<string>()
   const row = query.data
+  const replacementVehiclesQuery = useGetVehiclesQuery(
+    {
+      page: 1,
+      pageSize: API_MAX_PAGE_SIZE,
+      organizationId: row?.organizationId || undefined,
+      status: 'available',
+      sort: 'plateNumber',
+      order: 'asc',
+    },
+    { skip: dialog !== 'replace' || !row?.organizationId },
+  )
+  const replacementVehicleOptions = useMemo(() => {
+    const currentId = row?.currentVehicleId
+    const items = (replacementVehiclesQuery.data?.items ?? []).filter(
+      (vehicle) => vehicle.id !== currentId,
+    )
+    return [
+      { value: '', label: t('contracts.form.vehiclePlaceholder') },
+      ...items.map((vehicle) => ({
+        value: vehicle.id,
+        label: `${vehicle.plateNumber} · ${vehicle.make} ${vehicle.model}`.trim(),
+      })),
+    ]
+  }, [replacementVehiclesQuery.data?.items, row?.currentVehicleId, t])
   useDocumentTitle(row?.contractNumber ?? t('contracts.title'))
   const zone = branches.items.find((branch) => branch.id === row?.branchId)?.timezone || 'UTC'
   const staff = hasAnyRole(roles, contractDirectoryRoles)
@@ -113,6 +149,36 @@ export function ContractDetailsPage() {
     }
   }
 
+  async function openDocumentPdf(attachment: NonNullable<typeof row>['documents'][number]) {
+    setDocumentError(undefined)
+    setOpeningDocumentId(attachment.id)
+    try {
+      const blob = await downloadDocument({ id: contractId, documentId: attachment.id }).unwrap()
+      const objectUrl = URL.createObjectURL(blob)
+      window.open(objectUrl, '_blank', 'noopener,noreferrer')
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000)
+    } catch (caught) {
+      setDocumentError(normalizeApiError(caught).message)
+    } finally {
+      setOpeningDocumentId(undefined)
+    }
+  }
+
+  async function openAgreementPdf(historyId: string) {
+    setHistoryError(undefined)
+    setOpeningHistoryId(historyId)
+    try {
+      const blob = await downloadAgreementPdf({ id: contractId, historyId }).unwrap()
+      const objectUrl = URL.createObjectURL(blob)
+      window.open(objectUrl, '_blank', 'noopener,noreferrer')
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000)
+    } catch (caught) {
+      setHistoryError(normalizeApiError(caught).message)
+    } finally {
+      setOpeningHistoryId(undefined)
+    }
+  }
+
   return (
     <QueryState
       data={query.data}
@@ -134,17 +200,6 @@ export function ContractDetailsPage() {
             }}
             action={
               <div className="flex flex-wrap gap-2">
-                {linkedInvoice ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() =>
-                      navigate(`${appConfig.routes.invoices}/${encodeURIComponent(linkedInvoice.id)}`)
-                    }
-                  >
-                    {t('contracts.actions.viewInvoice')}
-                  </Button>
-                ) : null}
                 {(isLeaseFormContractType(contract.type) ||
                   isLpoFormContractType(contract.type) ||
                   isNrcFormContractType(contract.type)) &&
@@ -163,7 +218,21 @@ export function ContractDetailsPage() {
                 {contract.status === 'suspended' && staff ? <Button type="button" onClick={() => void run('/resume')}>{t('contracts.actions.resume')}</Button> : null}
                 {contract.status === 'active' && staff ? <Button type="button" variant="secondary" onClick={() => setDialog('extend')}>{t('contracts.actions.extend')}</Button> : null}
                 {contract.status === 'active' && can(PERMISSIONS.contractAmendPricing) ? <Button type="button" variant="secondary" onClick={() => setDialog('amend')}>{t('contracts.actions.amend')}</Button> : null}
-                {contract.status === 'active' && staff ? <Button type="button" variant="secondary" onClick={() => setDialog('replace')}>{t('contracts.actions.replace')}</Button> : null}
+                {contract.status === 'active' && staff ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      setExtra('')
+                      setReason('')
+                      setMileage(contract.handover ? String(contract.handover.mileageKm) : '0')
+                      setReplaceKind('permanent')
+                      setDialog('replace')
+                    }}
+                  >
+                    {t('contracts.actions.replace')}
+                  </Button>
+                ) : null}
                 {((contract.status === 'approved' && !contract.handover) ||
                   ((contract.status === 'active' || contract.status === 'suspended') && !contract.handover)) &&
                 staff ? (
@@ -193,6 +262,37 @@ export function ContractDetailsPage() {
                   </Button>
                 ) : null}
                 {['draft', 'pending_approval', 'approved'].includes(contract.status) && staff ? <Button type="button" variant="danger" onClick={() => setDialog('cancel')}>{t('contracts.actions.cancel')}</Button> : null}
+                {(linkedInvoice || (staff && canUpdate)) ? (
+                  <Menu label={t('common.actions')} variant="secondary">
+                    {linkedInvoice ? (
+                      <MenuItem
+                        onSelect={() =>
+                          navigate(
+                            `${appConfig.routes.invoices}/${encodeURIComponent(linkedInvoice.id)}`,
+                          )
+                        }
+                      >
+                        {t('contracts.actions.viewInvoice')}
+                      </MenuItem>
+                    ) : null}
+                    {staff && canUpdate ? (
+                      <MenuItem onSelect={() => setUpdatingContract(true)}>
+                        {t('contracts.actions.updateContract')}
+                      </MenuItem>
+                    ) : null}
+                    {staff && canUpdate ? (
+                      <MenuItem
+                        onSelect={() =>
+                          navigate(
+                            `${appConfig.routes.contracts}/${encodeURIComponent(contract.id)}/damages`,
+                          )
+                        }
+                      >
+                        {t('contracts.actions.addDamage')}
+                      </MenuItem>
+                    ) : null}
+                  </Menu>
+                ) : null}
               </div>
             }
           />
@@ -282,23 +382,69 @@ export function ContractDetailsPage() {
             {documentError ? <Alert tone="danger">{tm(documentError)}</Alert> : null}
             {contract.documents.length ? (
               <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {contract.documents.map((attachment) => (
-                  <li key={attachment.id} className="min-w-0">
-                    <ContractDocumentCard
+                {[...contract.documents]
+                  .sort((left, right) => {
+                    const rank = (type: string) =>
+                      type === 'generated_contract' ? 0 : type === 'generated_invoice' ? 1 : 2
+                    const byType = rank(left.documentType) - rank(right.documentType)
+                    if (byType !== 0) return byType
+                    return Date.parse(right.createdAt) - Date.parse(left.createdAt)
+                  })
+                  .map((attachment) => {
+                    const isGeneratedPdf =
+                      attachment.documentType === 'generated_contract' ||
+                      attachment.documentType === 'generated_invoice'
+                    const isPdf = attachment.mimeType === 'application/pdf' || isGeneratedPdf
+                    const canViewDocument =
+                      isGeneratedPdf || can(PERMISSIONS.contractViewSensitive)
+                    return (
+                      <li key={attachment.id} className="min-w-0">
+                        <ContractDocumentCard
+                          contractId={contract.id}
+                          document={attachment}
+                          canView={canViewDocument}
+                          size="lg"
+                          typeLabel={t(
+                            `contracts.documents.types.${attachment.documentType}` as MessageKey,
+                          )}
+                          meta={`${(attachment.byteSize / 1024).toFixed(0)} KB · ${formatInZone(attachment.createdAt, zone, locale)}`}
+                          onOpen={
+                            isPdf && canViewDocument
+                              ? () => void openDocumentPdf(attachment)
+                              : undefined
+                          }
+                          openLabel={t('contracts.agreementHistory.openPdf')}
+                          openLoading={
+                            downloadState.isLoading && openingDocumentId === attachment.id
+                          }
+                          onDownload={() => void downloadAttachment(attachment)}
+                          downloadLoading={
+                            downloadState.isLoading && openingDocumentId !== attachment.id
+                          }
+                        />
+                      </li>
+                    )
+                  })}
+              </ul>
+            ) : (
+              <p className="text-muted text-sm">{t('contracts.documents.empty')}</p>
+            )}
+          </Section>
+          <Section title={t('contracts.sections.damages')}>
+            {contract.damages?.length ? (
+              <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {contract.damages.map((damage) => (
+                  <li key={damage.id} className="min-w-0">
+                    <ContractDamageCard
                       contractId={contract.id}
-                      document={attachment}
-                      canView={can(PERMISSIONS.contractViewSensitive)}
-                      size="lg"
-                      typeLabel={t(`contracts.documents.types.${attachment.documentType}` as MessageKey)}
-                      meta={`${(attachment.byteSize / 1024).toFixed(0)} KB · ${formatInZone(attachment.createdAt, zone, locale)}`}
-                      onDownload={() => void downloadAttachment(attachment)}
-                      downloadLoading={downloadState.isLoading}
+                      damage={damage}
+                      meta={formatInZone(damage.createdAt, zone, locale)}
                     />
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="text-muted text-sm">{t('contracts.documents.empty')}</p>
+              <p className="text-muted text-sm">{t('contracts.damages.empty')}</p>
             )}
           </Section>
           <Section title={t('contracts.sections.terms')}>
@@ -378,6 +524,52 @@ export function ContractDetailsPage() {
             </ol>
           </Section>
 
+          <Section title={t('contracts.sections.agreementHistory')}>
+            {historyError ? <Alert tone="danger">{tm(historyError)}</Alert> : null}
+            {contract.agreementHistory?.length ? (
+              <div className="border-line overflow-hidden rounded-xl border">
+                <table className="w-full text-sm">
+                  <thead className="bg-control/40 text-muted text-left">
+                    <tr>
+                      <th className="px-3 py-2 font-medium">{t('contracts.agreementHistory.dateTime')}</th>
+                      <th className="px-3 py-2 font-medium">{t('contracts.agreementHistory.pdf')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[...contract.agreementHistory].reverse().map((entry) => (
+                      <tr key={entry.id} className="border-line border-t">
+                        <td className="text-ink px-3 py-2.5" dir="ltr">
+                          {formatInZone(entry.createdAt, zone, locale)}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <button
+                            type="button"
+                            className="text-brand hover:bg-brand/10 inline-flex items-center gap-2 rounded-lg px-2 py-1 font-medium disabled:opacity-60"
+                            disabled={agreementPdfState.isLoading && openingHistoryId === entry.id}
+                            onClick={() => void openAgreementPdf(entry.id)}
+                            aria-label={t('contracts.agreementHistory.openPdf')}
+                          >
+                            <PdfFileIcon className="size-5" />
+                            <span>{t('contracts.agreementHistory.openPdf')}</span>
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="text-muted text-sm">{t('contracts.agreementHistory.empty')}</p>
+            )}
+          </Section>
+
+          {updatingContract ? (
+            <ContractUpdateDialog
+              open
+              contract={contract}
+              onClose={() => setUpdatingContract(false)}
+            />
+          ) : null}
           {editing && isB2cFormContractType(contract.type) ? (
             <ContractFormDialog
               open
@@ -470,25 +662,19 @@ export function ContractDetailsPage() {
                   />
                 </>
               ) : null}
-              {dialog === 'replace' || dialog === 'amend' || dialog === 'sign' || dialog === 'terms' ? (
-                <Input
-                  label={
-                    dialog === 'replace'
-                      ? t('contracts.form.vehicleId')
-                      : dialog === 'amend'
-                        ? t('contracts.form.unitAmount')
-                        : dialog === 'sign'
-                          ? t('contracts.form.signer')
-                          : t('contracts.form.terms')
-                  }
-                  value={extra}
-                  onChange={(event) => setExtra(event.target.value)}
-                  numeric={dialog === 'amend' ? 'decimal' : undefined}
-                  required
-                />
-              ) : null}
               {dialog === 'replace' ? (
                 <>
+                  {/* <Alert tone="info">{t('contracts.form.replacementHint')}</Alert> */}
+                  <Select
+                    label={t('contracts.form.vehicleId')}
+                    value={extra}
+                    onChange={(event) => setExtra(event.target.value)}
+                    options={replacementVehicleOptions}
+                    required
+                  />
+                  {replacementVehiclesQuery.isLoading ? (
+                    <p className="text-muted text-sm">{t('common.loading')}</p>
+                  ) : null}
                   <label className="text-ink grid gap-1.5 text-sm font-medium">
                     {t('contracts.form.replacementKind')}
                     <select
@@ -509,6 +695,21 @@ export function ContractDetailsPage() {
                     numeric="integer"
                   />
                 </>
+              ) : null}
+              {dialog === 'amend' || dialog === 'sign' || dialog === 'terms' ? (
+                <Input
+                  label={
+                    dialog === 'amend'
+                      ? t('contracts.form.unitAmount')
+                      : dialog === 'sign'
+                        ? t('contracts.form.signer')
+                        : t('contracts.form.terms')
+                  }
+                  value={extra}
+                  onChange={(event) => setExtra(event.target.value)}
+                  numeric={dialog === 'amend' ? 'decimal' : undefined}
+                  required
+                />
               ) : null}
               {dialog === 'cancel' || dialog === 'replace' || dialog === 'amend' || dialog === 'handover' || dialog === 'return' ? (
                 <Input label={t('contracts.form.reason')} value={reason} onChange={(event) => setReason(event.target.value)} required={dialog !== 'handover' && dialog !== 'return'} />

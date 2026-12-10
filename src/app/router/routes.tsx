@@ -252,6 +252,11 @@ const ContractDetailsPage = lazy(() =>
     default: module.ContractDetailsPage,
   })),
 )
+const ContractAddDamagesPage = lazy(() =>
+  import('@/features/contracts/pages/ContractAddDamagesPage').then((module) => ({
+    default: module.ContractAddDamagesPage,
+  })),
+)
 const InvoicesPage = lazy(() =>
   import('@/features/finance/pages/InvoicesPage').then((module) => ({ default: module.InvoicesPage })),
 )
@@ -1148,6 +1153,7 @@ export function AppRoutes() {
             <Route element={<PermissionRoute allow={contractPermissions} roles={contractDirectoryRoles} />}>
               <Route path="contracts" element={<ContractsPage />} />
               <Route path="contracts/:contractId" element={<ContractDetailsPage />} />
+              <Route path="contracts/:contractId/damages" element={<ContractAddDamagesPage />} />
             </Route>
             <Route element={<PermissionRoute allow={invoicePermissions} roles={financeDirectoryRoles} />}>
               <Route path="invoices" element={<InvoicesPage />} />

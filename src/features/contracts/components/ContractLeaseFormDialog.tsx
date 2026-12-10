@@ -598,16 +598,35 @@ export function ContractLeaseFormDialog({
       label: `${customer.displayName} (${customer.customerNumber})`,
       })),
   ]
+  const fleetVehicles = (vehicles.data?.items ?? []).filter(
+    (vehicle) => type !== 'borrow' || vehicle.ownershipType === 'borrowed',
+  )
   const vehicleOptions = [
     { value: '', label: t('contracts.form.vehiclePlaceholder') },
-    ...(vehicles.data?.items ?? [])
-      .filter((vehicle) => type !== 'borrow' || vehicle.ownershipType === 'borrowed')
-      .map((vehicle) => ({
+    ...(activeEdit
+      ? fleetVehicles.filter((vehicle) => vehicle.id === vehicleId)
+      : fleetVehicles
+    ).map((vehicle) => ({
       value: vehicle.id,
       label: `${`${vehicle.make} ${vehicle.model}`.trim() || vehicle.plateNumber}${
         vehicle.plateNumber ? ` — ${vehicle.plateNumber}` : ''
       }`,
-      })),
+    })),
+    ...(activeEdit &&
+    vehicleId &&
+    !fleetVehicles.some((vehicle) => vehicle.id === vehicleId)
+      ? [
+          {
+            value: vehicleId,
+            label:
+              savedContract?.vehicleName ||
+              savedContract?.currentPlate ||
+              contract?.vehicleName ||
+              contract?.currentPlate ||
+              vehicleId,
+          },
+        ]
+      : []),
   ]
 
   /* ---- vehicle info (read-only, from the selected vehicle) ---- */
