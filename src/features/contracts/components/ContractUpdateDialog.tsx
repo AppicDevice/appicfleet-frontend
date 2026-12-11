@@ -16,7 +16,7 @@ import {
   SummaryRow,
 } from '@/features/contracts/components/ContractFormFields'
 import type { ContractDetail } from '@/features/contracts/schemas/contract.schema'
-import { money, toNumber, VAT_RATE } from '@/features/contracts/utils/contractPricing'
+import { money, toNumber, VAT_PORTION } from '@/features/contracts/utils/contractPricing'
 import { useTranslation } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
 
@@ -176,7 +176,7 @@ export function ContractUpdateDialog({ open, contract, onClose }: Props) {
 
   const extraKmVat = useMemo(() => {
     if (!form.includeExtraKm) return 0
-    return toNumber(form.extraKmCharges) * VAT_RATE
+    return toNumber(form.extraKmCharges) * VAT_PORTION
   }, [form.extraKmCharges, form.includeExtraKm])
 
   const total = useMemo(() => {
@@ -267,26 +267,40 @@ export function ContractUpdateDialog({ open, contract, onClose }: Props) {
         id: contract.id,
         body: {
           notes: form.notes.trim() || undefined,
-          details: nextDetails,
+          details: {
+            ...nextDetails,
+            recoverVehicle: true,
+          },
         },
       }).unwrap()
 
-      if (
-        form.recoverVehicle &&
-        !contract.vehicleReturn &&
-        contract.handover &&
-        (contract.status === 'active' || contract.status === 'suspended')
-      ) {
+      const canClose =
+        contract.status === 'active' ||
+        contract.status === 'suspended' ||
+        contract.status === 'approved'
+
+      // Closing Update Contract: record return (if needed), then complete and free the vehicle.
+      if (canClose && !contract.vehicleReturn) {
+        const mileageKm = form.kmIn.trim()
+          ? kmIn
+          : (contract.handover?.mileageKm ?? 0)
         await runAction({
           id: contract.id,
           action: '/return',
           body: {
             occurredAt: closingIso,
-            mileageKm: form.kmIn.trim() ? kmIn : contract.handover.mileageKm,
+            mileageKm,
             fuelPercent: Math.round(fuel),
-            condition: form.notes.trim() || 'Updated via Update Contract',
+            condition: form.notes.trim() || 'Closed via Update Contract',
             acknowledged: true,
           },
+        }).unwrap()
+      }
+
+      if (canClose && contract.status !== 'completed') {
+        await runAction({
+          id: contract.id,
+          action: '/complete',
         }).unwrap()
       }
 
@@ -547,17 +561,11 @@ export function ContractUpdateDialog({ open, contract, onClose }: Props) {
               max={100}
               dir="ltr"
             />
-            <div className="grid content-end">
+            <div className="grid content-end gap-1">
+              <p className="text-muted text-sm">{t('contracts.updateContract.closeHint')}</p>
               {contract.vehicleReturn ? (
                 <p className="text-muted text-sm">{t('contracts.updateContract.recoverAlreadyReturned')}</p>
-              ) : (
-                <Check
-                  label={t('contracts.updateContract.recoverVehicle')}
-                  hint={t('contracts.updateContract.recoverHint')}
-                  checked={form.recoverVehicle}
-                  onChange={(value) => set('recoverVehicle', value)}
-                />
-              )}
+              ) : null}
             </div>
           </FieldGrid>
           <div className="border-line bg-control/30 grid gap-2 rounded-xl border p-3">

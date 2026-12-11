@@ -93,6 +93,14 @@ export const reportsApi = baseApi.injectEndpoints({
       transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
       providesTags: ['Reports'],
     }),
+    getSalesReport: builder.query<Record<string, unknown>, ReportFilters>({
+      query: (query) => ({
+        url: `${API_ENDPOINTS.reporting}/reports/sales`,
+        params: reportParams(query),
+      }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      providesTags: ['Reports'],
+    }),
     getPaymentReport: builder.query<Record<string, unknown>, ReportFilters>({
       query: (query) => ({
         url: `${API_ENDPOINTS.reporting}/reports/payments`,
@@ -168,6 +176,7 @@ export const {
   useGetFleetUtilizationReportQuery,
   useGetCustomerReportQuery,
   useGetContractReportQuery,
+  useGetSalesReportQuery,
   useGetPaymentReportQuery,
   useGetReceivablesReportQuery,
   useGetExpenseReportQuery,

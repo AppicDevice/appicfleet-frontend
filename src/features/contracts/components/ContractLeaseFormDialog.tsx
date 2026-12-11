@@ -78,7 +78,6 @@ import {
   FieldGrid,
   FileField,
   FormErrorBoundary,
-  MultiChoice,
   PercentSlider,
   Section,
   SubHeading,
@@ -509,10 +508,15 @@ export function ContractLeaseFormDialog({
   )
   const canViewEmployees = can(PERMISSIONS.hrEmployeeView)
   const canManageAddons = can(PERMISSIONS.addonsManage)
+  const selectedVehiclePreview = vehicles.data?.items.find(
+    (vehicle) =>
+      vehicle.id === vehicleId && (type !== 'borrow' || vehicle.ownershipType === 'borrowed'),
+  )
   const contractAddons = useContractAddons({
     open,
     organizationId: organizationId || undefined,
     needsOrganization,
+    vehicleCategory: selectedVehiclePreview?.category,
   })
   const staffDrivers = useGetEmployeesQuery(
     {
@@ -821,11 +825,18 @@ export function ContractLeaseFormDialog({
     const qty = Math.max(1, toNumber(row.qty) || 1)
     return sum + toNumber(row.fee) * qty
   }, 0)
+  const protectionTotal = details.protection.reduce((sum, code) => {
+    const override = details.protectionFees[code]
+    if (override != null && String(override).trim() !== '') return sum + toNumber(override)
+    const option = contractAddons.protectionOptions.find((row) => row.value === code)
+    return sum + (option?.defaultFee != null ? Number(option.defaultFee) : 0)
+  }, 0)
   const extrasTotal =
     (details.deliver ? toNumber(details.deliveryFee) : 0) +
     (details.babySeats ? toNumber(details.babySeatFee) * Math.max(1, toNumber(details.babySeatCount)) : 0) +
     (details.insurance ? toNumber(details.insuranceFee) : 0) +
-    customExtrasTotal
+    customExtrasTotal +
+    protectionTotal
   const grandTotal = pricing.total + extrasTotal
   const advancePaid = details.advanceType === 'full' ? grandTotal : toNumber(details.advanceAmount)
   const depositPaid = toNumber(details.depositAmount)
@@ -1841,6 +1852,10 @@ export function ContractLeaseFormDialog({
                   </FieldGrid>
                   <div className="grid gap-2 sm:grid-cols-2">
                     <Check label={t('contracts.form.addVat')} {...flag('addVat')} />
+                    <Check
+                      label={t('contracts.form.amountContainsVat')}
+                      {...flag('amountContainsVat')}
+                    />
                   </div>
                   <p className="text-muted text-sm">
                     {quote.isFetching
@@ -1884,7 +1899,13 @@ export function ContractLeaseFormDialog({
             {/* ---------------------------------------------------- add-ons */}
             <Section
               title={t('contracts.form.addonsSection')}
-              hint={t('contracts.form.addonsCatalogHint')}
+              hint={
+                selectedVehicle
+                  ? t('contracts.form.addonsCatalogHintFiltered', {
+                      type: selectedVehicle.category,
+                    })
+                  : t('contracts.form.addonsCatalogHint')
+              }
               action={
                 canManageAddons ? (
                   <Link
@@ -1902,11 +1923,26 @@ export function ContractLeaseFormDialog({
                 <p className="text-muted text-sm">{t('contracts.form.addonsPermission')}</p>
               ) : contractAddons.isLoading ? (
                 <p className="text-muted text-sm">{t('common.loading')}</p>
+              ) : !vehicleId ? (
+                <p className="text-muted text-sm">{t('contracts.form.addonsNeedVehicle')}</p>
               ) : null}
 
-              {contractAddons.showDeliver ? (
+              {vehicleId && contractAddons.showDeliver ? (
                 <>
-                  <Check label={t('contracts.form.deliver')} {...flag('deliver')} />
+                  <Check
+                    label={t('contracts.form.deliver')}
+                    checked={details.deliver}
+                    onChange={(value) => {
+                      set('deliver', value)
+                      if (
+                        value &&
+                        !details.deliveryFee.trim() &&
+                        contractAddons.deliverDefaultFee != null
+                      ) {
+                        set('deliveryFee', String(contractAddons.deliverDefaultFee))
+                      }
+                    }}
+                  />
                   {details.deliver ? (
                     <FieldGrid cols={2}>
                       <Input label={t('contracts.form.deliveryAddress')} {...text('deliveryAddress')} />
@@ -1917,6 +1953,7 @@ export function ContractLeaseFormDialog({
                         min={0}
                         step="0.01"
                         dir="ltr"
+                        
                         {...text('deliveryFee')}
                       />
                     </FieldGrid>
@@ -1924,9 +1961,22 @@ export function ContractLeaseFormDialog({
                 </>
               ) : null}
 
-              {contractAddons.showBabySeats ? (
+              {vehicleId && contractAddons.showBabySeats ? (
                 <>
-                  <Check label={t('contracts.form.babySeats')} {...flag('babySeats')} />
+                  <Check
+                    label={t('contracts.form.babySeats')}
+                    checked={details.babySeats}
+                    onChange={(value) => {
+                      set('babySeats', value)
+                      if (
+                        value &&
+                        !details.babySeatFee.trim() &&
+                        contractAddons.babySeatsDefaultFee != null
+                      ) {
+                        set('babySeatFee', String(contractAddons.babySeatsDefaultFee))
+                      }
+                    }}
+                  />
                   {details.babySeats ? (
                     <FieldGrid cols={2}>
                       <Input
@@ -1944,6 +1994,7 @@ export function ContractLeaseFormDialog({
                         min={0}
                         step="0.01"
                         dir="ltr"
+                        
                         {...text('babySeatFee')}
                       />
                     </FieldGrid>
@@ -1951,9 +2002,22 @@ export function ContractLeaseFormDialog({
                 </>
               ) : null}
 
-              {contractAddons.showInsurance ? (
+              {vehicleId && contractAddons.showInsurance ? (
                 <>
-                  <Check label={t('contracts.form.insurance')} {...flag('insurance')} />
+                  <Check
+                    label={t('contracts.form.insurance')}
+                    checked={details.insurance}
+                    onChange={(value) => {
+                      set('insurance', value)
+                      if (
+                        value &&
+                        !details.insuranceFee.trim() &&
+                        contractAddons.insuranceDefaultFee != null
+                      ) {
+                        set('insuranceFee', String(contractAddons.insuranceDefaultFee))
+                      }
+                    }}
+                  />
                   {details.insurance ? (
                     <Input
                       label={t('contracts.form.insuranceFee', { currency })}
@@ -1962,106 +2026,168 @@ export function ContractLeaseFormDialog({
                       min={0}
                       step="0.01"
                       dir="ltr"
+                      
                       {...text('insuranceFee')}
                     />
                   ) : null}
                 </>
               ) : null}
 
-              {contractAddons.customExtras.map((addon) => {
-                const row = details.customAddons[addon.code] ?? {
-                  enabled: false,
-                  fee: addon.defaultFee != null ? String(addon.defaultFee) : '',
-                  qty: '1',
-                  address: '',
-                }
-                const patchCustom = (patch: Partial<typeof row>) =>
-                  set('customAddons', {
-                    ...details.customAddons,
-                    [addon.code]: { ...row, ...patch },
+              {vehicleId
+                ? contractAddons.customExtras.map((addon) => {
+                    const row = details.customAddons[addon.code] ?? {
+                      enabled: false,
+                      fee: addon.defaultFee != null ? String(addon.defaultFee) : '',
+                      qty: '1',
+                      address: '',
+                    }
+                    const patchCustom = (patch: Partial<typeof row>) =>
+                      set('customAddons', {
+                        ...details.customAddons,
+                        [addon.code]: { ...row, ...patch },
+                      })
+                    return (
+                      <div key={addon.id} className="grid gap-2">
+                        <Check
+                          label={addon.name}
+                          checked={row.enabled}
+                          onChange={(value) => {
+                            const nextFee =
+                              value && !row.fee.trim() && addon.defaultFee != null
+                                ? String(addon.defaultFee)
+                                : row.fee
+                            patchCustom({ enabled: value, fee: nextFee })
+                          }}
+                        />
+                        {row.enabled && addon.chargeType === 'address_fee' ? (
+                          <FieldGrid cols={2}>
+                            <Input
+                              label={t('contracts.form.deliveryAddress')}
+                              value={row.address}
+                              onChange={(event) => patchCustom({ address: event.target.value })}
+                            />
+                            <Input
+                              label={t('contracts.form.addonFee', { currency })}
+                              type="number"
+                              inputMode="decimal"
+                              min={0}
+                              step="0.01"
+                              dir="ltr"
+                              
+                              value={row.fee}
+                              onChange={(event) => patchCustom({ fee: event.target.value })}
+                            />
+                          </FieldGrid>
+                        ) : null}
+                        {row.enabled && addon.chargeType === 'per_unit' ? (
+                          <FieldGrid cols={2}>
+                            <Input
+                              label={t('contracts.form.addonQty')}
+                              type="number"
+                              inputMode="numeric"
+                              min={1}
+                              dir="ltr"
+                              value={row.qty}
+                              onChange={(event) => patchCustom({ qty: event.target.value })}
+                            />
+                            <Input
+                              label={t('contracts.form.addonFee', { currency })}
+                              type="number"
+                              inputMode="decimal"
+                              min={0}
+                              step="0.01"
+                              dir="ltr"
+                              
+                              value={row.fee}
+                              onChange={(event) => patchCustom({ fee: event.target.value })}
+                            />
+                          </FieldGrid>
+                        ) : null}
+                        {row.enabled && addon.chargeType === 'fixed' ? (
+                          <Input
+                            label={t('contracts.form.addonFee', { currency })}
+                            type="number"
+                            inputMode="decimal"
+                            min={0}
+                            step="0.01"
+                            dir="ltr"
+                            
+                            value={row.fee}
+                            onChange={(event) => patchCustom({ fee: event.target.value })}
+                          />
+                        ) : null}
+                      </div>
+                    )
                   })
-                return (
-                  <div key={addon.id} className="grid gap-2">
-                    <Check
-                      label={addon.name}
-                      checked={row.enabled}
-                      onChange={(value) => patchCustom({ enabled: value })}
-                    />
-                    {row.enabled && addon.chargeType === 'address_fee' ? (
-                      <FieldGrid cols={2}>
-                        <Input
-                          label={t('contracts.form.deliveryAddress')}
-                          value={row.address}
-                          onChange={(event) => patchCustom({ address: event.target.value })}
-                        />
-                        <Input
-                          label={t('contracts.form.addonFee', { currency })}
-                          type="number"
-                          inputMode="decimal"
-                          min={0}
-                          step="0.01"
-                          dir="ltr"
-                          value={row.fee}
-                          onChange={(event) => patchCustom({ fee: event.target.value })}
-                        />
-                      </FieldGrid>
-                    ) : null}
-                    {row.enabled && addon.chargeType === 'per_unit' ? (
-                      <FieldGrid cols={2}>
-                        <Input
-                          label={t('contracts.form.addonQty')}
-                          type="number"
-                          inputMode="numeric"
-                          min={1}
-                          dir="ltr"
-                          value={row.qty}
-                          onChange={(event) => patchCustom({ qty: event.target.value })}
-                        />
-                        <Input
-                          label={t('contracts.form.addonFee', { currency })}
-                          type="number"
-                          inputMode="decimal"
-                          min={0}
-                          step="0.01"
-                          dir="ltr"
-                          value={row.fee}
-                          onChange={(event) => patchCustom({ fee: event.target.value })}
-                        />
-                      </FieldGrid>
-                    ) : null}
-                    {row.enabled && addon.chargeType === 'fixed' ? (
-                      <Input
-                        label={t('contracts.form.addonFee', { currency })}
-                        type="number"
-                        inputMode="decimal"
-                        min={0}
-                        step="0.01"
-                        dir="ltr"
-                        value={row.fee}
-                        onChange={(event) => patchCustom({ fee: event.target.value })}
-                      />
-                    ) : null}
-                  </div>
-                )
-              })}
+                : null}
 
-              {contractAddons.protectionOptions.length > 0 ? (
-                <MultiChoice
-                  label={t('contracts.form.protection')}
-                  options={contractAddons.protectionOptions}
-                  values={details.protection}
-                  onChange={(value) => set('protection', value)}
-                />
+              {vehicleId && contractAddons.protectionOptions.length > 0 ? (
+                <div className="grid gap-3">
+                  <p className="text-ink text-sm font-medium">{t('contracts.form.protection')}</p>
+                  {contractAddons.protectionOptions.map((option) => {
+                    const code = option.value
+                    const checked = details.protection.includes(code)
+                    return (
+                      <div key={code} className="grid gap-2">
+                        <Check
+                          label={option.label}
+                          checked={checked}
+                          onChange={(value) => {
+                            const nextProtection = value
+                              ? [...details.protection, code]
+                              : details.protection.filter((row) => row !== code)
+                            set('protection', nextProtection)
+                            if (value) {
+                              const current = details.protectionFees[code]?.trim()
+                              if (!current) {
+                                set('protectionFees', {
+                                  ...details.protectionFees,
+                                  [code]:
+                                    option.defaultFee != null ? String(option.defaultFee) : '',
+                                })
+                              }
+                            }
+                          }}
+                        />
+                        {checked ? (
+                          <Input
+                            label={t('contracts.form.protectionFee', {
+                              name: option.label,
+                              currency,
+                            })}
+                            type="number"
+                            inputMode="decimal"
+                            min={0}
+                            step="0.01"
+                            dir="ltr"
+                            hint={t('contracts.form.addonFeeEditableHint')}
+                            value={
+                              details.protectionFees[code] ??
+                              (option.defaultFee != null ? String(option.defaultFee) : '')
+                            }
+                            onChange={(event) =>
+                              set('protectionFees', {
+                                ...details.protectionFees,
+                                [code]: event.target.value,
+                              })
+                            }
+                          />
+                        ) : null}
+                      </div>
+                    )
+                  })}
+                </div>
               ) : null}
 
-              {contractAddons.canView &&
+              {vehicleId &&
+              contractAddons.canView &&
               !contractAddons.isLoading &&
               !contractAddons.showDeliver &&
               !contractAddons.showBabySeats &&
               !contractAddons.showInsurance &&
               contractAddons.customExtras.length === 0 &&
               contractAddons.protectionOptions.length === 0 ? (
-                <p className="text-muted text-sm">{t('contracts.form.addonsEmpty')}</p>
+                <p className="text-muted text-sm">{t('contracts.form.addonsEmptyForVehicle')}</p>
               ) : null}
             </Section>
 

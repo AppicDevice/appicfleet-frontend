@@ -27,6 +27,7 @@ type DataTableProps<T> = {
   loadingLabel?: string
   /** `fleet` = blue header + white labels (contracts/vehicles list look). */
   variant?: 'default' | 'fleet'
+  tableClassName?: string
 }
 
 /**
@@ -44,6 +45,7 @@ export function DataTable<T>({
   emptyDescription,
   loadingLabel,
   variant = 'default',
+  tableClassName,
 }: DataTableProps<T>) {
   const { t } = useTranslation()
 
@@ -65,7 +67,7 @@ export function DataTable<T>({
   }
 
   return (
-    <Table>
+    <Table className={tableClassName}>
       <THead variant={variant}>
         <TR>
           {columns.map((column) => (

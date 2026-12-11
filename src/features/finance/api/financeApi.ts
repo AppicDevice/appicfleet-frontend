@@ -58,6 +58,24 @@ export const financeApi = baseApi.injectEndpoints({
       transformResponse: (response: unknown) => parseResource(invoiceDetailSchema, response, 'finance.loadError'),
       providesTags: (_r, _e, id) => [{ type: 'Invoice', id }],
     }),
+    getInvoicePdfContent: builder.query<Blob, string>({
+      query: (id) => ({
+        url: `${API_ENDPOINTS.invoices}/${encodeURIComponent(id)}/pdf`,
+        responseHandler: async (response) => {
+          if (!response.ok) throw new Error(`Invoice PDF request failed (${response.status})`)
+          return response.blob()
+        },
+      }),
+    }),
+    getInvoicePdfHistoryContent: builder.query<Blob, { id: string; historyId: string }>({
+      query: ({ id, historyId }) => ({
+        url: `${API_ENDPOINTS.invoices}/${encodeURIComponent(id)}/pdf-history/${encodeURIComponent(historyId)}/content`,
+        responseHandler: async (response) => {
+          if (!response.ok) throw new Error(`Invoice PDF history request failed (${response.status})`)
+          return response.blob()
+        },
+      }),
+    }),
     createInvoice: builder.mutation<InvoiceDetail, InvoiceWriteBody>({
       query: (body) => ({ url: API_ENDPOINTS.invoices, method: 'POST', body }),
       transformResponse: (response: unknown) => parseResource(invoiceDetailSchema, response, 'finance.loadError'),
@@ -197,6 +215,8 @@ export const {
   useGetInvoicesQuery,
   useGetInvoiceStatsQuery,
   useGetInvoiceQuery,
+  useLazyGetInvoicePdfContentQuery,
+  useLazyGetInvoicePdfHistoryContentQuery,
   useCreateInvoiceMutation,
   useUpdateInvoiceMutation,
   useInvoiceActionMutation,

@@ -8,8 +8,7 @@ import {
 import type { PageQuery } from '@/types/pagination'
 
 export const organizationPdfBrandingSchema = z.object({
-  hasHeaderImage: z.boolean().optional(),
-  hasFooterImage: z.boolean().optional(),
+  hasLetterheadImage: z.boolean().optional(),
   termsAndConditions: z.string().optional(),
 })
 
@@ -36,7 +35,7 @@ export type OrganizationListQuery = PageQuery & { status?: (typeof entityStatuse
 
 export type OrganizationBrandingImageUpload = {
   filename: string
-  mimeType: string
+  mimeType: 'application/pdf'
   contentBase64: string
 }
 
@@ -45,16 +44,14 @@ export type OrganizationUpdateBody = {
   name: string
   status?: (typeof entityStatuses)[number]
   pdfBranding?: {
-    headerImage?: OrganizationBrandingImageUpload | null
-    footerImage?: OrganizationBrandingImageUpload | null
+    letterheadImage?: OrganizationBrandingImageUpload | null
     termsAndConditions?: string | null
   }
 }
 
 export type OrganizationCreateBody = OrganizationFormValues & {
   pdfBranding?: {
-    headerImage?: OrganizationBrandingImageUpload | null
-    footerImage?: OrganizationBrandingImageUpload | null
+    letterheadImage?: OrganizationBrandingImageUpload | null
     termsAndConditions?: string | null
   }
 }

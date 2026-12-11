@@ -21,11 +21,13 @@ import {
   useGetPaymentReportQuery,
   useGetReceivablesReportQuery,
   useGetRefundsReportQuery,
+  useGetSalesReportQuery,
   useGetVehicleReportQuery,
 } from '@/features/reports/api/reportsApi'
 import { KpiCard } from '@/features/reports/components/KpiCard'
 import { ReportFiltersBar } from '@/features/reports/components/ReportFiltersBar'
 import { useReportFilters } from '@/features/reports/hooks/useReportFilters'
+import { RevenueAreaChart } from '@/features/dashboard/components/DashboardCharts'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
 import { formatDateTime } from '@/utils/formatDate'
@@ -84,6 +86,8 @@ function ReportTableBlock({
   emptyTitle,
   page,
   onPageChange,
+  variant = 'default',
+  tableClassName,
 }: {
   data?: Record<string, unknown>
   isLoading: boolean
@@ -94,6 +98,8 @@ function ReportTableBlock({
   emptyTitle: string
   page: number
   onPageChange: (page: number) => void
+  variant?: 'default' | 'fleet'
+  tableClassName?: string
 }) {
   const paged = asPage(data)
   return (
@@ -109,7 +115,13 @@ function ReportTableBlock({
       {() => (
         <div className="grid gap-3">
           <div className="border-line bg-surface min-w-0 overflow-x-auto rounded-lg border">
-            <DataTable columns={columns} rows={paged?.items ?? []} rowKey={(row) => String(row.id)} />
+            <DataTable
+              columns={columns}
+              rows={paged?.items ?? []}
+              rowKey={(row) => String(row.id)}
+              variant={variant}
+              tableClassName={tableClassName}
+            />
           </div>
           {paged ? (
             <Pagination data={paged} page={page} onPageChange={onPageChange} disabled={isFetching} />
@@ -484,6 +496,340 @@ export function ContractReportPage() {
           emptyTitle={t('reports.contracts.empty')}
           page={filterState.page}
           onPageChange={filterState.setPage}
+        />
+      </div>
+    </>
+  )
+}
+
+function salesDateCell(value: unknown, locale: string) {
+  const raw = String(value ?? '')
+  const date = new Date(raw)
+  if (!raw || Number.isNaN(date.getTime())) {
+    return <span className="text-muted whitespace-nowrap">—</span>
+  }
+  const day = new Intl.DateTimeFormat(locale, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  }).format(date)
+  const time = new Intl.DateTimeFormat(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(date)
+  return (
+    <span className="inline-flex flex-col whitespace-nowrap" dir="ltr">
+      <span className="text-ink text-sm font-medium leading-tight">{day}</span>
+      <span className="text-muted text-[11px] leading-tight">{time}</span>
+    </span>
+  )
+}
+
+export function SalesReportPage() {
+  const { t, locale } = useTranslation()
+  useDocumentTitle(t('reports.sales.title'))
+  const filterState = useReportFilters()
+  const query = useGetSalesReportQuery(filterState.filters)
+  const exporter = useExport('sales', filterState.filters as Record<string, unknown>)
+  const summary = query.data?.summary as {
+    totalWithVat?: string
+    totalWithoutVat?: string
+    currency?: string | null
+    contractCount?: number
+  }
+  const trend = Array.isArray(query.data?.trend)
+    ? (query.data?.trend as Array<{ period: string; amount: string }>).map((row) => ({
+        period: row.period,
+        amount: row.amount,
+        count: 0,
+      }))
+    : []
+  const currency = summary?.currency ?? 'AED'
+  const nowrap = 'whitespace-nowrap'
+  const money = (value: unknown) => {
+    if (value == null || value === '') {
+      return <span className="text-muted whitespace-nowrap">—</span>
+    }
+    return (
+      <span className="text-ink whitespace-nowrap font-medium tabular-nums" dir="ltr">
+        {`${cell(value)} ${currency}`}
+      </span>
+    )
+  }
+  const textCell = (value: unknown) => (
+    <span className="text-ink inline-block max-w-[14rem] truncate whitespace-nowrap text-sm" title={cell(value)}>
+      {cell(value)}
+    </span>
+  )
+  const columns: DataTableColumn<Record<string, unknown>>[] = [
+    {
+      id: 'number',
+      header: t('reports.sales.columns.contract'),
+      className: nowrap,
+      cell: (row) => (
+        <Link
+          to={`${appConfig.routes.contracts}/${encodeURIComponent(String(row.id))}`}
+          className="text-brand hover:text-brand-strong inline-block max-w-[12rem] truncate whitespace-nowrap text-sm font-semibold"
+          dir="ltr"
+          title={cell(row.contractNumber)}
+        >
+          {cell(row.contractNumber)}
+        </Link>
+      ),
+    },
+    {
+      id: 'created',
+      header: t('reports.sales.columns.created'),
+      className: nowrap,
+      cell: (row) => salesDateCell(row.createdAt, locale),
+    },
+    {
+      id: 'source',
+      header: t('reports.sales.columns.source'),
+      className: nowrap,
+      cell: (row) => textCell(row.source),
+    },
+    {
+      id: 'customer',
+      header: t('reports.columns.customer'),
+      className: nowrap,
+      cell: (row) => textCell(row.customerName),
+    },
+    {
+      id: 'vehicle',
+      header: t('reports.sales.columns.vehicle'),
+      className: nowrap,
+      cell: (row) => textCell(row.vehicleLabel),
+    },
+    {
+      id: 'start',
+      header: t('reports.columns.start'),
+      className: nowrap,
+      cell: (row) => salesDateCell(row.startsAt, locale),
+    },
+    {
+      id: 'end',
+      header: t('reports.columns.end'),
+      className: nowrap,
+      cell: (row) => salesDateCell(row.endsAt, locale),
+    },
+    {
+      id: 'days',
+      header: t('reports.sales.columns.days'),
+      className: nowrap,
+      cell: (row) => (
+        <span className="text-ink whitespace-nowrap tabular-nums" dir="ltr">
+          {cell(row.days)}
+        </span>
+      ),
+    },
+    { id: 'rent', header: t('reports.sales.columns.rent'), className: nowrap, cell: (row) => money(row.rent) },
+    {
+      id: 'type',
+      header: t('reports.sales.columns.rentalType'),
+      className: nowrap,
+      cell: (row) => textCell(row.rentalType),
+    },
+    {
+      id: 'delivery',
+      header: t('reports.sales.columns.delivery'),
+      className: nowrap,
+      cell: (row) => money(row.deliveryCharge),
+    },
+    {
+      id: 'collection',
+      header: t('reports.sales.columns.collection'),
+      className: nowrap,
+      cell: (row) => money(row.collectionCharge),
+    },
+    {
+      id: 'babySeat',
+      header: t('reports.sales.columns.babySeat'),
+      className: nowrap,
+      cell: (row) => money(row.babySeatCharge),
+    },
+    {
+      id: 'insurance',
+      header: t('reports.sales.columns.insurance'),
+      className: nowrap,
+      cell: (row) => money(row.insurance),
+    },
+    {
+      id: 'protection',
+      header: t('reports.sales.columns.protection'),
+      className: nowrap,
+      cell: (row) => money(row.protection),
+    },
+    {
+      id: 'fuel',
+      header: t('reports.sales.columns.fuel'),
+      className: nowrap,
+      cell: (row) => money(row.fuelCharge),
+    },
+    {
+      id: 'salik',
+      header: t('reports.sales.columns.salik'),
+      className: nowrap,
+      cell: (row) => money(row.salik),
+    },
+    {
+      id: 'parking',
+      header: t('reports.sales.columns.parking'),
+      className: nowrap,
+      cell: (row) => money(row.parkingFee),
+    },
+    {
+      id: 'darb',
+      header: t('reports.sales.columns.darb'),
+      className: nowrap,
+      cell: (row) => money(row.darb),
+    },
+    {
+      id: 'fine',
+      header: t('reports.sales.columns.fine'),
+      className: nowrap,
+      cell: (row) => money(row.trafficFine),
+    },
+    {
+      id: 'fineAdmin',
+      header: t('reports.sales.columns.fineAdmin'),
+      className: nowrap,
+      cell: (row) => money(row.trafficFineAdmin),
+    },
+    {
+      id: 'damage',
+      header: t('reports.sales.columns.damage'),
+      className: nowrap,
+      cell: (row) => money(row.damageCharge),
+    },
+    {
+      id: 'extraKm',
+      header: t('reports.sales.columns.extraKm'),
+      className: nowrap,
+      cell: (row) => money(row.extraKm),
+    },
+    {
+      id: 'other',
+      header: t('reports.sales.columns.other'),
+      className: nowrap,
+      cell: (row) => money(row.otherCharges),
+    },
+    {
+      id: 'withoutVat',
+      header: t('reports.sales.columns.withoutVat'),
+      className: nowrap,
+      cell: (row) => money(row.amountWithoutVat),
+    },
+    {
+      id: 'withVat',
+      header: t('reports.sales.columns.withVat'),
+      className: nowrap,
+      cell: (row) => money(row.amountWithVat),
+    },
+    {
+      id: 'invoice',
+      header: t('reports.sales.columns.invoice'),
+      className: nowrap,
+      cell: (row) => money(row.invoiceAmount),
+    },
+    {
+      id: 'paid',
+      header: t('reports.columns.paid'),
+      className: nowrap,
+      cell: (row) => money(row.paidAmount),
+    },
+    {
+      id: 'credit',
+      header: t('reports.sales.columns.credit'),
+      className: nowrap,
+      cell: (row) => money(row.creditAmount),
+    },
+    {
+      id: 'agent',
+      header: t('reports.sales.columns.salesAgent'),
+      className: nowrap,
+      cell: (row) => textCell(row.salesAgent),
+    },
+    {
+      id: 'driver',
+      header: t('reports.sales.columns.staffDriver'),
+      className: nowrap,
+      cell: (row) => textCell(row.staffDriver),
+    },
+    {
+      id: 'status',
+      header: t('common.status'),
+      className: nowrap,
+      cell: (row) => (
+        <span className="text-ink whitespace-nowrap text-sm capitalize">{cell(row.status)}</span>
+      ),
+    },
+  ]
+
+  return (
+    <>
+      <PageHeader
+        title={t('reports.sales.title')}
+        description={t('reports.sales.description')}
+        action={
+          exporter.allowed ? (
+            <Button type="button" variant="secondary" onClick={() => void exporter.exportCsv()}>
+              {t('reports.exportCsv')}
+            </Button>
+          ) : undefined
+        }
+      />
+      <div className="grid gap-4">
+        <RevenueAreaChart
+          title={t('reports.sales.chartTitle')}
+          data={trend}
+          currency={currency}
+          locale={locale}
+          emptyLabel={t('reports.sales.chartEmpty')}
+        />
+        <ReportFiltersBar
+          preset={filterState.preset}
+          onPresetChange={filterState.setPreset}
+          presets={filterState.presets}
+          from={filterState.from}
+          to={filterState.to}
+          onFromChange={filterState.setFrom}
+          onToChange={filterState.setTo}
+          branchId={filterState.branchId}
+          onBranchChange={filterState.setBranchId}
+          legalEntityId={filterState.legalEntityId}
+          onLegalEntityChange={filterState.setLegalEntityId}
+          status={filterState.status}
+          onStatusChange={filterState.setStatus}
+          showStatus
+        />
+        <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <KpiCard
+            label={t('reports.sales.totalWithVat')}
+            value={`${summary?.totalWithVat ?? '0.00'} ${currency}`}
+          />
+          <KpiCard
+            label={t('reports.sales.totalWithoutVat')}
+            value={`${summary?.totalWithoutVat ?? '0.00'} ${currency}`}
+          />
+          <KpiCard
+            label={t('reports.sales.contractCount')}
+            value={String(summary?.contractCount ?? 0)}
+          />
+        </section>
+        <ReportTableBlock
+          data={query.data}
+          isLoading={query.isLoading}
+          isFetching={query.isFetching}
+          error={query.error}
+          refetch={query.refetch}
+          columns={columns}
+          emptyTitle={t('reports.sales.empty')}
+          page={filterState.page}
+          onPageChange={filterState.setPage}
+          variant="fleet"
+          tableClassName="min-w-[110rem]"
         />
       </div>
     </>

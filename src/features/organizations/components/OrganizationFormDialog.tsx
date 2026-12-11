@@ -27,6 +27,7 @@ import { cn } from '@/utils/cn'
 type ImageDraft = {
   upload?: OrganizationBrandingImageUpload
   previewUrl?: string
+  mimeType?: string
   remove?: boolean
 }
 
@@ -39,10 +40,11 @@ function toDefaults(organization?: Organization): OrganizationFormValues {
   }
 }
 
-function BrandingImageField({
+function BrandingLetterheadField({
   label,
   hint,
   existingUrl,
+  existingMimeType,
   draft,
   onPick,
   onClear,
@@ -51,6 +53,7 @@ function BrandingImageField({
   label: string
   hint: string
   existingUrl?: string
+  existingMimeType?: string
   draft: ImageDraft
   onPick: (file: File) => void
   onClear: () => void
@@ -58,7 +61,9 @@ function BrandingImageField({
 }) {
   const { t } = useTranslation()
   const preview = draft.remove ? undefined : draft.previewUrl || existingUrl
-  const inputId = `org-pdf-${label.replace(/\s+/g, '-').toLowerCase()}`
+  const mimeType = draft.remove ? undefined : draft.mimeType || existingMimeType
+  const isPdf = mimeType === 'application/pdf' || Boolean(preview && !mimeType?.startsWith('image/'))
+  const inputId = 'org-pdf-letterhead'
 
   return (
     <div className="border-line grid gap-3 rounded-xl border p-3">
@@ -68,12 +73,20 @@ function BrandingImageField({
       </div>
       <div
         className={cn(
-          'border-line bg-control/40 flex min-h-28 items-center justify-center overflow-hidden rounded-lg border border-dashed',
+          'border-line bg-control/40 flex min-h-48 items-center justify-center overflow-hidden rounded-lg border border-dashed',
           preview ? 'p-2' : 'p-6',
         )}
       >
         {preview ? (
-          <img src={preview} alt={label} className="max-h-24 w-full object-contain" />
+          isPdf ? (
+            <iframe
+              title={label}
+              src={preview}
+              className="bg-surface h-56 w-full rounded-md"
+            />
+          ) : (
+            <img src={preview} alt={label} className="max-h-40 w-full object-contain" />
+          )
         ) : (
           <p className="text-muted text-center text-xs">{t('organizations.form.imageEmpty')}</p>
         )}
@@ -83,11 +96,11 @@ function BrandingImageField({
           htmlFor={inputId}
           className="border-line bg-surface text-ink hover:bg-control inline-flex cursor-pointer items-center justify-center rounded-lg border px-3 py-1.5 text-sm font-medium"
         >
-          {t('organizations.form.chooseImage')}
+          {t('organizations.form.choosePdf')}
           <input
             id={inputId}
             type="file"
-            accept="image/jpeg,image/png,image/webp"
+            accept="application/pdf,.pdf"
             className="sr-only"
             onChange={(event) => {
               const file = event.target.files?.[0]
@@ -125,38 +138,24 @@ export function OrganizationFormDialog({
   const { accessAllOrganizations } = usePermissions()
   const [createOrganization] = useCreateOrganizationMutation()
   const [updateOrganization] = useUpdateOrganizationMutation()
-  const [headerDraft, setHeaderDraft] = useState<ImageDraft>({})
-  const [footerDraft, setFooterDraft] = useState<ImageDraft>({})
+  const [letterheadDraft, setLetterheadDraft] = useState<ImageDraft>({})
   const isEdit = Boolean(organization)
 
-  const headerQuery = useGetOrganizationPdfImageQuery(
-    { id: organization?.id ?? '', slot: 'header' },
-    { skip: !open || !organization?.id || !organization.pdfBranding?.hasHeaderImage },
-  )
-  const footerQuery = useGetOrganizationPdfImageQuery(
-    { id: organization?.id ?? '', slot: 'footer' },
-    { skip: !open || !organization?.id || !organization.pdfBranding?.hasFooterImage },
+  const letterheadQuery = useGetOrganizationPdfImageQuery(
+    { id: organization?.id ?? '', slot: 'letterhead' },
+    { skip: !open || !organization?.id || !organization.pdfBranding?.hasLetterheadImage },
   )
 
-  const existingHeaderUrl = useMemo(() => {
-    if (!headerQuery.data) return undefined
-    return URL.createObjectURL(headerQuery.data)
-  }, [headerQuery.data])
-  const existingFooterUrl = useMemo(() => {
-    if (!footerQuery.data) return undefined
-    return URL.createObjectURL(footerQuery.data)
-  }, [footerQuery.data])
+  const existingLetterheadUrl = useMemo(() => {
+    if (!letterheadQuery.data) return undefined
+    return URL.createObjectURL(letterheadQuery.data)
+  }, [letterheadQuery.data])
 
   useEffect(() => {
     return () => {
-      if (existingHeaderUrl) URL.revokeObjectURL(existingHeaderUrl)
+      if (existingLetterheadUrl) URL.revokeObjectURL(existingLetterheadUrl)
     }
-  }, [existingHeaderUrl])
-  useEffect(() => {
-    return () => {
-      if (existingFooterUrl) URL.revokeObjectURL(existingFooterUrl)
-    }
-  }, [existingFooterUrl])
+  }, [existingLetterheadUrl])
 
   const form = useForm<OrganizationFormValues>({
     resolver: zodResolver(organizationFormSchema),
@@ -166,8 +165,7 @@ export function OrganizationFormDialog({
   useEffect(() => {
     if (!open) return
     form.reset(toDefaults(organization))
-    setHeaderDraft({})
-    setFooterDraft({})
+    setLetterheadDraft({})
   }, [open, organization, form])
 
   const statusOptions = [
@@ -175,21 +173,20 @@ export function OrganizationFormDialog({
     { value: 'inactive', label: t('status.inactive') },
   ]
 
-  async function pickImage(slot: 'header' | 'footer', file: File) {
+  async function pickLetterhead(file: File) {
+    const mimeType = file.type === 'application/pdf' ? 'application/pdf' : file.name.toLowerCase().endsWith('.pdf')
+      ? 'application/pdf'
+      : file.type
+    if (mimeType !== 'application/pdf') return
     const contentBase64 = await fileToBase64(file)
     const upload: OrganizationBrandingImageUpload = {
       filename: file.name,
-      mimeType: file.type || 'image/png',
+      mimeType: 'application/pdf',
       contentBase64,
     }
     const previewUrl = URL.createObjectURL(file)
-    if (slot === 'header') {
-      if (headerDraft.previewUrl) URL.revokeObjectURL(headerDraft.previewUrl)
-      setHeaderDraft({ upload, previewUrl, remove: false })
-    } else {
-      if (footerDraft.previewUrl) URL.revokeObjectURL(footerDraft.previewUrl)
-      setFooterDraft({ upload, previewUrl, remove: false })
-    }
+    if (letterheadDraft.previewUrl) URL.revokeObjectURL(letterheadDraft.previewUrl)
+    setLetterheadDraft({ upload, previewUrl, mimeType: 'application/pdf', remove: false })
   }
 
   const onSubmit = form.handleSubmit(async (values) => {
@@ -198,21 +195,12 @@ export function OrganizationFormDialog({
       const previousTerms = organization?.pdfBranding?.termsAndConditions?.trim() || ''
       const termsChanged = nextTerms !== previousTerms
       const pdfBranding =
-        headerDraft.upload ||
-        headerDraft.remove ||
-        footerDraft.upload ||
-        footerDraft.remove ||
-        termsChanged
+        letterheadDraft.upload || letterheadDraft.remove || termsChanged
           ? {
-              ...(headerDraft.upload
-                ? { headerImage: headerDraft.upload }
-                : headerDraft.remove
-                  ? { headerImage: null }
-                  : {}),
-              ...(footerDraft.upload
-                ? { footerImage: footerDraft.upload }
-                : footerDraft.remove
-                  ? { footerImage: null }
+              ...(letterheadDraft.upload
+                ? { letterheadImage: letterheadDraft.upload }
+                : letterheadDraft.remove
+                  ? { letterheadImage: null }
                   : {}),
               ...(termsChanged ? { termsAndConditions: nextTerms || null } : {}),
             }
@@ -229,10 +217,9 @@ export function OrganizationFormDialog({
         }).unwrap()
       } else {
         const createBranding =
-          headerDraft.upload || footerDraft.upload || nextTerms
+          letterheadDraft.upload || nextTerms
             ? {
-                ...(headerDraft.upload ? { headerImage: headerDraft.upload } : {}),
-                ...(footerDraft.upload ? { footerImage: footerDraft.upload } : {}),
+                ...(letterheadDraft.upload ? { letterheadImage: letterheadDraft.upload } : {}),
                 ...(nextTerms ? { termsAndConditions: nextTerms } : {}),
               }
             : undefined
@@ -311,38 +298,22 @@ export function OrganizationFormDialog({
             <h3 className="text-ink text-sm font-semibold">{t('organizations.sections.pdfBranding')}</h3>
             <p className="text-muted mt-1 text-sm">{t('organizations.sections.pdfBrandingHint')}</p>
           </div>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <BrandingImageField
-              label={t('organizations.form.headerImage')}
-              hint={t('organizations.form.headerImageHint')}
-              existingUrl={existingHeaderUrl}
-              draft={headerDraft}
-              onPick={(file) => void pickImage('header', file)}
-              onClear={() => {
-                if (headerDraft.previewUrl) URL.revokeObjectURL(headerDraft.previewUrl)
-                setHeaderDraft({ remove: true })
-              }}
-              onRestore={() => {
-                if (headerDraft.previewUrl) URL.revokeObjectURL(headerDraft.previewUrl)
-                setHeaderDraft({})
-              }}
-            />
-            <BrandingImageField
-              label={t('organizations.form.footerImage')}
-              hint={t('organizations.form.footerImageHint')}
-              existingUrl={existingFooterUrl}
-              draft={footerDraft}
-              onPick={(file) => void pickImage('footer', file)}
-              onClear={() => {
-                if (footerDraft.previewUrl) URL.revokeObjectURL(footerDraft.previewUrl)
-                setFooterDraft({ remove: true })
-              }}
-              onRestore={() => {
-                if (footerDraft.previewUrl) URL.revokeObjectURL(footerDraft.previewUrl)
-                setFooterDraft({})
-              }}
-            />
-          </div>
+          <BrandingLetterheadField
+            label={t('organizations.form.letterheadImage')}
+            hint={t('organizations.form.letterheadImageHint')}
+            existingUrl={existingLetterheadUrl}
+            existingMimeType={letterheadQuery.data?.type}
+            draft={letterheadDraft}
+            onPick={(file) => void pickLetterhead(file)}
+            onClear={() => {
+              if (letterheadDraft.previewUrl) URL.revokeObjectURL(letterheadDraft.previewUrl)
+              setLetterheadDraft({ remove: true })
+            }}
+            onRestore={() => {
+              if (letterheadDraft.previewUrl) URL.revokeObjectURL(letterheadDraft.previewUrl)
+              setLetterheadDraft({})
+            }}
+          />
           <Textarea
             label={t('organizations.form.termsAndConditions')}
             hint={t('organizations.form.termsAndConditionsHint')}

@@ -4,33 +4,79 @@ import { PERMISSIONS, financeDirectoryRoles, taxDirectoryRoles } from '@/app/rou
 import { useAppSelector } from '@/app/hooks'
 import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
+import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
+import { PdfFileIcon } from '@/components/ui/icons'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { appConfig } from '@/config/app.config'
+import { formatInZone } from '@/features/bookings/utils/zonedTime'
 import { hasAnyRole } from '@/features/auth/access'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
-import { useGetInvoiceQuery, useInvoiceActionMutation } from '@/features/finance/api/financeApi'
+import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
+import {
+  useGetInvoiceQuery,
+  useInvoiceActionMutation,
+  useLazyGetInvoicePdfContentQuery,
+  useLazyGetInvoicePdfHistoryContentQuery,
+} from '@/features/finance/api/financeApi'
 import { useFinanceOptions } from '@/features/finance/hooks/useFinanceOptions'
 import { useGenerateEInvoiceMutation } from '@/features/tax/api/taxApi'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
+import { normalizeApiError } from '@/lib/api/apiError'
 
 export function InvoiceDetailsPage() {
-  const { t } = useTranslation()
+  const { t, locale, tm } = useTranslation()
   const { invoiceId = '' } = useParams()
   const navigate = useNavigate()
   const options = useFinanceOptions()
+  const branches = useBranchOptions()
   const { can } = usePermissions()
   const roles = useAppSelector((state) => state.auth.user?.roles)
   const query = useGetInvoiceQuery(invoiceId, { skip: !invoiceId })
   const [action, actionState] = useInvoiceActionMutation()
   const [generateEInvoice, generateState] = useGenerateEInvoiceMutation()
+  const [downloadCurrentPdf, currentPdfState] = useLazyGetInvoicePdfContentQuery()
+  const [downloadHistoryPdf, historyPdfState] = useLazyGetInvoicePdfHistoryContentQuery()
   const [generateError, setGenerateError] = useState('')
+  const [pdfError, setPdfError] = useState<string>()
+  const [openingHistoryId, setOpeningHistoryId] = useState<string>()
   useDocumentTitle(query.data?.documentNumber ?? t('finance.invoices.title'))
 
   const canPost = can(PERMISSIONS.invoicePost) || hasAnyRole(roles, financeDirectoryRoles)
   const canGenerateEInvoice =
     can(PERMISSIONS.einvoiceGenerate) || hasAnyRole(roles, taxDirectoryRoles) || hasAnyRole(roles, financeDirectoryRoles)
+  const zone =
+    branches.items.find((branch) => branch.id === query.data?.branchId)?.timezone || 'UTC'
+
+  async function openCurrentPdf() {
+    if (!invoiceId) return
+    setPdfError(undefined)
+    try {
+      const blob = await downloadCurrentPdf(invoiceId).unwrap()
+      const objectUrl = URL.createObjectURL(blob)
+      window.open(objectUrl, '_blank', 'noopener,noreferrer')
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000)
+    } catch (caught) {
+      setPdfError(normalizeApiError(caught).message || t('finance.pdfHistory.loadFailed'))
+    }
+  }
+
+  async function openHistoryPdf(historyId: string) {
+    if (!invoiceId) return
+    setPdfError(undefined)
+    setOpeningHistoryId(historyId)
+    try {
+      const blob = await downloadHistoryPdf({ id: invoiceId, historyId }).unwrap()
+      const objectUrl = URL.createObjectURL(blob)
+      window.open(objectUrl, '_blank', 'noopener,noreferrer')
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000)
+    } catch (caught) {
+      setPdfError(normalizeApiError(caught).message || t('finance.pdfHistory.loadFailed'))
+    } finally {
+      setOpeningHistoryId(undefined)
+    }
+  }
 
   return (
     <QueryState
@@ -52,6 +98,17 @@ export function InvoiceDetailsPage() {
             }}
             action={
               <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={currentPdfState.isLoading}
+                  onClick={() => void openCurrentPdf()}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <PdfFileIcon className="size-5" />
+                    {t('finance.pdfHistory.viewCurrent')}
+                  </span>
+                </Button>
                 {invoice.status === 'draft' && canPost ? (
                   <Button disabled={actionState.isLoading} onClick={() => void action({ id: invoice.id, action: 'post' })}>
                     {t('finance.actions.post')}
@@ -75,6 +132,7 @@ export function InvoiceDetailsPage() {
             }
           />
           {generateError ? <p className="text-danger text-sm">{generateError}</p> : null}
+          {pdfError ? <Alert tone="danger">{tm(pdfError)}</Alert> : null}
           <div className="grid gap-4 md:grid-cols-3">
             <div>
               <p className="text-muted text-sm">{t('common.status')}</p>
@@ -218,6 +276,44 @@ export function InvoiceDetailsPage() {
                 </li>
               ))}
             </ul>
+          </section>
+          <section className="space-y-2">
+            <h2 className="text-lg font-semibold">{t('finance.sections.pdfHistory')}</h2>
+            {invoice.pdfHistory?.length ? (
+              <div className="border-line overflow-hidden rounded-xl border">
+                <table className="w-full text-sm">
+                  <thead className="bg-control/40 text-muted text-left">
+                    <tr>
+                      <th className="px-3 py-2 font-medium">{t('finance.pdfHistory.dateTime')}</th>
+                      <th className="px-3 py-2 font-medium">{t('finance.pdfHistory.pdf')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[...invoice.pdfHistory].reverse().map((entry) => (
+                      <tr key={entry.id} className="border-line border-t">
+                        <td className="text-ink px-3 py-2.5" dir="ltr">
+                          {formatInZone(entry.createdAt, zone, locale)}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <button
+                            type="button"
+                            className="text-brand hover:bg-brand/10 inline-flex items-center gap-2 rounded-lg px-2 py-1 font-medium disabled:opacity-60"
+                            disabled={historyPdfState.isLoading && openingHistoryId === entry.id}
+                            onClick={() => void openHistoryPdf(entry.id)}
+                            aria-label={t('finance.pdfHistory.openPdf')}
+                          >
+                            <PdfFileIcon className="size-5" />
+                            <span>{t('finance.pdfHistory.openPdf')}</span>
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="text-muted text-sm">{t('finance.pdfHistory.empty')}</p>
+            )}
           </section>
           <section className="space-y-2">
             <h2 className="text-lg font-semibold">{t('finance.sections.timeline')}</h2>

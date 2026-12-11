@@ -94,6 +94,24 @@ export function AddonsPage() {
             ),
     },
     {
+      id: 'charges',
+      header: t('addons.columns.charges'),
+      cell: (row) =>
+        row.defaultFee != null ? (
+          <span dir="ltr">{row.defaultFee.toFixed(2)}</span>
+        ) : (
+          '—'
+        ),
+    },
+    {
+      id: 'vehicleTypes',
+      header: t('addons.columns.vehicleTypes'),
+      cell: (row) =>
+        row.vehicleTypes?.length
+          ? row.vehicleTypes.join(', ')
+          : t('addons.noVehicleTypes'),
+    },
+    {
       id: 'showOnContract',
       header: t('addons.columns.showOnContract'),
       cell: (row) =>

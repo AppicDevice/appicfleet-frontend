@@ -72,6 +72,7 @@ export const appConfig = {
     reportsFleetUtilization: '/reports/fleet-utilization',
     reportsCustomers: '/reports/customers',
     reportsContracts: '/reports/contracts',
+    reportsSales: '/reports/sales',
     reportsPayments: '/reports/payments',
     reportsReceivables: '/reports/receivables',
     reportsExpenses: '/reports/expenses',

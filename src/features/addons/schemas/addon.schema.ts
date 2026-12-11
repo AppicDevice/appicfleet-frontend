@@ -16,6 +16,7 @@ export const addonFormSchema = z.object({
   liabilityKind: z.enum(addonLiabilityKinds),
   includesProtection: z.boolean(),
   defaultFee: z.string().trim(),
+  vehicleTypes: z.array(z.string().trim().min(1).max(60)).max(40),
   showOnContract: z.boolean(),
   sortOrder: z.string().trim(),
   status: entityStatusSchema,
@@ -32,6 +33,7 @@ export const addonResponseSchema = z.object({
   liabilityKind: z.enum(addonLiabilityKinds).optional().default('none'),
   includesProtection: z.boolean(),
   defaultFee: z.number().optional(),
+  vehicleTypes: z.array(z.string()).optional().default([]),
   showOnContract: z.boolean(),
   sortOrder: z.number(),
   isSystem: z.boolean(),
@@ -59,6 +61,7 @@ export type AddonCreateBody = {
   liabilityKind?: (typeof addonLiabilityKinds)[number]
   includesProtection?: boolean
   defaultFee?: number
+  vehicleTypes?: string[]
   showOnContract?: boolean
   sortOrder?: number
   status?: EntityStatus
@@ -72,6 +75,7 @@ export type AddonUpdateBody = {
   liabilityKind?: (typeof addonLiabilityKinds)[number]
   includesProtection?: boolean
   defaultFee?: number | null
+  vehicleTypes?: string[] | null
   showOnContract?: boolean
   sortOrder?: number
   status?: EntityStatus
@@ -89,6 +93,15 @@ function parseSort(value: string): number | undefined {
   if (!trimmed) return undefined
   const order = Number(trimmed)
   return Number.isInteger(order) && order >= 0 ? order : undefined
+}
+
+/** Empty vehicleTypes = applies to no vehicle types. */
+export function addonAppliesToVehicleType(addon: Addon, vehicleCategory?: string | null): boolean {
+  const types = addon.vehicleTypes ?? []
+  if (types.length === 0) return false
+  const category = vehicleCategory?.trim().toLowerCase()
+  if (!category) return false
+  return types.some((type) => type.trim().toLowerCase() === category)
 }
 
 export function toAddonCreateBody(values: AddonFormValues): AddonCreateBody {
@@ -111,6 +124,7 @@ export function toAddonCreateBody(values: AddonFormValues): AddonCreateBody {
           : values.liabilityKind,
     includesProtection: values.category === 'extra' ? values.includesProtection : false,
     defaultFee: parseFee(values.defaultFee),
+    vehicleTypes: values.vehicleTypes,
     showOnContract: values.showOnContract,
     sortOrder: parseSort(values.sortOrder),
     status: values.status,
@@ -135,6 +149,7 @@ export function toAddonUpdateBody(values: AddonFormValues): AddonUpdateBody {
           : values.liabilityKind,
     includesProtection: values.category === 'extra' ? values.includesProtection : false,
     defaultFee: parseFee(values.defaultFee) ?? null,
+    vehicleTypes: values.vehicleTypes,
     showOnContract: values.showOnContract,
     sortOrder: parseSort(values.sortOrder),
     status: values.status,

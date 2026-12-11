@@ -69,6 +69,17 @@ export const taxSummaryRowSchema = z.object({
   taxAmount: money,
 })
 
+export const invoicePdfHistorySchema = z.object({
+  id: z.string(),
+  reason: z.string(),
+  originalFilename: z.string(),
+  byteSize: z.number(),
+  mimeType: z.string(),
+  createdAt: iso,
+})
+
+export type InvoicePdfHistoryEntry = z.infer<typeof invoicePdfHistorySchema>
+
 export const invoiceDetailSchema = invoiceSchema.extend({
   lines: z.array(invoiceLineSchema).default([]),
   taxSummary: z.array(taxSummaryRowSchema).default([]),
@@ -86,6 +97,7 @@ export const invoiceDetailSchema = invoiceSchema.extend({
       }),
     )
     .default([]),
+  pdfHistory: z.array(invoicePdfHistorySchema).default([]),
 })
 
 export const paymentSchema = z.object({

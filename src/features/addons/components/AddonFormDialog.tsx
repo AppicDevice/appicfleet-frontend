@@ -16,7 +16,9 @@ import {
   type Addon,
   type AddonFormValues,
 } from '@/features/addons/schemas/addon.schema'
+import { MultiChoice } from '@/features/contracts/components/ContractFormFields'
 import { useOrganizationOptions } from '@/features/organizations/hooks/useOrganizationOptions'
+import { useGetVehicleTypesQuery } from '@/features/vehicles/api/vehiclesApi'
 import { useTranslation } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
 import { applyApiFieldErrors } from '@/utils/forms'
@@ -34,6 +36,7 @@ function toDefaults(addon?: Addon): AddonFormValues {
       (addon?.category === 'protection' ? 'waiver' : 'none'),
     includesProtection: addon?.includesProtection ?? false,
     defaultFee: addon?.defaultFee != null ? String(addon.defaultFee) : '',
+    vehicleTypes: addon?.vehicleTypes ?? [],
     showOnContract: addon?.showOnContract ?? true,
     sortOrder: addon?.sortOrder != null ? String(addon.sortOrder) : '200',
     status: addon?.status === 'inactive' ? 'inactive' : 'active',
@@ -60,13 +63,26 @@ export function AddonFormDialog({
     defaultValues: toDefaults(addon),
   })
 
+  const organizationId = form.watch('organizationId') || addon?.organizationId
+  const typesQuery = useGetVehicleTypesQuery(
+    organizationId ? { organizationId } : undefined,
+    { skip: !open },
+  )
+
   useEffect(() => {
     if (open) form.reset(toDefaults(addon))
   }, [open, addon, form])
 
   const category = form.watch('category')
+  const chargeType = form.watch('chargeType')
   const showOnContract = form.watch('showOnContract')
   const includesProtection = form.watch('includesProtection')
+  const vehicleTypes = form.watch('vehicleTypes')
+
+  const vehicleTypeOptions = (typesQuery.data ?? []).map((row) => ({
+    value: row.name,
+    label: row.name,
+  }))
 
   const onSubmit = form.handleSubmit(async (values) => {
     if (showOrganization && !values.organizationId) {
@@ -141,6 +157,16 @@ export function AddonFormDialog({
           ]}
         />
 
+        <div className="grid gap-1.5">
+          <MultiChoice
+            label={t('addons.form.vehicleTypes')}
+            options={vehicleTypeOptions}
+            values={vehicleTypes}
+            onChange={(value) => form.setValue('vehicleTypes', value, { shouldDirty: true })}
+          />
+          <p className="text-muted text-xs">{t('addons.form.vehicleTypesHint')}</p>
+        </div>
+
         {category === 'extra' ? (
           <Select
             label={t('addons.form.chargeType')}
@@ -194,13 +220,16 @@ export function AddonFormDialog({
           </label>
         ) : null}
 
-        <Input
-          label={t('addons.form.defaultFee')}
-          {...form.register('defaultFee')}
-          error={form.formState.errors.defaultFee?.message}
-          inputMode="decimal"
-          dir="ltr"
-        />
+        {chargeType !== 'none' ? (
+          <Input
+            label={t('addons.form.charges')}
+            hint={t('addons.form.chargesHint')}
+            {...form.register('defaultFee')}
+            error={form.formState.errors.defaultFee?.message}
+            inputMode="decimal"
+            dir="ltr"
+          />
+        ) : null}
 
         <Input
           label={t('addons.form.sortOrder')}

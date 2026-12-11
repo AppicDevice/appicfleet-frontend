@@ -29,6 +29,12 @@ const LINKS: ReportLink[] = [
   { id: 'customers', to: appConfig.routes.reportsCustomers, labelKey: 'reports.nav.customers' },
   { id: 'contracts', to: appConfig.routes.reportsContracts, labelKey: 'reports.nav.contracts' },
   {
+    id: 'sales',
+    to: appConfig.routes.reportsSales,
+    labelKey: 'reports.nav.sales',
+    financial: true,
+  },
+  {
     id: 'payments',
     to: appConfig.routes.reportsPayments,
     labelKey: 'reports.nav.payments',

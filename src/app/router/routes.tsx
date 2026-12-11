@@ -516,6 +516,9 @@ const CustomerReportPage = lazy(() =>
 const ContractReportPage = lazy(() =>
   import('@/features/reports/pages/reportPages').then((module) => ({ default: module.ContractReportPage })),
 )
+const SalesReportPage = lazy(() =>
+  import('@/features/reports/pages/reportPages').then((module) => ({ default: module.SalesReportPage })),
+)
 const PaymentReportPage = lazy(() =>
   import('@/features/reports/pages/reportPages').then((module) => ({ default: module.PaymentReportPage })),
 )
@@ -1294,6 +1297,7 @@ export function AppRoutes() {
                 <PermissionRoute allow={reportsFinancialPermissions} roles={reportsDirectoryRoles} />
               }
             >
+              <Route path="reports/sales" element={<SalesReportPage />} />
               <Route path="reports/payments" element={<PaymentReportPage />} />
               <Route path="reports/receivables" element={<ReceivablesReportPage />} />
               <Route path="reports/expenses" element={<ExpenseReportPage />} />

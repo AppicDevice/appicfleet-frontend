@@ -88,6 +88,8 @@ export type ContractDetails = {
     insurance: boolean
     insuranceFee: string
     protection: string[]
+    /** Per-contract editable protection fees keyed by addon code. */
+    protectionFees: Record<string, string>
     /** User-defined extras from Settings → Add-ons (non-system codes). */
     customAddons: Record<string, { enabled: boolean; fee: string; qty: string; address: string }>
   }
@@ -146,7 +148,7 @@ export type ContractDetails = {
     dailyRate: '',
     amountOverride: '',
     addVat: true,
-    amountContainsVat: true,
+    amountContainsVat: false,
     advanceMethod: 'Cash',
     advanceType: 'full',
     advanceAmount: '',
@@ -161,6 +163,7 @@ export type ContractDetails = {
     insurance: false,
     insuranceFee: '',
     protection: [],
+    protectionFees: {},
     customAddons: {},
   })
 
@@ -179,6 +182,15 @@ export type ContractDetails = {
     }
     return next
   }
+
+  function hydrateProtectionFees(value: unknown): ContractDetails['protectionFees'] {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+    const next: ContractDetails['protectionFees'] = {}
+    for (const [code, fee] of Object.entries(value as Record<string, unknown>)) {
+      if (typeof fee === 'string' || typeof fee === 'number') next[code] = String(fee)
+    }
+    return next
+  }
   
   /** Merge details saved on a contract over the defaults (edit mode). Unknown keys are ignored. */
   export function hydrateDetails(saved: Record<string, unknown> | undefined): ContractDetails {
@@ -189,6 +201,8 @@ export type ContractDetails = {
       const value = saved[key]
       if (key === 'customAddons') {
         next.customAddons = hydrateCustomAddons(value)
+      } else if (key === 'protectionFees') {
+        next.protectionFees = hydrateProtectionFees(value)
       } else if (Array.isArray(base[key])) {
         if (Array.isArray(value)) next[key] = value.filter((item) => typeof item === 'string')
       } else if (value !== null && value !== undefined && typeof value === typeof base[key]) {

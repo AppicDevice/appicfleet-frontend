@@ -62,7 +62,7 @@ function fileToDataUrl(file: File): Promise<string> {
   })
 }
 
-/** Keep amount as entered; VAT = amount × 5/105; total = amount + VAT unless amount already includes VAT. */
+/** Keep amount as entered; VAT = amount × 5/105 everywhere; total = amount + VAT unless amount already includes VAT. */
 function computeVat(amountValue: string, addVat: boolean, amountContainsVat: boolean) {
   const amount = toNumber(amountValue)
   if (!addVat) return { vat: 0, total: amount, amountWithVat: amount }

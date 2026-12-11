@@ -1,6 +1,9 @@
 import { API_MAX_PAGE_SIZE } from '@/config/constants'
 import { useGetAddonsQuery } from '@/features/addons/api/addonsApi'
-import type { Addon } from '@/features/addons/schemas/addon.schema'
+import {
+  addonAppliesToVehicleType,
+  type Addon,
+} from '@/features/addons/schemas/addon.schema'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
 import { PERMISSIONS } from '@/app/router/access'
 
@@ -14,6 +17,8 @@ export function useContractAddons(options: {
   open: boolean
   organizationId?: string
   needsOrganization?: boolean
+  /** Selected vehicle category (`vehicle.category`). Empty = no vehicle-specific filter yet. */
+  vehicleCategory?: string | null
 }) {
   const { can } = usePermissions()
   const canView = can(PERMISSIONS.addonsView)
@@ -28,7 +33,9 @@ export function useContractAddons(options: {
     { skip: !options.open || Boolean(options.needsOrganization) || !canView },
   )
 
-  const items = query.data?.items ?? []
+  const items = (query.data?.items ?? []).filter((item) =>
+    addonAppliesToVehicleType(item, options.vehicleCategory),
+  )
   const extras = items.filter((item) => item.category === 'extra')
   const protection = items.filter((item) => item.category === 'protection')
 
@@ -53,9 +60,14 @@ export function useContractAddons(options: {
     showDeliver: Boolean(deliver),
     showBabySeats: Boolean(babySeats),
     showInsurance: Boolean(insurance),
+    deliverDefaultFee: deliver?.defaultFee,
+    babySeatsDefaultFee: babySeats?.defaultFee,
+    insuranceDefaultFee: insurance?.defaultFee,
     protectionOptions: protection.map((item) => ({
       value: item.code,
       label: item.name,
+      defaultFee: item.defaultFee,
+      chargeType: item.chargeType,
     })),
     labelOf: (addon: Addon) => addon.name,
   }

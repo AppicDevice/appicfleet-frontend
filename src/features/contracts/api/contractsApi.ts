@@ -102,7 +102,17 @@ export const contractsApi = baseApi.injectEndpoints({
     contractAction: builder.mutation<ContractDetail, { id: string; action: string; body?: unknown }>({
       query: ({ id, action, body }) => ({ url: url(id, action), method: 'POST', body }),
       transformResponse: (response: unknown) => parseResource(contractDetailSchema, response, LOAD_ERROR),
-      invalidatesTags: (_result, _error, { id }) => invalidates(id),
+      invalidatesTags: (result, _error, { id, action }) => {
+        const tags: Array<{ type: 'Contract' | 'Contracts' | 'Invoices' | 'Vehicle' | 'Vehicles'; id: string }> = [
+          ...invalidates(id),
+        ]
+        if (action === '/return' || action === '/complete' || action === '/replace') {
+          tags.push({ type: 'Vehicles', id: 'LIST' }, { type: 'Vehicles', id: 'STATS' })
+          const vehicleId = result?.currentVehicleId
+          if (vehicleId) tags.push({ type: 'Vehicle', id: vehicleId })
+        }
+        return tags
+      },
     }),
     previewContractDocumentOcr: builder.mutation<
       {

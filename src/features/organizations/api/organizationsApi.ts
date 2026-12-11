@@ -36,7 +36,7 @@ export const organizationsApi = baseApi.injectEndpoints({
         parseResource(organizationResponseSchema, response, LOAD_ERROR),
       providesTags: (_result, _error, id) => [{ type: 'Organization', id }],
     }),
-    getOrganizationPdfImage: builder.query<Blob, { id: string; slot: 'header' | 'footer' }>({
+    getOrganizationPdfImage: builder.query<Blob, { id: string; slot: 'letterhead' }>({
       query: ({ id, slot }) => ({
         url: `${API_ENDPOINTS.organizations}/${encodeURIComponent(id)}/pdf-branding/${slot}`,
         responseHandler: async (response) => {
@@ -77,8 +77,7 @@ export const organizationsApi = baseApi.injectEndpoints({
           ? []
           : [
               { type: 'Organization', id: argument.id },
-              { type: 'Organization', id: `${argument.id}:pdf-header` },
-              { type: 'Organization', id: `${argument.id}:pdf-footer` },
+              { type: 'Organization', id: `${argument.id}:pdf-letterhead` },
               { type: 'Organizations', id: 'LIST' },
               'Auth',
             ],

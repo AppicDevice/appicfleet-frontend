@@ -1,6 +1,6 @@
 import type { MessageKey } from '@/i18n'
 import { zonedLocalToUtc, partsInZone } from '@/features/bookings/utils/zonedTime'
-import { money, periodUnits, toNumber, VAT_RATE, type RentalPeriod } from '@/features/contracts/utils/contractPricing'
+import { money, periodUnits, toNumber, VAT_PORTION, type RentalPeriod } from '@/features/contracts/utils/contractPricing'
 import type { VehicleCreateBody } from '@/features/vehicles/schemas/vehicle.schema'
 
 export const LPO_PAYMENT_TERMS = ['due_on_receipt', 'net_15', 'net_30', 'net_45', 'net_60'] as const
@@ -379,11 +379,8 @@ export function fillFromFleet(line: LpoVehicleLine, vehicle: LpoFleetFill): LpoV
 export function lpoAmounts(amount: string, addVat: boolean, containsVat: boolean) {
   const value = Math.max(0, toNumber(amount))
   if (!addVat) return { net: value, vat: 0, total: value }
-  if (containsVat) {
-    const vat = value * (5 / 105)
-    return { net: value - vat, vat, total: value }
-  }
-  const vat = value * VAT_RATE
+  const vat = value * VAT_PORTION
+  if (containsVat) return { net: value - vat, vat, total: value }
   return { net: value, vat, total: value + vat }
 }
 
