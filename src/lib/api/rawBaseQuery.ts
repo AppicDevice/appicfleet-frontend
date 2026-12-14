@@ -23,7 +23,8 @@ const fetchQuery = fetchBaseQuery({
   prepareHeaders: (headers, { getState }) => {
     const accessToken = readAccessToken(getState())
     if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
-    headers.set('Accept', 'application/json')
+    // Keep endpoint-specific Accept (e.g. image/* for vehicle photos).
+    if (!headers.has('Accept')) headers.set('Accept', 'application/json')
     return headers
   },
 })
@@ -35,7 +36,16 @@ export const rawBaseQuery: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQue
 ) => {
   const scopedArgs = applyWorkingOrganizationScope(args, api.getState())
   const result = await fetchQuery(scopedArgs, api, extraOptions)
-  if (result.error || !isRecord(result.data) || result.data.success !== true || !('data' in result.data)) {
+  // Binary downloads (photos, PDFs) are already final — do not unwrap JSON envelopes.
+  if (
+    result.error ||
+    result.data instanceof Blob ||
+    result.data instanceof ArrayBuffer ||
+    typeof result.data === 'string' ||
+    !isRecord(result.data) ||
+    result.data.success !== true ||
+    !('data' in result.data)
+  ) {
     return result
   }
 

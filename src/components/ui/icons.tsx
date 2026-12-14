@@ -498,6 +498,16 @@ export function PlusIcon(props: IconProps) {
   )
 }
 
+export function SparklesIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 3.5 13.2 8.3 18 9.5 13.2 10.7 12 15.5 10.8 10.7 6 9.5l4.8-1.2L12 3.5Z" />
+      <path d="M18.5 14.5 19.1 16.6 21 17.2 19.1 17.8 18.5 20 17.9 17.8 16 17.2l1.9-.6.6-2.1Z" />
+      <path d="M6.2 14.8 6.7 16.5 8.3 17 6.7 17.5 6.2 19.2 5.7 17.5 4.1 17l1.6-.5.5-1.7Z" />
+    </Icon>
+  )
+}
+
 export function GaugeIcon(props: IconProps) {
   return (
     <Icon {...props}>

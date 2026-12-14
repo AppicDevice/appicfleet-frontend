@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { PERMISSIONS, contractDirectoryRoles } from '@/app/router/access'
 import { useAppSelector } from '@/app/hooks'
 import { SearchField } from '@/components/common/SearchField'
@@ -15,6 +15,7 @@ import {
   EyeIcon,
   PencilIcon,
   PlusIcon,
+  SparklesIcon,
 } from '@/components/ui/icons'
 import { Pagination } from '@/components/ui/Pagination'
 import { StatusBadge } from '@/components/ui/StatusBadge'
@@ -22,8 +23,9 @@ import { appConfig } from '@/config/app.config'
 import { hasAnyRole } from '@/features/auth/access'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
 import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
-import { formatCompactInZone } from '@/features/bookings/utils/zonedTime'
+import { partsInZone } from '@/features/bookings/utils/zonedTime'
 import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import {
   useCreateContractMutation,
   useGetContractQuery,
@@ -31,6 +33,7 @@ import {
   useGetContractsQuery,
   useUpdateContractMutation,
 } from '@/features/contracts/api/contractsApi'
+import { ContractAiAssistantDialog } from '@/features/contracts/components/ContractAiAssistantDialog'
 import { ContractB2bFormDialog } from '@/features/contracts/components/ContractB2bFormDialog'
 import { ContractFormDialog } from '@/features/contracts/components/ContractFormDialog'
 import { ContractLpoFormDialog } from '@/features/contracts/components/ContractLpoFormDialog'
@@ -64,13 +67,14 @@ function exportCsv(
   labelOfType: (type: string) => string,
   labelOfStatus: (status: string) => string,
 ) {
-  const header = ['Contract', 'Customer', 'Type', 'Vehicle', 'Start', 'End', 'Status', 'Branch']
+  const header = ['Contract', 'Customer', 'Type', 'Vehicle', 'Plate', 'Start', 'End', 'Status', 'Branch']
   const lines = rows.map((row) =>
     [
       row.contractNumber,
       row.customerName ?? '',
       labelOfType(row.type),
-      row.vehicleName || row.currentPlate || '',
+      row.vehicleName || '',
+      row.currentPlate || '',
       row.startsAt,
       row.endsAt,
       labelOfStatus(row.status),
@@ -91,7 +95,8 @@ function exportCsv(
 }
 
 export function ContractsPage() {
-  const { t, locale } = useTranslation()
+  const { t } = useTranslation()
+  const navigate = useNavigate()
   useDocumentTitle(t('contracts.title'))
   const { can } = usePermissions()
   const roles = useAppSelector((state) => state.auth.user?.roles)
@@ -105,7 +110,10 @@ export function ContractsPage() {
   const [status, setStatus] = useState('')
   const [type, setType] = useState('')
   const [branchId, setBranchId] = useState('')
+  const [plateInput, setPlateInput] = useState('')
+  const plate = useDebouncedValue(plateInput, 300).trim()
   const [creating, setCreating] = useState<LeaseFormContractType | 'lpo' | 'non_revenue' | null>(null)
+  const [aiAssistantOpen, setAiAssistantOpen] = useState(false)
   const [editId, setEditId] = useState<string | null>(null)
   const createTypeOptions = options.typeOptions.filter(
     (option) =>
@@ -122,6 +130,10 @@ export function ContractsPage() {
   const canCreate =
     (can(PERMISSIONS.contractCreate) || staff) && canActivate
 
+  useEffect(() => {
+    setPage(1)
+  }, [plate, setPage])
+
   const query = useGetContractsQuery(
     {
       page,
@@ -130,6 +142,7 @@ export function ContractsPage() {
       status: status || undefined,
       type: type || undefined,
       branchId: branchId || undefined,
+      plate: plate || undefined,
       organizationId: organizationScope.organizationId,
       sort: 'createdAt',
       order: 'desc',
@@ -164,12 +177,22 @@ export function ContractsPage() {
   const customerPath = (id: string) => `${appConfig.routes.customers}/${encodeURIComponent(id)}`
   const vehiclePath = (id: string) => `${appConfig.routes.vehicles}/${encodeURIComponent(id)}`
   const zoneFor = (id: string) => branches.items.find((branch) => branch.id === id)?.timezone || 'UTC'
-  const hasFilters = Boolean(search || status || type || branchId)
+  const hasFilters = Boolean(search || status || type || branchId || plate)
 
   const cellLink =
     'text-brand hover:text-brand-strong inline-block max-w-[8.5rem] truncate text-[11px] font-medium sm:max-w-[12rem] sm:text-xs md:max-w-[14rem] md:text-sm'
   const cellText =
     'inline-block max-w-[8.5rem] truncate text-[11px] sm:max-w-[12rem] sm:text-xs md:max-w-[14rem] md:text-sm'
+
+  const dateTimeCell = (iso: string, zone: string) => {
+    const parts = partsInZone(iso, zone)
+    return (
+      <span className="grid whitespace-nowrap leading-tight" dir="ltr">
+        <span className="text-[11px] sm:text-xs md:text-sm">{parts.date || '—'}</span>
+        <span className="text-muted text-[10px] sm:text-[11px]">{parts.time || ''}</span>
+      </span>
+    )
+  }
 
   const columns: DataTableColumn<Contract>[] = [
     {
@@ -222,8 +245,7 @@ export function ContractsPage() {
       header: t('contracts.columns.vehicle'),
       className: 'whitespace-nowrap',
       cell: (row) => {
-        const label =
-          row.vehicleName || row.currentPlate || t('contracts.form.openVehicle')
+        const label = row.vehicleName || t('contracts.form.openVehicle')
         return row.currentVehicleId ? (
           <Link to={vehiclePath(row.currentVehicleId)} className={cellLink} title={label}>
             {label}
@@ -236,24 +258,38 @@ export function ContractsPage() {
       },
     },
     {
+      id: 'plate',
+      header: t('contracts.columns.plate'),
+      className: 'whitespace-nowrap',
+      cell: (row) => {
+        const plateNumber = row.currentPlate || t('common.notSet')
+        return row.currentVehicleId ? (
+          <Link
+            to={vehiclePath(row.currentVehicleId)}
+            className={cellLink}
+            dir="ltr"
+            title={plateNumber}
+          >
+            {plateNumber}
+          </Link>
+        ) : (
+          <span className={cellText} dir="ltr" title={plateNumber}>
+            {plateNumber}
+          </span>
+        )
+      },
+    },
+    {
       id: 'start',
       header: t('contracts.columns.start'),
       className: 'whitespace-nowrap',
-      cell: (row) => (
-        <span className="text-[11px] whitespace-nowrap sm:text-xs md:text-sm" dir="ltr">
-          {formatCompactInZone(row.startsAt, zoneFor(row.branchId), locale)}
-        </span>
-      ),
+      cell: (row) => dateTimeCell(row.startsAt, zoneFor(row.branchId)),
     },
     {
       id: 'end',
       header: t('contracts.columns.end'),
       className: 'whitespace-nowrap',
-      cell: (row) => (
-        <span className="text-[11px] whitespace-nowrap sm:text-xs md:text-sm" dir="ltr">
-          {formatCompactInZone(row.endsAt, zoneFor(row.branchId), locale)}
-        </span>
-      ),
+      cell: (row) => dateTimeCell(row.endsAt, zoneFor(row.branchId)),
     },
     {
       id: 'status',
@@ -364,30 +400,36 @@ export function ContractsPage() {
               {t('contracts.actions.export')}
             </Button>
             {canCreate ? (
-              <Dropdown
-                options={createTypeOptions.map((option) => ({
-                  label: option.label,
-                  value: option.value,
-                }))}
-                onSelect={(value) => {
-                  if (
-                    isLeaseFormContractType(value) ||
-                    isLpoFormContractType(value) ||
-                    isNrcFormContractType(value)
-                  ) {
-                    setCreating(value)
-                  }
-                }}
-              >
-                <Button type="button">
-                  <PlusIcon className="size-4" />
-                  {t('contracts.add')}
+              <>
+                <Button type="button" variant="outline" onClick={() => setAiAssistantOpen(true)}>
+                  <SparklesIcon className="size-4" />
+                  {t('contracts.aiAssistant.open')}
                 </Button>
-              </Dropdown>
+                <Dropdown
+                  options={createTypeOptions.map((option) => ({
+                    label: option.label,
+                    value: option.value,
+                  }))}
+                  onSelect={(value) => {
+                    if (
+                      isLeaseFormContractType(value) ||
+                      isLpoFormContractType(value) ||
+                      isNrcFormContractType(value)
+                    ) {
+                      setCreating(value)
+                    }
+                  }}
+                >
+                  <Button type="button">
+                    <PlusIcon className="size-4" />
+                    {t('contracts.add')}
+                  </Button>
+                </Dropdown>
+              </>
             ) : null}
           </div>
         </div>
-        <div className="grid min-w-0 grid-cols-2 gap-2 md:grid-cols-3">
+        <div className="grid min-w-0 grid-cols-2 gap-2 md:grid-cols-4">
           <FilterDropdown
             aria-label={t('contracts.columns.type')}
             value={type}
@@ -411,6 +453,14 @@ export function ContractsPage() {
               ]}
             />
           ) : null}
+          <input
+            value={plateInput}
+            onChange={(event) => setPlateInput(event.target.value)}
+            placeholder={t('contracts.filters.platePlaceholder')}
+            aria-label={t('contracts.filters.plate')}
+            dir="ltr"
+            className="border-line bg-surface text-ink placeholder:text-muted focus-visible:border-brand focus-visible:ring-brand/25 h-10 w-full min-w-0 rounded-xl border px-3 text-sm outline-none focus-visible:ring-2"
+          />
         </div>
       </div>
 
@@ -435,6 +485,15 @@ export function ContractsPage() {
           </div>
         )}
       </QueryState>
+
+      <ContractAiAssistantDialog
+        open={aiAssistantOpen}
+        onClose={() => setAiAssistantOpen(false)}
+        onCreated={(contractId) => {
+          setNotice(t('contracts.aiAssistant.created'))
+          navigate(`${appConfig.routes.contracts}/${encodeURIComponent(contractId)}`)
+        }}
+      />
 
       {creating && isB2cFormContractType(creating) ? (
         <ContractFormDialog

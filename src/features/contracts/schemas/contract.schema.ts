@@ -258,6 +258,7 @@ export type ContractListQuery = PageQuery & {
   organizationId?: string
   customerId?: string
   vehicleId?: string
+  plate?: string
   sort?: 'contractNumber' | 'startsAt' | 'endsAt' | 'createdAt' | 'status'
   order?: 'asc' | 'desc'
   activeOnly?: 'true' | 'false'

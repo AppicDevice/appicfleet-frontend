@@ -11,8 +11,21 @@ export function sanitizeDecimalInput(value: string): string {
   return `${cleaned.slice(0, dot + 1)}${cleaned.slice(dot + 1).replace(/\./g, '')}`
 }
 
-export type NumericInputMode = 'decimal' | 'integer'
+/**
+ * Signed decimal for credits/surcharges (e.g. vehicle replacement adjustment).
+ * Allows an optional leading `-`, digits, and at most one `.`.
+ */
+export function sanitizeSignedDecimalInput(value: string): string {
+  const negative = value.trimStart().startsWith('-')
+  const body = sanitizeDecimalInput(negative ? value.replace('-', '') : value)
+  if (negative) return body ? `-${body}` : '-'
+  return body
+}
+
+export type NumericInputMode = 'decimal' | 'integer' | 'signed-decimal'
 
 export function sanitizeNumericInput(value: string, mode: NumericInputMode): string {
-  return mode === 'integer' ? sanitizeIntegerInput(value) : sanitizeDecimalInput(value)
+  if (mode === 'integer') return sanitizeIntegerInput(value)
+  if (mode === 'signed-decimal') return sanitizeSignedDecimalInput(value)
+  return sanitizeDecimalInput(value)
 }

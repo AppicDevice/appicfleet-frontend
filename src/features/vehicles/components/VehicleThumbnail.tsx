@@ -58,11 +58,12 @@ export function VehicleThumbnail({
   const [photoUrl, setPhotoUrl] = useState<string>()
 
   useEffect(() => {
-    if (!photoQuery.data) {
+    const blob = photoQuery.data
+    if (!blob || blob.size <= 0 || (blob.type && !blob.type.startsWith('image/'))) {
       setPhotoUrl(undefined)
       return
     }
-    const url = URL.createObjectURL(photoQuery.data)
+    const url = URL.createObjectURL(blob)
     setPhotoUrl(url)
     return () => URL.revokeObjectURL(url)
   }, [photoQuery.data])

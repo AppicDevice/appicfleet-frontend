@@ -25,6 +25,7 @@ type InputProps = ComponentProps<'input'> & {
   /**
    * Restrict typing to numbers.
    * `decimal` = digits + one `.` (amount, price, VAT, fees).
+   * `signed-decimal` = optional leading `-` + decimal (credits / surcharges).
    * `integer` = digits only (counts, mileage).
    * Also inferred from `inputMode` / `type="number"` when omitted.
    */
@@ -62,7 +63,8 @@ export function Input({
   const hintId = hint && !error ? `${inputId}-hint` : undefined
   const mode = resolveNumericMode(numeric, inputMode, type)
   const resolvedInputMode =
-    inputMode ?? (mode === 'integer' ? 'numeric' : mode === 'decimal' ? 'decimal' : undefined)
+    inputMode ??
+    (mode === 'integer' ? 'numeric' : mode === 'decimal' || mode === 'signed-decimal' ? 'decimal' : undefined)
   // Prefer text for numeric fields so browsers cannot inject e / + / - via type=number.
   const resolvedType = mode ? 'text' : type
 
@@ -101,9 +103,15 @@ export function Input({
         }
       } else {
         const value = event.currentTarget.value
+        const selectionStart = event.currentTarget.selectionStart ?? 0
         const isDigit = /^\d$/.test(event.key)
         const isDot = event.key === '.' || event.key === ','
-        if (!isDigit && !(isDot && !value.includes('.'))) {
+        const isMinus =
+          mode === 'signed-decimal' &&
+          event.key === '-' &&
+          selectionStart === 0 &&
+          !value.includes('-')
+        if (!isDigit && !isMinus && !(isDot && !value.replace('-', '').includes('.'))) {
           event.preventDefault()
           onKeyDown?.(event)
           return

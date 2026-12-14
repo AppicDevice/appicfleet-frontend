@@ -93,9 +93,11 @@ function summarizeFieldErrors(fieldErrors?: Record<string, string>): string | un
   if (!fieldErrors) return undefined
   const parts = Object.entries(fieldErrors).map(([field, message]) => {
     if (!field || field === 'root' || field === '_root') return message
+    // Avoid "path: path: message" when the server already prefixed the path.
+    if (message.toLowerCase().startsWith(`${field.toLowerCase()}:`)) return message
     return `${field}: ${message}`
   })
-  return parts.length > 0 ? parts.join(' ') : undefined
+  return parts.length > 0 ? parts.join(' · ') : undefined
 }
 
 function isFetchBaseQueryError(error: unknown): error is FetchBaseQueryError {

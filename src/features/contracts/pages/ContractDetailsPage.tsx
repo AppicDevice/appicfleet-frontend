@@ -14,7 +14,6 @@ import { API_MAX_PAGE_SIZE } from '@/config/constants'
 import { appConfig } from '@/config/app.config'
 import { hasAnyRole } from '@/features/auth/access'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
-import { PdfFileIcon } from '@/components/ui/icons'
 import {
   useContractActionMutation,
   useGetContractQuery,
@@ -32,8 +31,11 @@ import { ContractLpoFormDialog } from '@/features/contracts/components/ContractL
 import { ContractLpoSummary } from '@/features/contracts/components/ContractLpoSummary'
 import { ContractNrcFormDialog } from '@/features/contracts/components/ContractNrcFormDialog'
 import { ContractNrcSummary } from '@/features/contracts/components/ContractNrcSummary'
+import { Check } from '@/features/contracts/components/ContractFormFields'
+import { ContractHistoryPanels } from '@/features/contracts/components/ContractHistoryPanels'
 import { ContractUpdateDialog } from '@/features/contracts/components/ContractUpdateDialog'
 import { useContractOptions } from '@/features/contracts/hooks/useContractOptions'
+import { periodUnits, toNumber, type RentalPeriod } from '@/features/contracts/utils/contractPricing'
 import type { ContractWriteBody } from '@/features/contracts/schemas/contract.schema'
 import {
   isB2bFormContractType,
@@ -78,6 +80,8 @@ export function ContractDetailsPage() {
   const [mileage, setMileage] = useState('0')
   const [fuel, setFuel] = useState('50')
   const [replaceKind, setReplaceKind] = useState<'temporary' | 'permanent'>('permanent')
+  const [replaceAdjustKind, setReplaceAdjustKind] = useState<'additional' | 'discount' | null>(null)
+  const [replaceCharge, setReplaceCharge] = useState('')
   const [downloadDocument, downloadState] = useLazyGetContractDocumentContentQuery()
   const [downloadAgreementPdf, agreementPdfState] = useLazyGetAgreementHistoryContentQuery()
   const [historyError, setHistoryError] = useState<string>()
@@ -225,6 +229,8 @@ export function ContractDetailsPage() {
                     onClick={() => {
                       setExtra('')
                       setReason('')
+                      setReplaceAdjustKind(null)
+                      setReplaceCharge('')
                       setMileage(contract.handover ? String(contract.handover.mileageKm) : '0')
                       setReplaceKind('permanent')
                       setDialog('replace')
@@ -313,9 +319,12 @@ export function ContractDetailsPage() {
               <Item label={t('contracts.columns.vehicle')}>
                 {contract.currentVehicleId ? (
                   <Link className="text-brand font-medium hover:underline" to={`${appConfig.routes.vehicles}/${encodeURIComponent(contract.currentVehicleId)}`}>
-                    {contract.vehicleName || contract.currentPlate}
+                    {[contract.currentPlate, contract.vehicleName].filter(Boolean).join(' · ') ||
+                      contract.currentVehicleId}
                   </Link>
-                ) : t('common.notSet')}
+                ) : (
+                  t('common.notSet')
+                )}
               </Item>
               <Item label={t('contracts.columns.start')}><span dir="ltr">{formatInZone(contract.startsAt, zone, locale)}</span></Item>
               <Item label={t('contracts.columns.end')}><span dir="ltr">{formatInZone(contract.endsAt, zone, locale)}</span></Item>
@@ -349,6 +358,15 @@ export function ContractDetailsPage() {
                   </span>
                 </Item>
               ) : null}
+              {contract.details?.replacementChargeAmount &&
+              String(contract.details.replacementChargeAmount) !== '0.00' ? (
+                <Item label={t('contracts.form.replacementCharge')}>
+                  <span dir="ltr">
+                    {displayDetail(contract.details.replacementChargeAmount)}
+                    {contract.details.currency ? ` ${displayDetail(contract.details.currency)}` : ''}
+                  </span>
+                </Item>
+              ) : null}
               {contract.lenderName ? <Item label={t('contracts.form.lender')}>{contract.lenderName}</Item> : null}
               {contract.companyName ? <Item label={t('contracts.form.company')}>{contract.companyName}</Item> : null}
               {contract.notes ? <Item label={t('contracts.form.notes')}>{contract.notes}</Item> : null}
@@ -357,15 +375,39 @@ export function ContractDetailsPage() {
 
           <Section title={t('contracts.sections.assignments')}>
             <ul className="grid gap-2">
-              {contract.assignments.map((assignment) => (
-                <li key={assignment.id} className="border-line rounded-md border px-3 py-2 text-sm">
-                  <Link className="text-brand font-medium hover:underline" dir="ltr" to={`${appConfig.routes.vehicles}/${encodeURIComponent(assignment.vehicleId)}`}>
-                    {assignment.vehiclePlate ?? assignment.vehicleId}
-                  </Link>
-                  <span className="text-muted ms-2" dir="ltr">{formatInZone(assignment.startsAt, zone, locale)} – {formatInZone(assignment.endsAt, zone, locale)}</span>
-                  <span className="ms-2">{assignment.status}</span>
-                </li>
-              ))}
+              {contract.assignments.map((assignment) => {
+                const isActiveVehicle =
+                  assignment.status === 'active' ||
+                  assignment.vehicleId === contract.currentVehicleId
+                return (
+                  <li
+                    key={assignment.id}
+                    className={`rounded-md border px-3 py-2 text-sm ${
+                      isActiveVehicle && assignment.status === 'active'
+                        ? 'border-brand/40 bg-brand/5'
+                        : 'border-line'
+                    }`}
+                  >
+                    <Link
+                      className="text-brand font-medium hover:underline"
+                      dir="ltr"
+                      to={`${appConfig.routes.vehicles}/${encodeURIComponent(assignment.vehicleId)}`}
+                    >
+                      {assignment.vehiclePlate ?? assignment.vehicleId}
+                    </Link>
+                    {assignment.vehicleId === contract.currentVehicleId ? (
+                      <span className="text-brand ms-2 text-xs font-medium">
+                        {t('contracts.columns.vehicle')}
+                      </span>
+                    ) : null}
+                    <span className="text-muted ms-2" dir="ltr">
+                      {formatInZone(assignment.startsAt, zone, locale)} –{' '}
+                      {formatInZone(assignment.endsAt, zone, locale)}
+                    </span>
+                    <span className="ms-2">{assignment.status}</span>
+                  </li>
+                )
+              })}
             </ul>
           </Section>
           <Section title={t('contracts.sections.pricing')}>
@@ -385,7 +427,13 @@ export function ContractDetailsPage() {
                 {[...contract.documents]
                   .sort((left, right) => {
                     const rank = (type: string) =>
-                      type === 'generated_contract' ? 0 : type === 'generated_invoice' ? 1 : 2
+                      type === 'generated_contract'
+                        ? 0
+                        : type === 'generated_invoice'
+                          ? 1
+                          : type === 'generated_replacement'
+                            ? 2
+                            : 3
                     const byType = rank(left.documentType) - rank(right.documentType)
                     if (byType !== 0) return byType
                     return Date.parse(right.createdAt) - Date.parse(left.createdAt)
@@ -393,7 +441,8 @@ export function ContractDetailsPage() {
                   .map((attachment) => {
                     const isGeneratedPdf =
                       attachment.documentType === 'generated_contract' ||
-                      attachment.documentType === 'generated_invoice'
+                      attachment.documentType === 'generated_invoice' ||
+                      attachment.documentType === 'generated_replacement'
                     const isPdf = attachment.mimeType === 'application/pdf' || isGeneratedPdf
                     const canViewDocument =
                       isGeneratedPdf || can(PERMISSIONS.contractViewSensitive)
@@ -524,44 +573,15 @@ export function ContractDetailsPage() {
             </ol>
           </Section>
 
-          <Section title={t('contracts.sections.agreementHistory')}>
-            {historyError ? <Alert tone="danger">{tm(historyError)}</Alert> : null}
-            {contract.agreementHistory?.length ? (
-              <div className="border-line overflow-hidden rounded-xl border">
-                <table className="w-full text-sm">
-                  <thead className="bg-control/40 text-muted text-left">
-                    <tr>
-                      <th className="px-3 py-2 font-medium">{t('contracts.agreementHistory.dateTime')}</th>
-                      <th className="px-3 py-2 font-medium">{t('contracts.agreementHistory.pdf')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {[...contract.agreementHistory].reverse().map((entry) => (
-                      <tr key={entry.id} className="border-line border-t">
-                        <td className="text-ink px-3 py-2.5" dir="ltr">
-                          {formatInZone(entry.createdAt, zone, locale)}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <button
-                            type="button"
-                            className="text-brand hover:bg-brand/10 inline-flex items-center gap-2 rounded-lg px-2 py-1 font-medium disabled:opacity-60"
-                            disabled={agreementPdfState.isLoading && openingHistoryId === entry.id}
-                            onClick={() => void openAgreementPdf(entry.id)}
-                            aria-label={t('contracts.agreementHistory.openPdf')}
-                          >
-                            <PdfFileIcon className="size-5" />
-                            <span>{t('contracts.agreementHistory.openPdf')}</span>
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="text-muted text-sm">{t('contracts.agreementHistory.empty')}</p>
-            )}
-          </Section>
+          <ContractHistoryPanels
+            agreementHistory={contract.agreementHistory ?? []}
+            replacements={contract.replacements}
+            formatDateTime={(iso) => formatInZone(iso, zone, locale)}
+            historyError={historyError}
+            openingHistoryId={openingHistoryId}
+            isLoading={agreementPdfState.isLoading}
+            onOpenPdf={(historyId) => void openAgreementPdf(historyId)}
+          />
 
           {updatingContract ? (
             <ContractUpdateDialog
@@ -628,12 +648,27 @@ export function ContractDetailsPage() {
                   const start = open ? new Date(open.startsAt).getTime() : Date.now()
                   const end = open ? new Date(open.endsAt).getTime() : Date.now() + 3_600_000
                   const occurredAt = new Date(Math.min(end - 60_000, Math.max(start + 60_000, Date.now()))).toISOString()
+                  const chargeRaw = replaceCharge.trim()
+                  const rateAdjustmentAmount =
+                    chargeRaw && /^\d+(\.\d{1,2})?$/.test(chargeRaw) && Number(chargeRaw) > 0
+                      ? chargeRaw
+                      : undefined
+                  if (replaceAdjustKind && !rateAdjustmentAmount) {
+                    setError(t('contracts.form.replacementChargeRequired'))
+                    return
+                  }
                   void run('/replace-vehicle', {
                     vehicleId: extra,
                     occurredAt,
                     reason,
                     replacementKind: replaceKind,
                     ...(mileage.trim() ? { mileageKm: Number(mileage) } : {}),
+                    ...(replaceAdjustKind && rateAdjustmentAmount
+                      ? {
+                          rateAdjustmentKind: replaceAdjustKind,
+                          rateAdjustmentAmount,
+                        }
+                      : {}),
                   })
                 }
                 if (dialog === 'amend') void run('/amend-pricing', { unitAmount: extra, reason, effectiveAt: new Date().toISOString() })
@@ -694,6 +729,97 @@ export function ContractDetailsPage() {
                     onChange={(event) => setMileage(event.target.value)}
                     numeric="integer"
                   />
+                  {(() => {
+                    const periodRaw = String(contract.details?.rentalPeriod ?? 'daily').toLowerCase()
+                    const period: RentalPeriod =
+                      periodRaw === 'weekly' || periodRaw === 'monthly' ? periodRaw : 'daily'
+                    const currentRate = displayDetail(contract.details?.dailyRate) || '0.00'
+                    const openAssignment = contract.assignments.find(
+                      (assignment) => assignment.status === 'active',
+                    )
+                    const remainingEnd = openAssignment
+                      ? Date.parse(openAssignment.endsAt)
+                      : Date.parse(contract.endsAt)
+                    const remainingStart = openAssignment
+                      ? Math.min(
+                          remainingEnd - 60_000,
+                          Math.max(Date.parse(openAssignment.startsAt) + 60_000, Date.now()),
+                        )
+                      : Date.now()
+                    const remainingDays = Math.max(
+                      1,
+                      Math.ceil(Math.max(0, remainingEnd - remainingStart) / (24 * 60 * 60 * 1000)),
+                    )
+                    const units = Math.max(1, periodUnits(remainingDays, period))
+                    const periodLabel =
+                      period === 'weekly'
+                        ? t('contracts.form.periodWeekly')
+                        : period === 'monthly'
+                          ? t('contracts.form.periodMonthly')
+                          : t('contracts.form.periodDaily')
+                    const unitLabel =
+                      period === 'weekly'
+                        ? t('contracts.form.weeks')
+                        : period === 'monthly'
+                          ? t('contracts.form.months')
+                          : t('contracts.form.daysUnit')
+                    const adj = toNumber(replaceCharge)
+                    const previewDelta =
+                      replaceAdjustKind && adj > 0
+                        ? (replaceAdjustKind === 'additional' ? adj : -adj) * units
+                        : null
+                    return (
+                      <div className="grid gap-3">
+                        <p className="text-muted text-xs" dir="ltr">
+                          {t('contracts.form.replacementRateContext', {
+                            rate: currentRate,
+                            period: periodLabel,
+                            units: String(units),
+                            unitLabel,
+                          })}
+                        </p>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          <Check
+                            label={t('contracts.form.replacementAdditional')}
+                            hint={t('contracts.form.replacementAdditionalHint')}
+                            checked={replaceAdjustKind === 'additional'}
+                            onChange={(checked) => {
+                              setReplaceAdjustKind(checked ? 'additional' : null)
+                              if (!checked) setReplaceCharge('')
+                            }}
+                          />
+                          <Check
+                            label={t('contracts.form.replacementDiscount')}
+                            hint={t('contracts.form.replacementDiscountHint')}
+                            checked={replaceAdjustKind === 'discount'}
+                            onChange={(checked) => {
+                              setReplaceAdjustKind(checked ? 'discount' : null)
+                              if (!checked) setReplaceCharge('')
+                            }}
+                          />
+                        </div>
+                        {replaceAdjustKind ? (
+                          <Input
+                            label={t('contracts.form.replacementCharge')}
+                            value={replaceCharge}
+                            onChange={(event) => setReplaceCharge(event.target.value)}
+                            numeric="decimal"
+                            hint={t('contracts.form.replacementChargeHint', { period: periodLabel })}
+                            placeholder="0.00"
+                            dir="ltr"
+                            required
+                          />
+                        ) : null}
+                        {previewDelta != null ? (
+                          <p className="text-muted text-xs" dir="ltr">
+                            {t('contracts.form.replacementChargePreview', {
+                              amount: previewDelta.toFixed(2),
+                            })}
+                          </p>
+                        ) : null}
+                      </div>
+                    )
+                  })()}
                 </>
               ) : null}
               {dialog === 'amend' || dialog === 'sign' || dialog === 'terms' ? (

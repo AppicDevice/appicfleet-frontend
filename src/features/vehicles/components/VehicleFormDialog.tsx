@@ -18,7 +18,7 @@ import {
 } from '@/features/vehicles/api/vehiclesApi'
 import { CatalogCombobox } from '@/features/vehicles/components/CatalogCombobox'
 import { FileBrowseField } from '@/features/vehicles/components/FileBrowseField'
-import { VehicleThumbnail } from '@/features/vehicles/components/VehicleThumbnail'
+import { VehiclePhotoField } from '@/features/vehicles/components/VehiclePhotoField'
 import { useVehicleOptions } from '@/features/vehicles/hooks/useVehicleOptions'
 import {
   createVehicleFormSchema,
@@ -439,8 +439,13 @@ export function VehicleFormDialog({
           }
           try {
             await persistPhoto(created.id)
-          } catch {
-            // Vehicle was created; photo can be re-uploaded from edit.
+          } catch (photoError) {
+            const normalized = normalizeApiError(photoError)
+            form.setError('root', {
+              message: normalized.message || t('vehicles.validation.photoUploadFailed'),
+            })
+            onSaved?.(created.id)
+            return
           }
           onSaved?.(created.id)
         } else {
@@ -524,30 +529,16 @@ export function VehicleFormDialog({
                 form.setValue('make', value, { shouldDirty: true, shouldValidate: true })
               }
             />
-            <div className="grid gap-3">
-              {vehicle?.hasPhoto ? (
-                <div className="flex items-center gap-3">
-                  <VehicleThumbnail
-                    size="md"
-                    vehicleId={vehicle.id}
-                    hasPhoto
-                    alt={`${vehicle.make} ${vehicle.model}`.trim()}
-                  />
-                  <p className="text-muted text-sm">{t('vehicles.form.currentPhoto')}</p>
-                </div>
-              ) : null}
-              <FileBrowseField
-                label={t('vehicles.form.photo')}
-                accept="image/jpeg,image/png,image/webp"
-                hint={t('vehicles.form.photoHint')}
-                currentFileLabel={vehicle?.hasPhoto ? t('vehicles.form.currentPhoto') : undefined}
-                onFilesChange={(files) => {
-                  const file = files?.[0] ?? null
-                  setPhotoFile(file)
-                  form.setValue('photoName', file?.name ?? '', { shouldDirty: true })
-                }}
-              />
-            </div>
+            <VehiclePhotoField
+              vehicleId={vehicle?.id}
+              hasPhoto={Boolean(vehicle?.hasPhoto)}
+              alt={`${vehicle?.make ?? ''} ${vehicle?.model ?? ''}`.trim()}
+              file={photoFile}
+              onFileChange={(file) => {
+                setPhotoFile(file)
+                form.setValue('photoName', file?.name ?? '', { shouldDirty: true })
+              }}
+            />
             <FileBrowseField
               label={t('vehicles.form.logo')}
               accept="image/*"

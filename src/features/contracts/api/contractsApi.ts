@@ -20,6 +20,14 @@ import {
   type ContractStatsQuery,
   type ContractWriteBody,
 } from '@/features/contracts/schemas/contract.schema'
+import {
+  contractAiAssistantCreatedSchema,
+  contractAiAssistantStatusSchema,
+  contractAiAssistantTurnResultSchema,
+  type ContractAiAssistantDraft,
+  type ContractAiAssistantStatus,
+  type ContractAiAssistantTurnResult,
+} from '@/features/contracts/schemas/contractAiAssistant.schema'
 import { baseApi } from '@/lib/api/baseApi'
 import { parsePage, parseResource } from '@/lib/api/envelope'
 import { buildListParams } from '@/lib/api/params'
@@ -347,6 +355,47 @@ export const contractsApi = baseApi.injectEndpoints({
         parseResource(contractSettlementSchema, response, LOAD_ERROR),
       invalidatesTags: (_result, _error, id) => invalidates(id),
     }),
+    getContractAiAssistantStatus: builder.query<ContractAiAssistantStatus, void>({
+      query: () => `${API_ENDPOINTS.contracts}/ai-assistant/status`,
+      transformResponse: (response: unknown) => {
+        const parsed = parseResource(contractAiAssistantStatusSchema, response, LOAD_ERROR)
+        return {
+          configured: Boolean(parsed.configured),
+          model: parsed.model ?? null,
+        }
+      },
+      keepUnusedDataFor: 300,
+    }),
+    contractAiAssistantTurn: builder.mutation<
+      ContractAiAssistantTurnResult,
+      {
+        organizationId?: string
+        locale?: 'en' | 'ar'
+        messages: Array<{ role: 'user' | 'assistant'; content: string }>
+        draft?: ContractAiAssistantDraft
+      }
+    >({
+      query: (body) => ({
+        url: `${API_ENDPOINTS.contracts}/ai-assistant/turn`,
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (response: unknown) =>
+        parseResource(contractAiAssistantTurnResultSchema, response, LOAD_ERROR),
+    }),
+    contractAiAssistantCreate: builder.mutation<
+      ContractDetail,
+      { organizationId?: string; draft: ContractAiAssistantDraft; signerName?: string }
+    >({
+      query: (body) => ({
+        url: `${API_ENDPOINTS.contracts}/ai-assistant/create`,
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (response: unknown) =>
+        parseResource(contractAiAssistantCreatedSchema, response, LOAD_ERROR),
+      invalidatesTags: [listTag, invoiceListTag, customerListTag],
+    }),
   }),
 })
 
@@ -359,6 +408,9 @@ export const {
   useUpdateContractMutation,
   useConvertBookingToContractMutation,
   useContractActionMutation,
+  useGetContractAiAssistantStatusQuery,
+  useContractAiAssistantTurnMutation,
+  useContractAiAssistantCreateMutation,
   usePreviewContractDocumentOcrMutation,
   usePreviewMulkiyaOcrMutation,
   usePreviewVatCertificateOcrMutation,
