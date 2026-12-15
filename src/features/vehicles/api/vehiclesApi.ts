@@ -27,6 +27,11 @@ import {
   type VehicleUpdateBody,
   vehicleStatsSchema,
 } from '@/features/vehicles/schemas/vehicle.schema'
+import {
+  fleetCalendarResultSchema,
+  type FleetCalendarQuery,
+  type FleetCalendarResult,
+} from '@/features/vehicles/schemas/fleetCalendar.schema'
 import { baseApi } from '@/lib/api/baseApi'
 import { parsePage, parseResource, unwrapEnvelope } from '@/lib/api/envelope'
 import { buildListParams } from '@/lib/api/params'
@@ -366,13 +371,16 @@ export const vehiclesApi = baseApi.injectEndpoints({
       transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
       invalidatesTags: (_r, error) => (error ? [] : [{ type: 'Vehicles', id: 'LIST' }, { type: 'Vehicles', id: 'STATS' }]),
     }),
-    getFleetCalendar: builder.query<
-      { from: string; to: string; items: Record<string, unknown>[] },
-      { from: string; to: string; organizationId?: string; branchId?: string }
-    >({
-      query: (params) => ({ url: `${API_ENDPOINTS.vehicles}/calendar`, params }),
+    getFleetCalendar: builder.query<FleetCalendarResult, FleetCalendarQuery>({
+      query: (params) => ({
+        url: `${API_ENDPOINTS.vehicles}/calendar`,
+        params: Object.fromEntries(
+          Object.entries(params).filter(([, value]) => value !== undefined && value !== ''),
+        ),
+      }),
       transformResponse: (response: unknown) =>
-        unwrapEnvelope(response) as { from: string; to: string; items: Record<string, unknown>[] },
+        parseResource(fleetCalendarResultSchema, response, LOAD_ERROR),
+      providesTags: [{ type: 'Vehicles', id: 'CALENDAR' }],
     }),
     getVehicle360: builder.query<Record<string, unknown>, string>({
       query: (id) => vehicleUrl(id, '/360'),

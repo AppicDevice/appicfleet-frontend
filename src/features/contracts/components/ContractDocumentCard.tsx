@@ -84,8 +84,10 @@ export function ContractDocumentCard({
           src={previewUrl}
           alt={document.originalFilename}
           className={cn(
-            'shrink-0 rounded object-cover',
-            large ? 'h-28 w-full max-w-48 rounded-lg sm:h-32 sm:w-40' : 'size-10',
+            'shrink-0 rounded bg-white',
+            large
+              ? 'h-28 w-full max-w-48 rounded-lg object-contain sm:h-32 sm:w-40'
+              : 'size-10 object-cover',
           )}
         />
       ) : (

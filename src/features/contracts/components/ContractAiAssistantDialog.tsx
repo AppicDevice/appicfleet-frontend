@@ -12,7 +12,7 @@ import { ContractDocumentOcrDialog } from '@/features/contracts/components/Contr
 import type { ContractAiAssistantDraft } from '@/features/contracts/schemas/contractAiAssistant.schema'
 import type { ContractOcrField } from '@/features/contracts/utils/contractOcrApply'
 import {
-  computePricing,
+  computeContractTotals,
   money,
   periodUnits,
   toNumber,
@@ -47,26 +47,29 @@ function draftPricingPreview(draft: ContractAiAssistantDraft) {
   const period = (draft.rentalPeriod ?? 'daily') as RentalPeriod
   const units = periodUnits(days, period)
   const flags = vatFlags(draft.vatMode)
-  const pricing = computePricing({
-    rate,
-    units,
-    amountOverride: '',
-    addVat: flags.addVat,
-    amountContainsVat: flags.amountContainsVat,
-  })
   const extrasTotal = (draft.selectedAddons ?? []).reduce((sum, row) => {
     const qty = Math.max(1, toNumber(row.qty ?? '') || 1)
     return sum + toNumber(row.fee ?? '') * qty
   }, 0)
+  const pricing = computeContractTotals({
+    rate,
+    units,
+    amountOverride: '',
+    extrasTotal,
+    addVat: flags.addVat,
+    amountContainsVat: flags.amountContainsVat,
+  })
   return {
     days,
     units,
     period,
     baseRental: pricing.baseRental,
+    rentalAmount: pricing.rentalAmount,
     net: pricing.net,
     vat: pricing.vat,
     extrasTotal,
-    grandTotal: pricing.total + extrasTotal,
+    amountContainsVat: flags.amountContainsVat,
+    grandTotal: pricing.total,
   }
 }
 
@@ -1008,22 +1011,30 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
                     })}
                   </span>
                   <span className="font-medium tabular-nums" dir="ltr">
-                    {money(pricingPreview.net)} {CURRENCY}
+                    {money(pricingPreview.rentalAmount)} {CURRENCY}
                   </span>
                 </div>
-                {pricingPreview.vat > 0 ? (
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-muted">{t('contracts.aiAssistant.pricing.vat')}</span>
-                    <span className="font-medium tabular-nums" dir="ltr">
-                      {money(pricingPreview.vat)} {CURRENCY}
-                    </span>
-                  </div>
-                ) : null}
                 {pricingPreview.extrasTotal > 0 ? (
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-muted">{t('contracts.aiAssistant.pricing.addons')}</span>
                     <span className="font-medium tabular-nums" dir="ltr">
                       {money(pricingPreview.extrasTotal)} {CURRENCY}
+                    </span>
+                  </div>
+                ) : null}
+                {pricingPreview.amountContainsVat ? (
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-muted">{t('contracts.aiAssistant.pricing.net')}</span>
+                    <span className="font-medium tabular-nums" dir="ltr">
+                      {money(pricingPreview.net)} {CURRENCY}
+                    </span>
+                  </div>
+                ) : null}
+                {pricingPreview.vat > 0 ? (
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-muted">{t('contracts.aiAssistant.pricing.vat')}</span>
+                    <span className="font-medium tabular-nums" dir="ltr">
+                      {money(pricingPreview.vat)} {CURRENCY}
                     </span>
                   </div>
                 ) : null}

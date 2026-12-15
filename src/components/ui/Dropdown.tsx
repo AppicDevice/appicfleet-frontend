@@ -14,6 +14,8 @@ type DropdownProps = {
   className?: string
   align?: 'left' | 'right'
   disabled?: boolean
+  /** When false, the chevron overlay on the trigger is hidden. */
+  showChevron?: boolean
 }
 
 export function Dropdown({
@@ -23,6 +25,7 @@ export function Dropdown({
   className = '',
   align = 'right',
   disabled = false,
+  showChevron = true,
 }: DropdownProps) {
   const [open, setOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
@@ -62,13 +65,15 @@ export function Dropdown({
       >
         {children}
 
-        <span
-          className={`-ml-8 mr-3 pointer-events-none flex items-center text-white transition-transform ${
-            open ? 'rotate-180' : ''
-          }`}
-        >
-          <ChevronDown className="size-4" />
-        </span>
+        {showChevron ? (
+          <span
+            className={`-ml-8 mr-3 pointer-events-none flex items-center text-white transition-transform ${
+              open ? 'rotate-180' : ''
+            }`}
+          >
+            <ChevronDown className="size-4" />
+          </span>
+        ) : null}
       </div>
 
       {open && !disabled && (

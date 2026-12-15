@@ -21,7 +21,9 @@ import {
   useLazyGetAgreementHistoryContentQuery,
   useLazyGetContractDocumentContentQuery,
   useUpdateContractMutation,
+  useUploadContractDocumentMutation,
 } from '@/features/contracts/api/contractsApi'
+import { SignaturePadDialog } from '@/features/contracts/components/SignaturePadDialog'
 import { useGetInvoicesQuery } from '@/features/finance/api/financeApi'
 import { ContractB2bFormDialog } from '@/features/contracts/components/ContractB2bFormDialog'
 import { ContractDamageCard } from '@/features/contracts/components/ContractDamageCard'
@@ -50,6 +52,7 @@ import { useGetVehiclesQuery } from '@/features/vehicles/api/vehiclesApi'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation, type MessageKey } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
+import { fileToBase64 } from '@/utils/file'
 
 export function ContractDetailsPage() {
   const { contractId = '' } = useParams()
@@ -74,7 +77,11 @@ export function ContractDetailsPage() {
   const [documentError, setDocumentError] = useState<string>()
   const [editing, setEditing] = useState(false)
   const [updatingContract, setUpdatingContract] = useState(false)
-  const [dialog, setDialog] = useState<'cancel' | 'extend' | 'replace' | 'handover' | 'return' | 'amend' | 'sign' | 'terms' | null>(null)
+  const [dialog, setDialog] = useState<'cancel' | 'extend' | 'replace' | 'handover' | 'return' | 'amend' | 'terms' | null>(null)
+  const [signaturePadOpen, setSignaturePadOpen] = useState(false)
+  const [signatureBusy, setSignatureBusy] = useState(false)
+  const [generatingDocs, setGeneratingDocs] = useState(false)
+  const [uploadContractDocument] = useUploadContractDocumentMutation()
   const [reason, setReason] = useState('')
   const [extra, setExtra] = useState('')
   const [mileage, setMileage] = useState('0')
@@ -204,13 +211,39 @@ export function ContractDetailsPage() {
             }}
             action={
               <div className="flex flex-wrap gap-2">
-                {(isLeaseFormContractType(contract.type) ||
-                  isLpoFormContractType(contract.type) ||
-                  isNrcFormContractType(contract.type)) &&
-                ((contract.status === 'draft' && canUpdate && can(PERMISSIONS.contractActivate)) ||
-                  (contract.status === 'active' && canUpdate)) ? (
-                  <Button type="button" variant="secondary" onClick={() => setEditing(true)}>
-                    {t('common.edit')}
+                {canUpdate && contract.status !== 'cancelled' ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    loading={generatingDocs}
+                    onClick={() => {
+                      void (async () => {
+                        setGeneratingDocs(true)
+                        setError(undefined)
+                        setDocumentError(undefined)
+                        try {
+                          const updated = await act({
+                            id: contract.id,
+                            action: '/generate-documents',
+                          }).unwrap()
+                          const pdf = [...(updated.documents ?? [])]
+                            .filter((doc) => doc.documentType === 'generated_contract')
+                            .sort(
+                              (left, right) =>
+                                Date.parse(right.createdAt) - Date.parse(left.createdAt),
+                            )[0]
+                          if (pdf) {
+                            await openDocumentPdf(pdf)
+                          }
+                        } catch (caught) {
+                          setError(normalizeApiError(caught).message)
+                        } finally {
+                          setGeneratingDocs(false)
+                        }
+                      })()
+                    }}
+                  >
+                    {t('contracts.actions.generatePdf')}
                   </Button>
                 ) : null}
                 {contract.status === 'approved' && staff ? (
@@ -218,7 +251,6 @@ export function ContractDetailsPage() {
                     {t('contracts.actions.activate')}
                   </Button>
                 ) : null}
-                {contract.status === 'active' && staff ? <Button type="button" variant="secondary" onClick={() => void run('/suspend')}>{t('contracts.actions.suspend')}</Button> : null}
                 {contract.status === 'suspended' && staff ? <Button type="button" onClick={() => void run('/resume')}>{t('contracts.actions.resume')}</Button> : null}
                 {contract.status === 'active' && staff ? <Button type="button" variant="secondary" onClick={() => setDialog('extend')}>{t('contracts.actions.extend')}</Button> : null}
                 {contract.status === 'active' && can(PERMISSIONS.contractAmendPricing) ? <Button type="button" variant="secondary" onClick={() => setDialog('amend')}>{t('contracts.actions.amend')}</Button> : null}
@@ -229,9 +261,9 @@ export function ContractDetailsPage() {
                     onClick={() => {
                       setExtra('')
                       setReason('')
+                      setMileage('0')
                       setReplaceAdjustKind(null)
                       setReplaceCharge('')
-                      setMileage(contract.handover ? String(contract.handover.mileageKm) : '0')
                       setReplaceKind('permanent')
                       setDialog('replace')
                     }}
@@ -268,8 +300,23 @@ export function ContractDetailsPage() {
                   </Button>
                 ) : null}
                 {['draft', 'pending_approval', 'approved'].includes(contract.status) && staff ? <Button type="button" variant="danger" onClick={() => setDialog('cancel')}>{t('contracts.actions.cancel')}</Button> : null}
-                {(linkedInvoice || (staff && canUpdate)) ? (
+                {(linkedInvoice ||
+                  (staff && canUpdate) ||
+                  ((isLeaseFormContractType(contract.type) ||
+                    isLpoFormContractType(contract.type) ||
+                    isNrcFormContractType(contract.type)) &&
+                    ((contract.status === 'draft' && canUpdate && can(PERMISSIONS.contractActivate)) ||
+                      (contract.status === 'active' && canUpdate)))) ? (
                   <Menu label={t('common.actions')} variant="secondary">
+                    {(isLeaseFormContractType(contract.type) ||
+                      isLpoFormContractType(contract.type) ||
+                      isNrcFormContractType(contract.type)) &&
+                    ((contract.status === 'draft' && canUpdate && can(PERMISSIONS.contractActivate)) ||
+                      (contract.status === 'active' && canUpdate)) ? (
+                      <MenuItem onSelect={() => setEditing(true)}>
+                        {t('common.edit')}
+                      </MenuItem>
+                    ) : null}
                     {linkedInvoice ? (
                       <MenuItem
                         onSelect={() =>
@@ -422,23 +469,28 @@ export function ContractDetailsPage() {
           </Section>
           <Section title={t('contracts.sections.documents')}>
             {documentError ? <Alert tone="danger">{tm(documentError)}</Alert> : null}
-            {contract.documents.length ? (
+            {(() => {
+              const documentRows = [...contract.documents]
+                .filter((doc) => doc.documentType !== 'customer_signature')
+                .sort((left, right) => {
+                  const rank = (type: string) =>
+                    type === 'generated_contract'
+                      ? 0
+                      : type === 'generated_invoice'
+                        ? 1
+                        : type === 'generated_replacement'
+                          ? 2
+                          : 3
+                  const byType = rank(left.documentType) - rank(right.documentType)
+                  if (byType !== 0) return byType
+                  return Date.parse(right.createdAt) - Date.parse(left.createdAt)
+                })
+              if (!documentRows.length) {
+                return <p className="text-muted text-sm">{t('contracts.documents.empty')}</p>
+              }
+              return (
               <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {[...contract.documents]
-                  .sort((left, right) => {
-                    const rank = (type: string) =>
-                      type === 'generated_contract'
-                        ? 0
-                        : type === 'generated_invoice'
-                          ? 1
-                          : type === 'generated_replacement'
-                            ? 2
-                            : 3
-                    const byType = rank(left.documentType) - rank(right.documentType)
-                    if (byType !== 0) return byType
-                    return Date.parse(right.createdAt) - Date.parse(left.createdAt)
-                  })
-                  .map((attachment) => {
+                {documentRows.map((attachment) => {
                     const isGeneratedPdf =
                       attachment.documentType === 'generated_contract' ||
                       attachment.documentType === 'generated_invoice' ||
@@ -475,9 +527,8 @@ export function ContractDetailsPage() {
                     )
                   })}
               </ul>
-            ) : (
-              <p className="text-muted text-sm">{t('contracts.documents.empty')}</p>
-            )}
+              )
+            })()}
           </Section>
           <Section title={t('contracts.sections.damages')}>
             {contract.damages?.length ? (
@@ -506,10 +557,58 @@ export function ContractDetailsPage() {
             {staff ? <Button type="button" variant="secondary" onClick={() => setDialog('terms')}>{t('contracts.actions.newTerms')}</Button> : null}
           </Section>
           <Section title={t('contracts.sections.signatures')}>
-            {contract.signatures.map((signature) => (
-              <p key={signature.id} className="text-sm">{signature.signerName} · {signature.status} · {signature.provider}</p>
-            ))}
-            {staff ? <Button type="button" variant="secondary" onClick={() => setDialog('sign')}>{t('contracts.actions.sign')}</Button> : null}
+            <div className="grid gap-3">
+              {contract.signatures.map((signature) => (
+                <p key={signature.id} className="text-sm">
+                  {signature.signerName} · {signature.status} · {signature.provider}
+                </p>
+              ))}
+              {(() => {
+                const signatureDocs = [...contract.documents]
+                  .filter((doc) => doc.documentType === 'customer_signature')
+                  .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+                if (!signatureDocs.length) {
+                  return contract.signatures.length ? null : (
+                    <p className="text-muted text-sm">{t('common.notSet')}</p>
+                  )
+                }
+                const canViewSignature = can(PERMISSIONS.contractViewSensitive) || staff
+                return (
+                  <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {signatureDocs.map((signatureDoc) => (
+                      <li key={signatureDoc.id} className="min-w-0">
+                        <ContractDocumentCard
+                          contractId={contract.id}
+                          document={signatureDoc}
+                          canView={canViewSignature}
+                          size="lg"
+                          typeLabel={t('contracts.form.signatureImage')}
+                          meta={`${(signatureDoc.byteSize / 1024).toFixed(0)} KB · ${formatInZone(signatureDoc.createdAt, zone, locale)}`}
+                          onDownload={
+                            canViewSignature
+                              ? () => void downloadAttachment(signatureDoc)
+                              : undefined
+                          }
+                          downloadLoading={downloadState.isLoading}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                )
+              })()}
+              {staff ? (
+                <div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    loading={signatureBusy}
+                    onClick={() => setSignaturePadOpen(true)}
+                  >
+                    {t('contracts.actions.sign')}
+                  </Button>
+                </div>
+              ) : null}
+            </div>
           </Section>
           <Section title={t('contracts.sections.handover')}>
             {contract.handover ? <p className="text-sm" dir="ltr">{contract.handover.mileageKm} km · {contract.handover.fuelPercent}% · {contract.handover.condition}</p> : <p className="text-muted text-sm">{t('common.notSet')}</p>}
@@ -630,12 +729,18 @@ export function ContractDetailsPage() {
               }}
             />
           ) : null}
-          <Modal open={dialog !== null} title={t('contracts.actions.more')} onClose={() => setDialog(null)}>
+          <Modal
+            open={dialog !== null}
+            title={t('contracts.actions.more')}
+            onClose={() => setDialog(null)}
+          >
             <form
               className="grid gap-3"
               onSubmit={(event) => {
                 event.preventDefault()
-                if (dialog === 'cancel') void run(contract.status === 'pending_approval' ? '/reject' : '/cancel', { reason })
+                if (dialog === 'cancel') {
+                  void run(contract.status === 'pending_approval' ? '/reject' : '/cancel', { reason })
+                }
                 if (dialog === 'extend') {
                   void run('/extend', {
                     startsAt: contract.endsAt,
@@ -647,7 +752,9 @@ export function ContractDetailsPage() {
                   const open = contract.assignments.find((assignment) => assignment.status === 'active')
                   const start = open ? new Date(open.startsAt).getTime() : Date.now()
                   const end = open ? new Date(open.endsAt).getTime() : Date.now() + 3_600_000
-                  const occurredAt = new Date(Math.min(end - 60_000, Math.max(start + 60_000, Date.now()))).toISOString()
+                  const occurredAt = new Date(
+                    Math.min(end - 60_000, Math.max(start + 60_000, Date.now())),
+                  ).toISOString()
                   const chargeRaw = replaceCharge.trim()
                   const rateAdjustmentAmount =
                     chargeRaw && /^\d+(\.\d{1,2})?$/.test(chargeRaw) && Number(chargeRaw) > 0
@@ -671,8 +778,13 @@ export function ContractDetailsPage() {
                       : {}),
                   })
                 }
-                if (dialog === 'amend') void run('/amend-pricing', { unitAmount: extra, reason, effectiveAt: new Date().toISOString() })
-                if (dialog === 'sign') void run('/sign', { signerName: extra || contract.customerName, provider: 'internal' })
+                if (dialog === 'amend') {
+                  void run('/amend-pricing', {
+                    unitAmount: extra,
+                    reason,
+                    effectiveAt: new Date().toISOString(),
+                  })
+                }
                 if (dialog === 'terms') void run('/terms', { content: extra })
                 if (dialog === 'handover' || dialog === 'return') {
                   void run(dialog === 'handover' ? '/handover' : '/return', {
@@ -699,7 +811,6 @@ export function ContractDetailsPage() {
               ) : null}
               {dialog === 'replace' ? (
                 <>
-                  {/* <Alert tone="info">{t('contracts.form.replacementHint')}</Alert> */}
                   <Select
                     label={t('contracts.form.vehicleId')}
                     value={extra}
@@ -822,14 +933,10 @@ export function ContractDetailsPage() {
                   })()}
                 </>
               ) : null}
-              {dialog === 'amend' || dialog === 'sign' || dialog === 'terms' ? (
+              {dialog === 'amend' || dialog === 'terms' ? (
                 <Input
                   label={
-                    dialog === 'amend'
-                      ? t('contracts.form.unitAmount')
-                      : dialog === 'sign'
-                        ? t('contracts.form.signer')
-                        : t('contracts.form.terms')
+                    dialog === 'amend' ? t('contracts.form.unitAmount') : t('contracts.form.terms')
                   }
                   value={extra}
                   onChange={(event) => setExtra(event.target.value)}
@@ -837,21 +944,83 @@ export function ContractDetailsPage() {
                   required
                 />
               ) : null}
-              {dialog === 'cancel' || dialog === 'replace' || dialog === 'amend' || dialog === 'handover' || dialog === 'return' ? (
-                <Input label={t('contracts.form.reason')} value={reason} onChange={(event) => setReason(event.target.value)} required={dialog !== 'handover' && dialog !== 'return'} />
+              {dialog === 'cancel' ||
+              dialog === 'replace' ||
+              dialog === 'amend' ||
+              dialog === 'handover' ||
+              dialog === 'return' ? (
+                <Input
+                  label={t('contracts.form.reason')}
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                  required={dialog !== 'handover' && dialog !== 'return'}
+                />
               ) : null}
               {dialog === 'handover' || dialog === 'return' ? (
                 <>
-                  <Input label={t('contracts.form.mileage')} value={mileage} onChange={(event) => setMileage(event.target.value)} numeric="integer" />
-                  <Input label={t('contracts.form.fuel')} value={fuel} onChange={(event) => setFuel(event.target.value)} numeric="integer" />
+                  <Input
+                    label={t('contracts.form.mileage')}
+                    value={mileage}
+                    onChange={(event) => setMileage(event.target.value)}
+                    numeric="integer"
+                  />
+                  <Input
+                    label={t('contracts.form.fuel')}
+                    value={fuel}
+                    onChange={(event) => setFuel(event.target.value)}
+                    numeric="integer"
+                  />
                 </>
               ) : null}
               <div className="flex justify-end gap-2">
-                <Button type="button" variant="secondary" onClick={() => setDialog(null)}>{t('common.close')}</Button>
-                <Button type="submit" loading={state.isLoading}>{t('common.save')}</Button>
+                <Button type="button" variant="secondary" onClick={() => setDialog(null)}>
+                  {t('common.close')}
+                </Button>
+                <Button type="submit" loading={state.isLoading}>
+                  {t('common.save')}
+                </Button>
               </div>
             </form>
           </Modal>
+
+          <SignaturePadDialog
+            open={signaturePadOpen}
+            onClose={() => setSignaturePadOpen(false)}
+            onSave={(signatureFile) => {
+              void (async () => {
+                setSignatureBusy(true)
+                setError(undefined)
+                try {
+                  await uploadContractDocument({
+                    id: contract.id,
+                    body: {
+                      documentType: 'CUSTOMER_SIGNATURE',
+                      filename: signatureFile.name,
+                      mimeType: signatureFile.type || 'image/png',
+                      contentBase64: await fileToBase64(signatureFile),
+                    },
+                  }).unwrap()
+                  await act({
+                    id: contract.id,
+                    action: '/sign',
+                    body: {
+                      signerName: contract.customerName || contract.driverName || 'Hirer',
+                      provider: 'internal',
+                    },
+                  }).unwrap()
+                  await act({
+                    id: contract.id,
+                    action: '/generate-documents',
+                  }).unwrap()
+                  setSignaturePadOpen(false)
+                } catch (caught) {
+                  setError(normalizeApiError(caught).message)
+                } finally {
+                  setSignatureBusy(false)
+                }
+              })()
+            }}
+          />
         </section>
       )}
     </QueryState>

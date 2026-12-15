@@ -1,0 +1,289 @@
+/* Fleet resource timeline calendar — system theme tokens */
+
+.fleet-calendar-page {
+  display: grid;
+  gap: 1rem;
+}
+
+.fleet-calendar-page .fleet-cal-filters button[aria-haspopup='listbox'] {
+  border-radius: 0.75rem;
+  background: var(--ui-surface);
+}
+
+.fleet-tl-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+.fleet-tl-grid {
+  display: grid;
+  min-width: max(100%, 68rem);
+  align-items: stretch;
+}
+
+.fleet-tl-corner {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  min-height: 4.25rem;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--ui-line);
+  border-inline-end: 1px solid var(--ui-line);
+  background: color-mix(in srgb, var(--ui-canvas) 55%, var(--ui-surface));
+}
+
+.fleet-tl-day-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  min-height: 4.25rem;
+  padding: 0.55rem 0.2rem;
+  border-bottom: 1px solid var(--ui-line);
+  border-inline-end: 1px solid color-mix(in srgb, var(--ui-line) 70%, transparent);
+  background: color-mix(in srgb, var(--ui-canvas) 40%, var(--ui-surface));
+  color: var(--ui-muted);
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.fleet-tl-day-head:hover {
+  background: color-mix(in srgb, var(--ui-brand-soft) 55%, var(--ui-surface));
+  color: var(--ui-ink);
+}
+
+.fleet-tl-day-head.is-today .fleet-tl-day-num {
+  color: var(--ui-brand);
+  font-weight: 800;
+}
+
+.fleet-tl-day-head.is-selected {
+  background: color-mix(in srgb, var(--ui-brand) 12%, var(--ui-surface));
+  color: var(--ui-ink);
+  box-shadow: inset 0 -3px 0 var(--ui-brand);
+}
+
+.fleet-tl-day-name {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.fleet-tl-day-num {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--ui-ink);
+  line-height: 1.1;
+}
+
+.fleet-tl-day-mon {
+  font-size: 0.62rem;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.fleet-tl-vehicle {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  min-height: 4.5rem;
+  padding: 0.65rem 0.85rem;
+  border: 0;
+  border-bottom: 1px solid var(--ui-line);
+  border-inline-end: 1px solid var(--ui-line);
+  background: var(--ui-surface);
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.fleet-tl-vehicle:hover {
+  background: color-mix(in srgb, var(--ui-brand-soft) 55%, var(--ui-surface));
+}
+
+.fleet-tl-vehicle.is-selected {
+  background: color-mix(in srgb, var(--ui-brand) 12%, var(--ui-surface));
+  box-shadow: inset 3px 0 0 var(--ui-brand);
+}
+
+[dir='rtl'] .fleet-tl-vehicle.is-selected {
+  box-shadow: inset -3px 0 0 var(--ui-brand);
+}
+
+.fleet-tl-track {
+  position: relative;
+  border-bottom: 1px solid var(--ui-line);
+  background: color-mix(in srgb, var(--ui-canvas) 35%, var(--ui-surface));
+}
+
+.fleet-tl-track-grid {
+  display: grid;
+  position: absolute;
+  inset: 0;
+}
+
+.fleet-tl-cell {
+  border-inline-end: 1px solid color-mix(in srgb, var(--ui-line) 55%, transparent);
+  min-height: 100%;
+  transition: background-color 120ms ease;
+}
+
+.fleet-tl-cell.is-selected {
+  background: color-mix(in srgb, var(--ui-brand) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-brand) 35%, transparent);
+}
+
+.fleet-tl-event {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 1.65rem;
+  padding: 0 0.45rem;
+  border-radius: 0.55rem;
+  border: 1px solid transparent;
+  overflow: hidden;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease,
+    filter 120ms ease;
+}
+
+.fleet-tl-event:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.05);
+  z-index: 6;
+}
+
+.fleet-tl-event-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.1;
+}
+
+.fleet-tl-event-title {
+  font-size: 0.68rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fleet-tl-event-sub {
+  font-size: 0.58rem;
+  font-weight: 500;
+  opacity: 0.9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fleet-tl-event-contract {
+  background: color-mix(in srgb, #2563eb 18%, var(--ui-surface));
+  border-color: color-mix(in srgb, #2563eb 40%, transparent);
+  color: #1d4ed8;
+  box-shadow: 0 0 12px color-mix(in srgb, #2563eb 18%, transparent);
+}
+
+.fleet-tl-event-reserved {
+  background: color-mix(in srgb, #7c3aed 16%, var(--ui-surface));
+  border-color: color-mix(in srgb, #7c3aed 38%, transparent);
+  color: #6d28d9;
+  box-shadow: 0 0 12px color-mix(in srgb, #7c3aed 16%, transparent);
+}
+
+.fleet-tl-event-available {
+  background: color-mix(in srgb, #10b981 16%, var(--ui-surface));
+  border-color: color-mix(in srgb, #10b981 38%, transparent);
+  color: #047857;
+  box-shadow: 0 0 12px color-mix(in srgb, #10b981 16%, transparent);
+}
+
+.fleet-tl-event-maintenance {
+  background: color-mix(in srgb, #f97316 16%, var(--ui-surface));
+  border-color: color-mix(in srgb, #f97316 40%, transparent);
+  color: #c2410c;
+  box-shadow: 0 0 12px color-mix(in srgb, #f97316 16%, transparent);
+}
+
+.fleet-tl-event-blocked {
+  background: color-mix(in srgb, #94a3b8 18%, var(--ui-surface));
+  border-color: color-mix(in srgb, #64748b 35%, transparent);
+  color: #475569;
+  box-shadow: 0 0 10px color-mix(in srgb, #64748b 12%, transparent);
+}
+
+.dark .fleet-tl-event-contract {
+  background: color-mix(in srgb, #3b82f6 24%, var(--ui-surface));
+  border-color: color-mix(in srgb, #60a5fa 45%, transparent);
+  color: #93c5fd;
+  box-shadow: 0 0 16px color-mix(in srgb, #3b82f6 28%, transparent);
+}
+
+.dark .fleet-tl-event-reserved {
+  background: color-mix(in srgb, #8b5cf6 24%, var(--ui-surface));
+  border-color: color-mix(in srgb, #a78bfa 45%, transparent);
+  color: #c4b5fd;
+  box-shadow: 0 0 16px color-mix(in srgb, #8b5cf6 26%, transparent);
+}
+
+.dark .fleet-tl-event-available {
+  background: color-mix(in srgb, #10b981 22%, var(--ui-surface));
+  border-color: color-mix(in srgb, #34d399 42%, transparent);
+  color: #6ee7b7;
+  box-shadow: 0 0 16px color-mix(in srgb, #10b981 24%, transparent);
+}
+
+.dark .fleet-tl-event-maintenance {
+  background: color-mix(in srgb, #f97316 24%, var(--ui-surface));
+  border-color: color-mix(in srgb, #fb923c 45%, transparent);
+  color: #fdba74;
+  box-shadow: 0 0 16px color-mix(in srgb, #f97316 26%, transparent);
+}
+
+.dark .fleet-tl-event-blocked {
+  background: color-mix(in srgb, #64748b 26%, var(--ui-surface));
+  border-color: color-mix(in srgb, #94a3b8 40%, transparent);
+  color: #cbd5e1;
+}
+
+@media (max-width: 1023px) {
+  .fleet-tl-grid {
+    min-width: max(100%, 56rem);
+  }
+
+  .fleet-tl-event-sub {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .fleet-tl-corner,
+  .fleet-tl-vehicle {
+    padding-inline: 0.65rem;
+  }
+
+  .fleet-tl-day-mon {
+    display: none;
+  }
+
+  .fleet-tl-event-title {
+    font-size: 0.62rem;
+  }
+}

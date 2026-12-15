@@ -6,7 +6,7 @@
     background: var(--ui-canvas);
     color: var(--ui-ink);
     font-family: var(--font-family-sans);
-    font-size: var(--font-size-base);
+    font-size: var(--font-size-root);
     line-height: var(--line-height-normal);
     overflow-y: scroll;
   }

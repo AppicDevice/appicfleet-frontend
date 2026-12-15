@@ -13,6 +13,7 @@ import { FilterDropdown } from '@/components/ui/FilterDropdown'
 import {
   DownloadIcon,
   EyeIcon,
+  MoreHorizontalIcon,
   PencilIcon,
   PlusIcon,
   SparklesIcon,
@@ -115,6 +116,7 @@ export function ContractsPage() {
   const [creating, setCreating] = useState<LeaseFormContractType | 'lpo' | 'non_revenue' | null>(null)
   const [aiAssistantOpen, setAiAssistantOpen] = useState(false)
   const [editId, setEditId] = useState<string | null>(null)
+  const [menuId, setMenuId] = useState<string | null>(null)
   const createTypeOptions = options.typeOptions.filter(
     (option) =>
       isLeaseFormContractType(option.value) ||
@@ -313,34 +315,61 @@ export function ContractsPage() {
     {
       id: 'actions',
       header: t('common.actions'),
-      className: 'w-24 text-end whitespace-nowrap',
-      cell: (row) => (
-        <div className="inline-flex items-center justify-end gap-1">
-          <Link
-            to={detailPath(row.id)}
-            className="text-muted hover:bg-control hover:text-brand inline-flex size-8 items-center justify-center rounded-lg"
-            aria-label={t('contracts.actions.view')}
-            title={t('contracts.actions.view')}
-          >
-            <EyeIcon className="size-4" />
-          </Link>
-          {(isLeaseFormContractType(row.type) ||
+      className: 'w-28 text-end whitespace-nowrap',
+      cell: (row) => {
+        const canEditRow =
+          (isLeaseFormContractType(row.type) ||
             isLpoFormContractType(row.type) ||
             isNrcFormContractType(row.type)) &&
           ((row.status === 'draft' && canUpdate && canActivate) ||
-            (row.status === 'active' && canUpdate)) ? (
-            <button
-              type="button"
-              className="text-muted hover:bg-control hover:text-ink inline-flex size-8 cursor-pointer items-center justify-center rounded-lg"
-              aria-label={t('contracts.actions.edit')}
-              title={t('contracts.actions.edit')}
-              onClick={() => setEditId(row.id)}
+            (row.status === 'active' && canUpdate))
+        return (
+          <div className="relative inline-flex items-center justify-end gap-1">
+            <Link
+              to={detailPath(row.id)}
+              className="text-muted hover:bg-control hover:text-brand inline-flex size-8 items-center justify-center rounded-lg"
+              aria-label={t('contracts.actions.view')}
+              title={t('contracts.actions.view')}
             >
-              <PencilIcon className="size-4" />
-            </button>
-          ) : null}
-        </div>
-      ),
+              <EyeIcon className="size-4" />
+            </Link>
+            {canEditRow ? (
+              <>
+                <button
+                  type="button"
+                  className="text-muted hover:bg-control hover:text-ink inline-flex size-8 cursor-pointer items-center justify-center rounded-lg"
+                  aria-label={t('contracts.actions.more')}
+                  aria-expanded={menuId === row.id}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    setMenuId((current) => (current === row.id ? null : row.id))
+                  }}
+                >
+                  <MoreHorizontalIcon className="size-4" />
+                </button>
+                {menuId === row.id ? (
+                  <div
+                    className="border-line bg-surface absolute end-0 top-full z-20 mt-1 min-w-44 overflow-hidden rounded-xl border py-1.5 shadow-md"
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    <button
+                      type="button"
+                      className="text-ink hover:bg-control flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-start text-sm"
+                      onClick={() => {
+                        setMenuId(null)
+                        setEditId(row.id)
+                      }}
+                    >
+                      <PencilIcon className="text-muted size-4 shrink-0" />
+                      {t('contracts.actions.edit')}
+                    </button>
+                  </div>
+                ) : null}
+              </>
+            ) : null}
+          </div>
+        )
+      },
     },
   ]
 
@@ -406,6 +435,7 @@ export function ContractsPage() {
                   {t('contracts.aiAssistant.open')}
                 </Button>
                 <Dropdown
+                  showChevron={false}
                   options={createTypeOptions.map((option) => ({
                     label: option.label,
                     value: option.value,

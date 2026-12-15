@@ -110,8 +110,12 @@ export type Contract = z.infer<typeof contractSchema>
 export const contractStatsSchema = z.object({
   total: z.number(),
   active: z.number(),
-  b2c: z.number(),
-  b2b: z.number(),
+  inactive: z.number().default(0),
+  inactiveToday: z.number().default(0),
+  inactiveTomorrow: z.number().default(0),
+  inactiveUpcoming: z.number().default(0),
+  b2c: z.number().optional(),
+  b2b: z.number().optional(),
 })
 export type ContractStats = z.infer<typeof contractStatsSchema>
 

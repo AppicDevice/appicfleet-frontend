@@ -1,149 +1,464 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router'
+import {
+  addDays,
+  addMonths,
+  addWeeks,
+  eachDayOfInterval,
+  endOfDay,
+  endOfMonth,
+  endOfWeek,
+  format,
+  startOfDay,
+  startOfMonth,
+  startOfWeek,
+} from 'date-fns'
+import { arSA, enUS } from 'date-fns/locale'
+import { CalendarDays, ChevronLeft, ChevronRight, Download } from 'lucide-react'
+import '@/features/vehicles/styles/fleet-calendar.css'
+import { SearchField } from '@/components/common/SearchField'
 import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
-import { buttonClassName } from '@/components/ui/buttonStyles'
-import { Select } from '@/components/ui/Input'
-import { appConfig } from '@/config/app.config'
+import { FilterDropdown } from '@/components/ui/FilterDropdown'
 import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
 import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
-import { useGetFleetCalendarQuery } from '@/features/vehicles/api/vehiclesApi'
+import { FleetCalendarDaySummary } from '@/features/vehicles/components/FleetCalendarDaySummary'
+import { FleetCalendarEventDrawer } from '@/features/vehicles/components/FleetCalendarEventDrawer'
+import { FleetCalendarStatCards } from '@/features/vehicles/components/FleetCalendarStatCards'
+import { FleetCalendarTimeline } from '@/features/vehicles/components/FleetCalendarTimeline'
+import {
+  useGetFleetCalendarQuery,
+  useGetVehiclesQuery,
+  useGetVehicleTypesQuery,
+} from '@/features/vehicles/api/vehiclesApi'
+import { useVehicleOptions } from '@/features/vehicles/hooks/useVehicleOptions'
+import type { FleetCalendarEvent } from '@/features/vehicles/schemas/fleetCalendar.schema'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
-import { formatDateTime } from '@/utils/formatDate'
+import { cn } from '@/utils/cn'
 
-const DAY = 24 * 60 * 60 * 1000
+type RangeMode = 'month' | 'week' | 'day'
 
-function startOfUtcDay(date: Date): Date {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()))
+const LEGEND = [
+  { key: 'in_use', color: 'bg-blue-500' },
+  { key: 'reserved', color: 'bg-violet-500' },
+  { key: 'available', color: 'bg-emerald-500' },
+  { key: 'maintenance', color: 'bg-orange-500' },
+  { key: 'blocked', color: 'bg-slate-400' },
+] as const
+
+function rangeForMode(anchor: Date, mode: RangeMode): { from: Date; to: Date; days: Date[] } {
+  if (mode === 'day') {
+    const from = startOfDay(anchor)
+    return { from, to: endOfDay(anchor), days: [from] }
+  }
+  if (mode === 'week') {
+    const from = startOfWeek(anchor, { weekStartsOn: 0 })
+    const to = endOfWeek(anchor, { weekStartsOn: 0 })
+    return {
+      from,
+      to,
+      days: eachDayOfInterval({ start: from, end: to }),
+    }
+  }
+  const from = startOfMonth(anchor)
+  const to = endOfMonth(anchor)
+  return {
+    from,
+    to,
+    days: eachDayOfInterval({ start: from, end: to }),
+  }
+}
+
+function shiftAnchor(anchor: Date, mode: RangeMode, direction: -1 | 1): Date {
+  if (mode === 'day') return addDays(anchor, direction)
+  if (mode === 'week') return addWeeks(anchor, direction)
+  return addMonths(anchor, direction)
+}
+
+function exportEventsCsv(events: readonly FleetCalendarEvent[], filename: string) {
+  const header = [
+    'Title',
+    'Kind',
+    'Vehicle',
+    'Plate',
+    'Customer',
+    'Contract',
+    'Start',
+    'End',
+    'Status',
+    'Branch',
+  ]
+  const lines = events.map((event) =>
+    [
+      event.title,
+      event.kind,
+      event.vehicleName,
+      event.plateNumber,
+      event.customerName ?? '',
+      event.contractNumber ?? '',
+      event.startsAt,
+      event.endsAt,
+      event.contractStatus ?? '',
+      event.branchName ?? '',
+    ]
+      .map((cell) => `"${String(cell).replaceAll('"', '""')}"`)
+      .join(','),
+  )
+  const blob = new Blob([`\uFEFF${[header.join(','), ...lines].join('\n')}`], {
+    type: 'text/csv;charset=utf-8',
+  })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = filename
+  anchor.click()
+  URL.revokeObjectURL(url)
+}
+
+function Legend({ className }: { className?: string }) {
+  const { t } = useTranslation()
+  return (
+    <div className={cn('flex flex-wrap items-center gap-x-3.5 gap-y-2 text-xs font-medium', className)}>
+      {LEGEND.map(({ key, color }) => (
+        <span key={key} className="text-muted inline-flex items-center gap-1.5">
+          <span className={cn('size-2.5 rounded-full shadow-sm ring-1 ring-black/5', color)} />
+          {t(`vehicles.calendar.legend.${key}`)}
+        </span>
+      ))}
+    </div>
+  )
 }
 
 export function FleetCalendarPage() {
   const { t, locale } = useTranslation()
   useDocumentTitle(t('vehicles.calendar.title'))
   const organizationScope = useOrganizationScope()
+  const vehicleOptions = useVehicleOptions()
   const branches = useBranchOptions({
     organizationId: organizationScope.organizationId,
     enabled: !organizationScope.needsOrganization,
   })
-  const [anchor, setAnchor] = useState(() => startOfUtcDay(new Date()))
-  const [branchId, setBranchId] = useState('')
-
-  const range = useMemo(
-    () => ({ from: anchor, to: new Date(anchor.getTime() + 14 * DAY) }),
-    [anchor],
+  const typesQuery = useGetVehicleTypesQuery(
+    { organizationId: organizationScope.organizationId },
+    { skip: organizationScope.needsOrganization },
   )
 
-  const query = useGetFleetCalendarQuery(
+  const [anchor, setAnchor] = useState(() => startOfDay(new Date()))
+  const [mode, setMode] = useState<RangeMode>('month')
+  const [selectedDay, setSelectedDay] = useState(() => startOfDay(new Date()))
+  const [branchId, setBranchId] = useState('')
+  const [category, setCategory] = useState('')
+  const [status, setStatus] = useState('')
+  const [searchInput, setSearchInput] = useState('')
+  const search = useDebouncedValue(searchInput, 300).trim()
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [focusedVehicleId, setFocusedVehicleId] = useState<string | null>(null)
+
+  const range = useMemo(() => rangeForMode(anchor, mode), [anchor, mode])
+
+  const activeSelectedDay = useMemo(() => {
+    if (selectedDay < range.from) return range.from
+    if (selectedDay > startOfDay(range.to)) return startOfDay(range.to)
+    return selectedDay
+  }, [selectedDay, range.from, range.to])
+
+  const calendarQuery = useGetFleetCalendarQuery(
     {
       from: range.from.toISOString(),
       to: range.to.toISOString(),
       organizationId: organizationScope.organizationId,
       branchId: branchId || undefined,
+      category: category || undefined,
+      status: status || undefined,
+      search: search || undefined,
     },
     { skip: organizationScope.needsOrganization },
   )
 
-  const grouped = useMemo(() => {
-    const map = new Map<string, Record<string, unknown>[]>()
-    for (const item of query.data?.items ?? []) {
-      const plate = String(item.plateNumber ?? item.vehicleId ?? '—')
-      const list = map.get(plate) ?? []
-      list.push(item)
-      map.set(plate, list)
+  const vehiclesQuery = useGetVehiclesQuery(
+    {
+      organizationId: organizationScope.organizationId,
+      branchId: branchId || undefined,
+      category: category || undefined,
+      status: status || undefined,
+      search: search || undefined,
+      page: 1,
+      pageSize: 100,
+      sort: 'plateNumber',
+      order: 'asc',
+    },
+    { skip: organizationScope.needsOrganization },
+  )
+
+  const events = calendarQuery.data?.events ?? []
+
+  const timelineVehicles = useMemo(() => {
+    const fromList = (vehiclesQuery.data?.items ?? []).map((item) => ({
+      id: item.id,
+      name: `${item.make} ${item.model}`.trim() || item.plateNumber,
+      plateNumber: item.plateNumber,
+      hasPhoto: Boolean(item.hasPhoto),
+      status: item.status,
+    }))
+    if (fromList.length > 0) return fromList
+
+    const seen = new Map<string, (typeof fromList)[number]>()
+    for (const event of events) {
+      if (seen.has(event.vehicleId)) continue
+      seen.set(event.vehicleId, {
+        id: event.vehicleId,
+        name: event.vehicleName,
+        plateNumber: event.plateNumber,
+        hasPhoto: Boolean(event.hasPhoto),
+        status: event.vehicleStatus || 'available',
+      })
     }
-    return [...map.entries()].sort(([left], [right]) => left.localeCompare(right))
-  }, [query.data])
+    return [...seen.values()]
+  }, [vehiclesQuery.data?.items, events])
+
+  const blockedCount = useMemo(() => {
+    const fromList = (vehiclesQuery.data?.items ?? []).filter(
+      (item) => item.status.toLowerCase() === 'out_of_service' || item.status.toLowerCase() === 'inactive',
+    ).length
+    if (vehiclesQuery.data?.items?.length) return fromList
+    return new Set(events.filter((e) => e.kind === 'blocked').map((e) => e.vehicleId)).size
+  }, [vehiclesQuery.data?.items, events])
+
+  const selectedEvent = useMemo(
+    () => events.find((event) => event.id === selectedId) ?? null,
+    [events, selectedId],
+  )
+
+  const visibleVehicles = useMemo(() => {
+    if (!focusedVehicleId) return timelineVehicles
+    return timelineVehicles.filter((vehicle) => vehicle.id === focusedVehicleId)
+  }, [timelineVehicles, focusedVehicleId])
+
+  const visibleEvents = useMemo(() => {
+    if (!focusedVehicleId) return events
+    return events.filter((event) => event.vehicleId === focusedVehicleId)
+  }, [events, focusedVehicleId])
+
+  const hasFilters = Boolean(branchId || category || status || search || focusedVehicleId)
+  const monthLabel = format(anchor, mode === 'day' ? 'dd MMMM yyyy' : 'MMMM yyyy', {
+    locale: locale.startsWith('ar') ? arSA : enUS,
+  })
+
+  const clearFilters = () => {
+    setBranchId('')
+    setCategory('')
+    setStatus('')
+    setSearchInput('')
+    setFocusedVehicleId(null)
+  }
+
+  const toggleFocusedVehicle = (vehicleId: string) => {
+    setFocusedVehicleId((current) => (current === vehicleId ? null : vehicleId))
+  }
+
+  const goToday = () => {
+    const today = startOfDay(new Date())
+    setAnchor(today)
+    setSelectedDay(today)
+  }
 
   return (
-    <>
+    <div className="fleet-calendar-page">
       <PageHeader
         title={t('vehicles.calendar.title')}
         description={t('vehicles.calendar.description')}
+        status={
+          <span className="border-brand/25 bg-brand-soft text-brand inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold">
+            {t('vehicles.calendar.badge')}
+          </span>
+        }
         action={
-          <Link className={buttonClassName({ variant: 'secondary' })} to={appConfig.routes.vehicles}>
-            {t('vehicles.calendar.back')}
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="border-line bg-surface flex items-center gap-0.5 rounded-xl border px-1.5 py-1 shadow-sm">
+              <CalendarDays className="text-brand mx-1.5 size-4 shrink-0" />
+              <span className="text-ink min-w-[6.5rem] px-1 text-center text-[0.75rem] font-semibold whitespace-nowrap sm:min-w-[8rem]">
+                {monthLabel}
+              </span>
+              <button
+                type="button"
+                className="text-muted hover:bg-control hover:text-ink inline-flex size-7 items-center justify-center rounded-md transition-colors"
+                aria-label={t('vehicles.calendar.prev')}
+                onClick={() => setAnchor(shiftAnchor(anchor, mode, -1))}
+              >
+                <ChevronLeft className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                className="text-muted hover:bg-control hover:text-ink inline-flex size-7 items-center justify-center rounded-md transition-colors"
+                aria-label={t('vehicles.calendar.next')}
+                onClick={() => setAnchor(shiftAnchor(anchor, mode, 1))}
+              >
+                <ChevronRight className="size-3.5" />
+              </button>
+            </div>
+            <Button type="button" variant="secondary" onClick={goToday}>
+              {t('vehicles.calendar.today')}
+            </Button>
+            <Button
+              type="button"
+              onClick={() =>
+                exportEventsCsv(events, `vehicle-calendar-${format(anchor, 'yyyy-MM')}.csv`)
+              }
+              disabled={!events.length}
+            >
+              <Download className="size-4" />
+              {t('vehicles.calendar.export')}
+            </Button>
+          </div>
         }
       />
 
-      <div className="flex flex-wrap items-end gap-3">
-        <Button type="button" variant="secondary" onClick={() => setAnchor(new Date(anchor.getTime() - 7 * DAY))}>
-          {t('vehicles.calendar.prev')}
-        </Button>
-        <Button type="button" variant="secondary" onClick={() => setAnchor(startOfUtcDay(new Date()))}>
-          {t('vehicles.calendar.today')}
-        </Button>
-        <Button type="button" variant="secondary" onClick={() => setAnchor(new Date(anchor.getTime() + 7 * DAY))}>
-          {t('vehicles.calendar.next')}
-        </Button>
-        {branches.allowed ? (
-          <div className="min-w-56">
-            <Select
-              label={t('vehicles.filters.branch')}
+      <FleetCalendarStatCards
+        summary={calendarQuery.data?.summary}
+        blocked={blockedCount}
+        isLoading={calendarQuery.isLoading || organizationScope.needsOrganization}
+      />
+
+      <section className="fleet-cal-toolbar border-line bg-surface shadow-card flex min-w-0 flex-col rounded-2xl border">
+        <div className="flex min-w-0 flex-col gap-2.5 xl:flex-row xl:items-center xl:justify-between">
+          <div className="bg-canvas border-line flex w-full rounded-lg border p-0.5 sm:w-fit" role="tablist">
+            {(
+              [
+                ['month', t('vehicles.calendar.views.month')],
+                ['week', t('vehicles.calendar.views.week')],
+                ['day', t('vehicles.calendar.views.day')],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={mode === value}
+                className={cn(
+                  'flex-1 rounded-md px-2.5 py-1.5 text-[0.75rem] font-semibold transition-all sm:flex-none',
+                  mode === value
+                    ? 'bg-brand text-white shadow-sm'
+                    : 'text-muted hover:text-ink hover:bg-surface',
+                )}
+                onClick={() => setMode(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <Legend className="hidden xl:flex" />
+        </div>
+
+        <div
+          className={cn(
+            'fleet-cal-filters grid min-w-0 gap-2',
+            branches.allowed ? 'sm:grid-cols-2 xl:grid-cols-4' : 'sm:grid-cols-2 xl:grid-cols-3',
+          )}
+        >
+          <div className="sm:col-span-2 xl:col-span-1">
+            <div className="w-full max-w-none [&_>div]:max-w-none">
+              <SearchField
+                value={searchInput}
+                onChange={setSearchInput}
+                label={t('vehicles.calendar.searchLabel')}
+                placeholder={t('vehicles.calendar.searchPlaceholder')}
+                showLabel={false}
+              />
+            </div>
+          </div>
+          <FilterDropdown
+            aria-label={t('vehicles.filters.category')}
+            value={category}
+            onChange={setCategory}
+            options={[
+              { value: '', label: t('vehicles.filters.allCategories') },
+              ...(typesQuery.data ?? []).map((item) => ({
+                value: item.name,
+                label: item.name,
+              })),
+            ]}
+          />
+          {branches.allowed ? (
+            <FilterDropdown
+              aria-label={t('vehicles.filters.branch')}
               value={branchId}
-              onChange={(event) => setBranchId(event.target.value)}
+              onChange={setBranchId}
               options={[
                 { value: '', label: t('vehicles.filters.allBranches') },
                 ...branches.items.map((branch) => ({ value: branch.id, label: branch.name })),
               ]}
             />
+          ) : null}
+          <FilterDropdown
+            aria-label={t('vehicles.filters.status')}
+            value={status}
+            onChange={setStatus}
+            options={[
+              { value: '', label: t('vehicles.filters.allStatuses') },
+              ...vehicleOptions.statusOptions,
+            ]}
+          />
+        </div>
+
+        {hasFilters ? (
+          <div>
+            <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
+              {t('vehicles.calendar.clearFilters')}
+            </Button>
           </div>
         ) : null}
-      </div>
-
-      <p className="text-muted text-sm">
-        {formatDateTime(range.from.toISOString(), locale)} –{' '}
-        {formatDateTime(range.to.toISOString(), locale)}
-      </p>
+      </section>
 
       <QueryState
-        data={query.data}
-        isLoading={query.isLoading}
-        isFetching={query.isFetching && !query.isLoading}
-        error={query.error}
-        onRetry={query.refetch}
-        isEmpty={(data) => (data.items?.length ?? 0) === 0}
-        emptyTitle={t('vehicles.calendar.emptyTitle')}
-        emptyDescription={t('vehicles.calendar.emptyDescription')}
+        data={calendarQuery.data}
+        isLoading={calendarQuery.isLoading || vehiclesQuery.isLoading}
+        isFetching={
+          (calendarQuery.isFetching || vehiclesQuery.isFetching) &&
+          !calendarQuery.isLoading &&
+          !vehiclesQuery.isLoading
+        }
+        error={calendarQuery.error ?? vehiclesQuery.error}
+        onRetry={() => {
+          void calendarQuery.refetch()
+          void vehiclesQuery.refetch()
+        }}
+        isEmpty={() => false}
+        emptyTitle=""
       >
         {() => (
-          <div className="grid gap-3">
-            {grouped.map(([plate, items]) => (
-              <section key={plate} className="border-line bg-surface shadow-card rounded-2xl border p-4">
-                <h2 className="text-ink mb-3 text-sm font-semibold" dir="ltr">
-                  {plate}
-                </h2>
-                <ul className="divide-line divide-y">
-                  {items.map((item) => (
-                    <li
-                      key={String(item.id)}
-                      className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm"
-                    >
-                      <div className="grid gap-1">
-                        <p className="text-ink font-medium">{String(item.kind ?? '')}</p>
-                        <p className="text-muted">
-                          {formatDateTime(String(item.startsAt ?? ''), locale)} –{' '}
-                          {formatDateTime(String(item.endsAt ?? ''), locale)}
-                        </p>
-                      </div>
-                      {item.vehicleId ? (
-                        <Link
-                          className="text-brand text-sm font-medium"
-                          to={`${appConfig.routes.vehicles}/${encodeURIComponent(String(item.vehicleId))}`}
-                        >
-                          {t('vehicles.actions.view')}
-                        </Link>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
+          <div className="grid gap-4" style={{ ['--fleet-tl-days' as string]: range.days.length }}>
+            <FleetCalendarTimeline
+              days={range.days}
+              vehicles={visibleVehicles}
+              events={visibleEvents}
+              selectedDay={activeSelectedDay}
+              selectedVehicleId={focusedVehicleId}
+              onSelectDay={setSelectedDay}
+              onSelectVehicle={toggleFocusedVehicle}
+              onSelectEvent={(event) => setSelectedId(event.id)}
+              locale={locale}
+            />
+            <FleetCalendarDaySummary
+              day={activeSelectedDay}
+              events={visibleEvents}
+              locale={locale}
+              onSelectEvent={(event) => setSelectedId(event.id)}
+              vehicleScoped={Boolean(focusedVehicleId)}
+            />
+            <div className="border-line bg-surface shadow-card rounded-2xl border px-4 py-3">
+              <Legend />
+            </div>
           </div>
         )}
       </QueryState>
-    </>
+
+      <FleetCalendarEventDrawer
+        open={Boolean(selectedEvent)}
+        event={selectedEvent}
+        onClose={() => setSelectedId(null)}
+      />
+    </div>
   )
 }

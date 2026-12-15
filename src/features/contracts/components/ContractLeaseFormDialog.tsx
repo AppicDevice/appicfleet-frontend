@@ -70,7 +70,13 @@ import {
   type TextKey,
 } from '@/features/contracts/utils/contractFormState'
 import { getContractFormOptions } from '@/features/contracts/utils/contractFormOptions'
-import { computePricing, money, periodUnits, toNumber, type RentalPeriod } from '@/features/contracts/utils/contractPricing'
+import {
+  computeContractTotals,
+  money,
+  periodUnits,
+  toNumber,
+  type RentalPeriod,
+} from '@/features/contracts/utils/contractPricing'
 import {
   Check,
   ChoiceGroup,
@@ -813,13 +819,6 @@ export function ContractLeaseFormDialog({
     : period === 'monthly'
       ? t('contracts.form.months')
       : t('contracts.form.daysUnit')
-  const pricing = computePricing({
-    rate: toNumber(details.dailyRate),
-    units,
-    amountOverride: details.amountOverride,
-    addVat: details.addVat,
-    amountContainsVat: details.amountContainsVat,
-  })
   const customExtrasTotal = Object.values(details.customAddons).reduce((sum, row) => {
     if (!row.enabled) return sum
     const qty = Math.max(1, toNumber(row.qty) || 1)
@@ -837,7 +836,15 @@ export function ContractLeaseFormDialog({
     (details.insurance ? toNumber(details.insuranceFee) : 0) +
     customExtrasTotal +
     protectionTotal
-  const grandTotal = pricing.total + extrasTotal
+  const pricing = computeContractTotals({
+    rate: toNumber(details.dailyRate),
+    units,
+    amountOverride: details.amountOverride,
+    extrasTotal,
+    addVat: details.addVat,
+    amountContainsVat: details.amountContainsVat,
+  })
+  const grandTotal = pricing.total
   const advancePaid = details.advanceType === 'full' ? grandTotal : toNumber(details.advanceAmount)
   const depositPaid = toNumber(details.depositAmount)
   const paidTotal = advancePaid + depositPaid
@@ -1871,9 +1878,20 @@ export function ContractLeaseFormDialog({
                 </div>
 
                 <div className="border-line bg-surface grid content-start gap-2 rounded-lg border p-4" aria-live="polite">
-                  <SummaryRow label={t('contracts.form.rentalSummary', { units, unit: unitLabel.toLowerCase() })} value={`${money(pricing.net)} ${currency}`} />
+                  <SummaryRow
+                    label={t('contracts.form.rentalSummary', { units, unit: unitLabel.toLowerCase() })}
+                    value={`${money(pricing.rentalAmount)} ${currency}`}
+                  />
+                  {extrasTotal > 0 ? (
+                    <SummaryRow label={t('contracts.form.addons')} value={`${money(extrasTotal)} ${currency}`} />
+                  ) : null}
+                  {details.amountContainsVat ? (
+                    <SummaryRow
+                      label={t('contracts.form.amountExcludingVat')}
+                      value={`${money(pricing.net)} ${currency}`}
+                    />
+                  ) : null}
                   <SummaryRow label={t('contracts.form.vatLine')} value={`${money(pricing.vat)} ${currency}`} />
-                  {extrasTotal > 0 ? <SummaryRow label={t('contracts.form.addons')} value={`${money(extrasTotal)} ${currency}`} /> : null}
                   <div className="border-line border-t pt-2">
                     <SummaryRow strong label={t('contracts.form.total')} value={`${money(grandTotal)} ${currency}`} />
                   </div>
