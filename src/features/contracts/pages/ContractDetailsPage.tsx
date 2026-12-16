@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { PERMISSIONS, contractDirectoryRoles, financeDirectoryRoles } from '@/app/router/access'
 import { useAppSelector } from '@/app/hooks'
@@ -6,11 +6,10 @@ import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
-import { Input, Select } from '@/components/ui/Input'
+import { Input } from '@/components/ui/Input'
 import { Menu, MenuItem } from '@/components/ui/Menu'
 import { Modal } from '@/components/ui/Modal'
 import { StatusBadge } from '@/components/ui/StatusBadge'
-import { API_MAX_PAGE_SIZE } from '@/config/constants'
 import { appConfig } from '@/config/app.config'
 import { hasAnyRole } from '@/features/auth/access'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
@@ -33,11 +32,10 @@ import { ContractLpoFormDialog } from '@/features/contracts/components/ContractL
 import { ContractLpoSummary } from '@/features/contracts/components/ContractLpoSummary'
 import { ContractNrcFormDialog } from '@/features/contracts/components/ContractNrcFormDialog'
 import { ContractNrcSummary } from '@/features/contracts/components/ContractNrcSummary'
-import { Check } from '@/features/contracts/components/ContractFormFields'
 import { ContractHistoryPanels } from '@/features/contracts/components/ContractHistoryPanels'
+import { ContractReplaceVehicleDialog } from '@/features/contracts/components/ContractReplaceVehicleDialog'
 import { ContractUpdateDialog } from '@/features/contracts/components/ContractUpdateDialog'
 import { useContractOptions } from '@/features/contracts/hooks/useContractOptions'
-import { periodUnits, toNumber, type RentalPeriod } from '@/features/contracts/utils/contractPricing'
 import type { ContractWriteBody } from '@/features/contracts/schemas/contract.schema'
 import {
   isB2bFormContractType,
@@ -48,7 +46,6 @@ import {
 } from '@/features/contracts/utils/contractTypeGuards'
 import { formatInZone } from '@/features/bookings/utils/zonedTime'
 import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
-import { useGetVehiclesQuery } from '@/features/vehicles/api/vehiclesApi'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation, type MessageKey } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
@@ -86,39 +83,12 @@ export function ContractDetailsPage() {
   const [extra, setExtra] = useState('')
   const [mileage, setMileage] = useState('0')
   const [fuel, setFuel] = useState('50')
-  const [replaceKind, setReplaceKind] = useState<'temporary' | 'permanent'>('permanent')
-  const [replaceAdjustKind, setReplaceAdjustKind] = useState<'additional' | 'discount' | null>(null)
-  const [replaceCharge, setReplaceCharge] = useState('')
   const [downloadDocument, downloadState] = useLazyGetContractDocumentContentQuery()
   const [downloadAgreementPdf, agreementPdfState] = useLazyGetAgreementHistoryContentQuery()
   const [historyError, setHistoryError] = useState<string>()
   const [openingHistoryId, setOpeningHistoryId] = useState<string>()
   const [openingDocumentId, setOpeningDocumentId] = useState<string>()
   const row = query.data
-  const replacementVehiclesQuery = useGetVehiclesQuery(
-    {
-      page: 1,
-      pageSize: API_MAX_PAGE_SIZE,
-      organizationId: row?.organizationId || undefined,
-      status: 'available',
-      sort: 'plateNumber',
-      order: 'asc',
-    },
-    { skip: dialog !== 'replace' || !row?.organizationId },
-  )
-  const replacementVehicleOptions = useMemo(() => {
-    const currentId = row?.currentVehicleId
-    const items = (replacementVehiclesQuery.data?.items ?? []).filter(
-      (vehicle) => vehicle.id !== currentId,
-    )
-    return [
-      { value: '', label: t('contracts.form.vehiclePlaceholder') },
-      ...items.map((vehicle) => ({
-        value: vehicle.id,
-        label: `${vehicle.plateNumber} · ${vehicle.make} ${vehicle.model}`.trim(),
-      })),
-    ]
-  }, [replacementVehiclesQuery.data?.items, row?.currentVehicleId, t])
   useDocumentTitle(row?.contractNumber ?? t('contracts.title'))
   const zone = branches.items.find((branch) => branch.id === row?.branchId)?.timezone || 'UTC'
   const staff = hasAnyRole(roles, contractDirectoryRoles)
@@ -255,19 +225,7 @@ export function ContractDetailsPage() {
                 {contract.status === 'active' && staff ? <Button type="button" variant="secondary" onClick={() => setDialog('extend')}>{t('contracts.actions.extend')}</Button> : null}
                 {contract.status === 'active' && can(PERMISSIONS.contractAmendPricing) ? <Button type="button" variant="secondary" onClick={() => setDialog('amend')}>{t('contracts.actions.amend')}</Button> : null}
                 {contract.status === 'active' && staff ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => {
-                      setExtra('')
-                      setReason('')
-                      setMileage('0')
-                      setReplaceAdjustKind(null)
-                      setReplaceCharge('')
-                      setReplaceKind('permanent')
-                      setDialog('replace')
-                    }}
-                  >
+                  <Button type="button" variant="secondary" onClick={() => setDialog('replace')}>
                     {t('contracts.actions.replace')}
                   </Button>
                 ) : null}
@@ -729,8 +687,30 @@ export function ContractDetailsPage() {
               }}
             />
           ) : null}
+          <ContractReplaceVehicleDialog
+            open={dialog === 'replace'}
+            loading={state.isLoading}
+            organizationId={contract.organizationId}
+            currentVehicleId={contract.currentVehicleId}
+            currentPlate={contract.currentPlate}
+            currentVehicleName={contract.currentVehicleName}
+            handoverMileageKm={contract.handover?.mileageKm}
+            handoverFuelPercent={contract.handover?.fuelPercent}
+            currency={String(contract.currency || 'AED')}
+            onClose={() => setDialog(null)}
+            onSubmit={(body) => {
+              const open = contract.assignments.find((assignment) => assignment.status === 'active')
+              const start = open ? new Date(open.startsAt).getTime() : Date.now()
+              const end = open ? new Date(open.endsAt).getTime() : Date.now() + 3_600_000
+              const occurredAt = new Date(
+                Math.min(end - 60_000, Math.max(start + 60_000, Date.now())),
+              ).toISOString()
+              void run('/replace-vehicle', { ...body, occurredAt })
+            }}
+          />
+
           <Modal
-            open={dialog !== null}
+            open={dialog !== null && dialog !== 'replace'}
             title={t('contracts.actions.more')}
             onClose={() => setDialog(null)}
           >
@@ -746,36 +726,6 @@ export function ContractDetailsPage() {
                     startsAt: contract.endsAt,
                     endsAt: new Date(extra).toISOString(),
                     renewalConsent: true,
-                  })
-                }
-                if (dialog === 'replace') {
-                  const open = contract.assignments.find((assignment) => assignment.status === 'active')
-                  const start = open ? new Date(open.startsAt).getTime() : Date.now()
-                  const end = open ? new Date(open.endsAt).getTime() : Date.now() + 3_600_000
-                  const occurredAt = new Date(
-                    Math.min(end - 60_000, Math.max(start + 60_000, Date.now())),
-                  ).toISOString()
-                  const chargeRaw = replaceCharge.trim()
-                  const rateAdjustmentAmount =
-                    chargeRaw && /^\d+(\.\d{1,2})?$/.test(chargeRaw) && Number(chargeRaw) > 0
-                      ? chargeRaw
-                      : undefined
-                  if (replaceAdjustKind && !rateAdjustmentAmount) {
-                    setError(t('contracts.form.replacementChargeRequired'))
-                    return
-                  }
-                  void run('/replace-vehicle', {
-                    vehicleId: extra,
-                    occurredAt,
-                    reason,
-                    replacementKind: replaceKind,
-                    ...(mileage.trim() ? { mileageKm: Number(mileage) } : {}),
-                    ...(replaceAdjustKind && rateAdjustmentAmount
-                      ? {
-                          rateAdjustmentKind: replaceAdjustKind,
-                          rateAdjustmentAmount,
-                        }
-                      : {}),
                   })
                 }
                 if (dialog === 'amend') {
@@ -809,130 +759,6 @@ export function ContractDetailsPage() {
                   />
                 </>
               ) : null}
-              {dialog === 'replace' ? (
-                <>
-                  <Select
-                    label={t('contracts.form.vehicleId')}
-                    value={extra}
-                    onChange={(event) => setExtra(event.target.value)}
-                    options={replacementVehicleOptions}
-                    required
-                  />
-                  {replacementVehiclesQuery.isLoading ? (
-                    <p className="text-muted text-sm">{t('common.loading')}</p>
-                  ) : null}
-                  <label className="text-ink grid gap-1.5 text-sm font-medium">
-                    {t('contracts.form.replacementKind')}
-                    <select
-                      className="border-line bg-surface h-10 rounded-xl border px-3 text-sm"
-                      value={replaceKind}
-                      onChange={(event) =>
-                        setReplaceKind(event.target.value === 'temporary' ? 'temporary' : 'permanent')
-                      }
-                    >
-                      <option value="permanent">{t('contracts.form.replacementPermanent')}</option>
-                      <option value="temporary">{t('contracts.form.replacementTemporary')}</option>
-                    </select>
-                  </label>
-                  <Input
-                    label={t('contracts.form.mileage')}
-                    value={mileage}
-                    onChange={(event) => setMileage(event.target.value)}
-                    numeric="integer"
-                  />
-                  {(() => {
-                    const periodRaw = String(contract.details?.rentalPeriod ?? 'daily').toLowerCase()
-                    const period: RentalPeriod =
-                      periodRaw === 'weekly' || periodRaw === 'monthly' ? periodRaw : 'daily'
-                    const currentRate = displayDetail(contract.details?.dailyRate) || '0.00'
-                    const openAssignment = contract.assignments.find(
-                      (assignment) => assignment.status === 'active',
-                    )
-                    const remainingEnd = openAssignment
-                      ? Date.parse(openAssignment.endsAt)
-                      : Date.parse(contract.endsAt)
-                    const remainingStart = openAssignment
-                      ? Math.min(
-                          remainingEnd - 60_000,
-                          Math.max(Date.parse(openAssignment.startsAt) + 60_000, Date.now()),
-                        )
-                      : Date.now()
-                    const remainingDays = Math.max(
-                      1,
-                      Math.ceil(Math.max(0, remainingEnd - remainingStart) / (24 * 60 * 60 * 1000)),
-                    )
-                    const units = Math.max(1, periodUnits(remainingDays, period))
-                    const periodLabel =
-                      period === 'weekly'
-                        ? t('contracts.form.periodWeekly')
-                        : period === 'monthly'
-                          ? t('contracts.form.periodMonthly')
-                          : t('contracts.form.periodDaily')
-                    const unitLabel =
-                      period === 'weekly'
-                        ? t('contracts.form.weeks')
-                        : period === 'monthly'
-                          ? t('contracts.form.months')
-                          : t('contracts.form.daysUnit')
-                    const adj = toNumber(replaceCharge)
-                    const previewDelta =
-                      replaceAdjustKind && adj > 0
-                        ? (replaceAdjustKind === 'additional' ? adj : -adj) * units
-                        : null
-                    return (
-                      <div className="grid gap-3">
-                        <p className="text-muted text-xs" dir="ltr">
-                          {t('contracts.form.replacementRateContext', {
-                            rate: currentRate,
-                            period: periodLabel,
-                            units: String(units),
-                            unitLabel,
-                          })}
-                        </p>
-                        <div className="grid gap-2 sm:grid-cols-2">
-                          <Check
-                            label={t('contracts.form.replacementAdditional')}
-                            hint={t('contracts.form.replacementAdditionalHint')}
-                            checked={replaceAdjustKind === 'additional'}
-                            onChange={(checked) => {
-                              setReplaceAdjustKind(checked ? 'additional' : null)
-                              if (!checked) setReplaceCharge('')
-                            }}
-                          />
-                          <Check
-                            label={t('contracts.form.replacementDiscount')}
-                            hint={t('contracts.form.replacementDiscountHint')}
-                            checked={replaceAdjustKind === 'discount'}
-                            onChange={(checked) => {
-                              setReplaceAdjustKind(checked ? 'discount' : null)
-                              if (!checked) setReplaceCharge('')
-                            }}
-                          />
-                        </div>
-                        {replaceAdjustKind ? (
-                          <Input
-                            label={t('contracts.form.replacementCharge')}
-                            value={replaceCharge}
-                            onChange={(event) => setReplaceCharge(event.target.value)}
-                            numeric="decimal"
-                            hint={t('contracts.form.replacementChargeHint', { period: periodLabel })}
-                            placeholder="0.00"
-                            dir="ltr"
-                            required
-                          />
-                        ) : null}
-                        {previewDelta != null ? (
-                          <p className="text-muted text-xs" dir="ltr">
-                            {t('contracts.form.replacementChargePreview', {
-                              amount: previewDelta.toFixed(2),
-                            })}
-                          </p>
-                        ) : null}
-                      </div>
-                    )
-                  })()}
-                </>
-              ) : null}
               {dialog === 'amend' || dialog === 'terms' ? (
                 <Input
                   label={
@@ -945,7 +771,6 @@ export function ContractDetailsPage() {
                 />
               ) : null}
               {dialog === 'cancel' ||
-              dialog === 'replace' ||
               dialog === 'amend' ||
               dialog === 'handover' ||
               dialog === 'return' ? (
