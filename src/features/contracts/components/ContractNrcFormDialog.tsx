@@ -59,6 +59,7 @@ export function ContractNrcFormDialog({ open, contract, onClose, onSubmit }: Pro
       page: 1,
       pageSize: API_MAX_PAGE_SIZE,
       organizationId: organizationId || undefined,
+      status: 'available',
       sort: 'plateNumber',
       order: 'asc',
     },

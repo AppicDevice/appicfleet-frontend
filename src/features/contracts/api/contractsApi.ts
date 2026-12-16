@@ -107,6 +107,24 @@ export const contractsApi = baseApi.injectEndpoints({
       transformResponse: (response: unknown) => parseResource(contractDetailSchema, response, LOAD_ERROR),
       invalidatesTags: [listTag, invoiceListTag, 'Bookings', 'Booking'],
     }),
+    deleteContract: builder.mutation<unknown, string>({
+      query: (id) => ({ url: url(id), method: 'DELETE' }),
+      invalidatesTags: (_result, error, id) =>
+        error
+          ? []
+          : [
+              detailTag(id),
+              listTag,
+              invoiceListTag,
+              { type: 'Vehicles', id: 'LIST' },
+              { type: 'Vehicles', id: 'STATS' },
+            ],
+    }),
+    restoreContract: builder.mutation<ContractDetail, string>({
+      query: (id) => ({ url: url(id, '/restore'), method: 'POST' }),
+      transformResponse: (response: unknown) => parseResource(contractDetailSchema, response, LOAD_ERROR),
+      invalidatesTags: (_result, error, id) => (error ? [] : invalidates(id)),
+    }),
     contractAction: builder.mutation<ContractDetail, { id: string; action: string; body?: unknown }>({
       query: ({ id, action, body }) => ({ url: url(id, action), method: 'POST', body }),
       transformResponse: (response: unknown) => parseResource(contractDetailSchema, response, LOAD_ERROR),
@@ -407,6 +425,8 @@ export const {
   useCreateContractMutation,
   useUpdateContractMutation,
   useConvertBookingToContractMutation,
+  useDeleteContractMutation,
+  useRestoreContractMutation,
   useContractActionMutation,
   useGetContractAiAssistantStatusQuery,
   useContractAiAssistantTurnMutation,

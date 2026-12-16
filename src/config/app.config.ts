@@ -22,6 +22,7 @@ export const appConfig = {
     appearance: '/settings/appearance',
     vehicles: '/vehicles',
     fleetCalendar: '/vehicles/calendar',
+    vehicleService: '/vehicles/service',
     customers: '/customers',
     bookings: '/bookings',
     bookingCalendar: '/bookings/calendar',

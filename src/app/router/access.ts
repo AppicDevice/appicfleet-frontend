@@ -77,6 +77,7 @@ export const PERMISSIONS = {
   contractApprove: 'contract.approve',
   contractActivate: 'contract.activate',
   contractCancel: 'contract.cancel',
+  contractDelete: 'contract.delete',
   contractExtend: 'contract.extend',
   contractAmendPricing: 'contract.amend_pricing',
   contractReplaceVehicle: 'contract.replace_vehicle',

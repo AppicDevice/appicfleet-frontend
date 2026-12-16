@@ -347,6 +347,11 @@ const ExpenseDetailsPage = lazy(() =>
 const ServicePage = lazy(() =>
   import('@/features/procurement/pages/ServicePage').then((module) => ({ default: module.ServicePage })),
 )
+const VehicleServicePage = lazy(() =>
+  import('@/features/vehicles/pages/VehicleServicePage').then((module) => ({
+    default: module.VehicleServicePage,
+  })),
+)
 const WorkOrderDetailsPage = lazy(() =>
   import('@/features/procurement/pages/WorkOrderDetailsPage').then((module) => ({
     default: module.WorkOrderDetailsPage,
@@ -1131,6 +1136,13 @@ export function AppRoutes() {
             <Route element={<PermissionRoute allow={vehiclePermissions} roles={vehicleDirectoryRoles} />}>
               <Route path="vehicles" element={<VehiclesPage />} />
               <Route path="vehicles/calendar" element={<FleetCalendarPage />} />
+            </Route>
+            {/* Static `/vehicles/service` must register before `/vehicles/:vehicleId`. */}
+            <Route element={<PermissionRoute allow={servicePermissions} roles={vehicleDirectoryRoles} />}>
+              <Route path="vehicles/service" element={<VehicleServicePage />} />
+              <Route path="vehicles/service/:workOrderId" element={<WorkOrderDetailsPage />} />
+            </Route>
+            <Route element={<PermissionRoute allow={vehiclePermissions} roles={vehicleDirectoryRoles} />}>
               <Route path="vehicles/:vehicleId" element={<VehicleDetailsPage />} />
             </Route>
             <Route element={<PermissionRoute allow={customerPermissions} roles={customerDirectoryRoles} />}>

@@ -22,6 +22,8 @@ import {
   useUpdateContractMutation,
   useUploadContractDocumentMutation,
 } from '@/features/contracts/api/contractsApi'
+import { DeleteContractDialog } from '@/features/contracts/components/DeleteContractDialog'
+import { RestoreContractDialog } from '@/features/contracts/components/RestoreContractDialog'
 import { SignaturePadDialog } from '@/features/contracts/components/SignaturePadDialog'
 import { useGetInvoicesQuery } from '@/features/finance/api/financeApi'
 import { ContractB2bFormDialog } from '@/features/contracts/components/ContractB2bFormDialog'
@@ -74,6 +76,8 @@ export function ContractDetailsPage() {
   const [documentError, setDocumentError] = useState<string>()
   const [editing, setEditing] = useState(false)
   const [updatingContract, setUpdatingContract] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [restoreOpen, setRestoreOpen] = useState(false)
   const [dialog, setDialog] = useState<'cancel' | 'extend' | 'replace' | 'handover' | 'return' | 'amend' | 'terms' | null>(null)
   const [signaturePadOpen, setSignaturePadOpen] = useState(false)
   const [signatureBusy, setSignatureBusy] = useState(false)
@@ -93,6 +97,9 @@ export function ContractDetailsPage() {
   const zone = branches.items.find((branch) => branch.id === row?.branchId)?.timezone || 'UTC'
   const staff = hasAnyRole(roles, contractDirectoryRoles)
   const canUpdate = can(PERMISSIONS.contractUpdate) || staff
+  // Staff fallback matches update — sessions may predate contract.delete.
+  const canDelete = can(PERMISSIONS.contractDelete) || staff
+  const isTrashed = Boolean(row?.deletedAt)
 
   async function run(action: string, body?: unknown) {
     setError(undefined)
@@ -181,132 +188,170 @@ export function ContractDetailsPage() {
             }}
             action={
               <div className="flex flex-wrap gap-2">
-                {canUpdate && contract.status !== 'cancelled' ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    loading={generatingDocs}
-                    onClick={() => {
-                      void (async () => {
-                        setGeneratingDocs(true)
-                        setError(undefined)
-                        setDocumentError(undefined)
-                        try {
-                          const updated = await act({
-                            id: contract.id,
-                            action: '/generate-documents',
-                          }).unwrap()
-                          const pdf = [...(updated.documents ?? [])]
-                            .filter((doc) => doc.documentType === 'generated_contract')
-                            .sort(
-                              (left, right) =>
-                                Date.parse(right.createdAt) - Date.parse(left.createdAt),
-                            )[0]
-                          if (pdf) {
-                            await openDocumentPdf(pdf)
-                          }
-                        } catch (caught) {
-                          setError(normalizeApiError(caught).message)
-                        } finally {
-                          setGeneratingDocs(false)
-                        }
-                      })()
-                    }}
-                  >
-                    {t('contracts.actions.generatePdf')}
-                  </Button>
-                ) : null}
-                {contract.status === 'approved' && staff ? (
-                  <Button type="button" loading={state.isLoading} onClick={() => void run('/activate')}>
-                    {t('contracts.actions.activate')}
-                  </Button>
-                ) : null}
-                {contract.status === 'suspended' && staff ? <Button type="button" onClick={() => void run('/resume')}>{t('contracts.actions.resume')}</Button> : null}
-                {contract.status === 'active' && staff ? <Button type="button" variant="secondary" onClick={() => setDialog('extend')}>{t('contracts.actions.extend')}</Button> : null}
-                {contract.status === 'active' && can(PERMISSIONS.contractAmendPricing) ? <Button type="button" variant="secondary" onClick={() => setDialog('amend')}>{t('contracts.actions.amend')}</Button> : null}
-                {contract.status === 'active' && staff ? (
-                  <Button type="button" variant="secondary" onClick={() => setDialog('replace')}>
-                    {t('contracts.actions.replace')}
-                  </Button>
-                ) : null}
-                {((contract.status === 'approved' && !contract.handover) ||
-                  ((contract.status === 'active' || contract.status === 'suspended') && !contract.handover)) &&
-                staff ? (
-                  <Button type="button" onClick={() => setDialog('handover')}>
-                    {t('contracts.actions.handover')}
-                  </Button>
-                ) : null}
-                {(contract.status === 'active' || contract.status === 'suspended') &&
-                contract.handover &&
-                !contract.vehicleReturn &&
-                staff ? (
-                  <Button type="button" variant="secondary" onClick={() => setDialog('return')}>
-                    {t('contracts.actions.return')}
-                  </Button>
-                ) : null}
-                {contract.status === 'active' && contract.vehicleReturn && staff ? <Button type="button" onClick={() => void run('/complete')}>{t('contracts.actions.complete')}</Button> : null}
-                {(contract.status === 'completed' || contract.vehicleReturn) &&
-                staff &&
-                !(contract.settlements ?? []).some((row) => row.kind === 'final_statement' && row.status === 'issued') ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    loading={statementState.isLoading}
-                    onClick={() => void runFinalStatement()}
-                  >
-                    {t('contracts.actions.finalStatement')}
-                  </Button>
-                ) : null}
-                {['draft', 'pending_approval', 'approved'].includes(contract.status) && staff ? <Button type="button" variant="danger" onClick={() => setDialog('cancel')}>{t('contracts.actions.cancel')}</Button> : null}
-                {(linkedInvoice ||
-                  (staff && canUpdate) ||
-                  ((isLeaseFormContractType(contract.type) ||
-                    isLpoFormContractType(contract.type) ||
-                    isNrcFormContractType(contract.type)) &&
-                    ((contract.status === 'draft' && canUpdate && can(PERMISSIONS.contractActivate)) ||
-                      (contract.status === 'active' && canUpdate)))) ? (
-                  <Menu label={t('common.actions')} variant="secondary">
-                    {(isLeaseFormContractType(contract.type) ||
-                      isLpoFormContractType(contract.type) ||
-                      isNrcFormContractType(contract.type)) &&
-                    ((contract.status === 'draft' && canUpdate && can(PERMISSIONS.contractActivate)) ||
-                      (contract.status === 'active' && canUpdate)) ? (
-                      <MenuItem onSelect={() => setEditing(true)}>
-                        {t('common.edit')}
-                      </MenuItem>
-                    ) : null}
-                    {linkedInvoice ? (
-                      <MenuItem
-                        onSelect={() =>
-                          navigate(
-                            `${appConfig.routes.invoices}/${encodeURIComponent(linkedInvoice.id)}`,
-                          )
-                        }
+                {isTrashed ? (
+                  canDelete ? (
+                    <Button type="button" onClick={() => setRestoreOpen(true)}>
+                      {t('contracts.actions.restore')}
+                    </Button>
+                  ) : null
+                ) : (
+                  <>
+                    {canUpdate && contract.status !== 'cancelled' ? (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        loading={generatingDocs}
+                        onClick={() => {
+                          void (async () => {
+                            setGeneratingDocs(true)
+                            setError(undefined)
+                            setDocumentError(undefined)
+                            try {
+                              const updated = await act({
+                                id: contract.id,
+                                action: '/generate-documents',
+                              }).unwrap()
+                              const pdf = [...(updated.documents ?? [])]
+                                .filter((doc) => doc.documentType === 'generated_contract')
+                                .sort(
+                                  (left, right) =>
+                                    Date.parse(right.createdAt) - Date.parse(left.createdAt),
+                                )[0]
+                              if (pdf) {
+                                await openDocumentPdf(pdf)
+                              }
+                            } catch (caught) {
+                              setError(normalizeApiError(caught).message)
+                            } finally {
+                              setGeneratingDocs(false)
+                            }
+                          })()
+                        }}
                       >
-                        {t('contracts.actions.viewInvoice')}
-                      </MenuItem>
+                        {t('contracts.actions.generatePdf')}
+                      </Button>
                     ) : null}
-                    {staff && canUpdate ? (
-                      <MenuItem onSelect={() => setUpdatingContract(true)}>
-                        {t('contracts.actions.updateContract')}
-                      </MenuItem>
+                    {contract.status === 'approved' && staff ? (
+                      <Button type="button" loading={state.isLoading} onClick={() => void run('/activate')}>
+                        {t('contracts.actions.activate')}
+                      </Button>
                     ) : null}
-                    {staff && canUpdate ? (
-                      <MenuItem
-                        onSelect={() =>
-                          navigate(
-                            `${appConfig.routes.contracts}/${encodeURIComponent(contract.id)}/damages`,
-                          )
-                        }
+                    {contract.status === 'suspended' && staff ? (
+                      <Button type="button" onClick={() => void run('/resume')}>
+                        {t('contracts.actions.resume')}
+                      </Button>
+                    ) : null}
+                    {contract.status === 'active' && staff ? (
+                      <Button type="button" variant="secondary" onClick={() => setDialog('extend')}>
+                        {t('contracts.actions.extend')}
+                      </Button>
+                    ) : null}
+                    {contract.status === 'active' && can(PERMISSIONS.contractAmendPricing) ? (
+                      <Button type="button" variant="secondary" onClick={() => setDialog('amend')}>
+                        {t('contracts.actions.amend')}
+                      </Button>
+                    ) : null}
+                    {contract.status === 'active' && staff ? (
+                      <Button type="button" variant="secondary" onClick={() => setDialog('replace')}>
+                        {t('contracts.actions.replace')}
+                      </Button>
+                    ) : null}
+                    {((contract.status === 'approved' && !contract.handover) ||
+                      ((contract.status === 'active' || contract.status === 'suspended') &&
+                        !contract.handover)) &&
+                    staff ? (
+                      <Button type="button" onClick={() => setDialog('handover')}>
+                        {t('contracts.actions.handover')}
+                      </Button>
+                    ) : null}
+                    {(contract.status === 'active' || contract.status === 'suspended') &&
+                    contract.handover &&
+                    !contract.vehicleReturn &&
+                    staff ? (
+                      <Button type="button" variant="secondary" onClick={() => setDialog('return')}>
+                        {t('contracts.actions.return')}
+                      </Button>
+                    ) : null}
+                    {contract.status === 'active' && contract.vehicleReturn && staff ? (
+                      <Button type="button" onClick={() => void run('/complete')}>
+                        {t('contracts.actions.complete')}
+                      </Button>
+                    ) : null}
+                    {(contract.status === 'completed' || contract.vehicleReturn) &&
+                    staff &&
+                    !(contract.settlements ?? []).some(
+                      (row) => row.kind === 'final_statement' && row.status === 'issued',
+                    ) ? (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        loading={statementState.isLoading}
+                        onClick={() => void runFinalStatement()}
                       >
-                        {t('contracts.actions.addDamage')}
-                      </MenuItem>
+                        {t('contracts.actions.finalStatement')}
+                      </Button>
                     ) : null}
-                  </Menu>
-                ) : null}
+                    {['draft', 'pending_approval', 'approved'].includes(contract.status) && staff ? (
+                      <Button type="button" variant="danger" onClick={() => setDialog('cancel')}>
+                        {t('contracts.actions.cancel')}
+                      </Button>
+                    ) : null}
+                    {(linkedInvoice ||
+                      (staff && canUpdate) ||
+                      canDelete ||
+                      ((isLeaseFormContractType(contract.type) ||
+                        isLpoFormContractType(contract.type) ||
+                        isNrcFormContractType(contract.type)) &&
+                        ((contract.status === 'draft' && canUpdate && can(PERMISSIONS.contractActivate)) ||
+                          (contract.status === 'active' && canUpdate)))) ? (
+                      <Menu label={t('common.actions')} variant="secondary">
+                        {(isLeaseFormContractType(contract.type) ||
+                          isLpoFormContractType(contract.type) ||
+                          isNrcFormContractType(contract.type)) &&
+                        ((contract.status === 'draft' && canUpdate && can(PERMISSIONS.contractActivate)) ||
+                          (contract.status === 'active' && canUpdate)) ? (
+                          <MenuItem onSelect={() => setEditing(true)}>{t('common.edit')}</MenuItem>
+                        ) : null}
+                        {linkedInvoice ? (
+                          <MenuItem
+                            onSelect={() =>
+                              navigate(
+                                `${appConfig.routes.invoices}/${encodeURIComponent(linkedInvoice.id)}`,
+                              )
+                            }
+                          >
+                            {t('contracts.actions.viewInvoice')}
+                          </MenuItem>
+                        ) : null}
+                        {staff && canUpdate ? (
+                          <MenuItem onSelect={() => setUpdatingContract(true)}>
+                            {t('contracts.actions.updateContract')}
+                          </MenuItem>
+                        ) : null}
+                        {staff && canUpdate ? (
+                          <MenuItem
+                            onSelect={() =>
+                              navigate(
+                                `${appConfig.routes.contracts}/${encodeURIComponent(contract.id)}/damages`,
+                              )
+                            }
+                          >
+                            {t('contracts.actions.addDamage')}
+                          </MenuItem>
+                        ) : null}
+                        {canDelete ? (
+                          <MenuItem onSelect={() => setDeleteOpen(true)}>
+                            {t('contracts.actions.delete')}
+                          </MenuItem>
+                        ) : null}
+                      </Menu>
+                    ) : null}
+                  </>
+                )}
               </div>
             }
           />
+          {isTrashed ? <Alert tone="warning">{t('contracts.trash.banner')}</Alert> : null}
           {error ? <Alert tone="danger">{tm(error)}</Alert> : null}
           {isLpoFormContractType(contract.type) ? <ContractLpoSummary details={contract.details} /> : null}
           {isNrcFormContractType(contract.type) ? <ContractNrcSummary details={contract.details} /> : null}
@@ -512,7 +557,11 @@ export function ContractDetailsPage() {
                 <p className="mt-1 whitespace-pre-wrap">{version.content}</p>
               </article>
             ))}
-            {staff ? <Button type="button" variant="secondary" onClick={() => setDialog('terms')}>{t('contracts.actions.newTerms')}</Button> : null}
+            {staff && !isTrashed ? (
+              <Button type="button" variant="secondary" onClick={() => setDialog('terms')}>
+                {t('contracts.actions.newTerms')}
+              </Button>
+            ) : null}
           </Section>
           <Section title={t('contracts.sections.signatures')}>
             <div className="grid gap-3">
@@ -554,7 +603,7 @@ export function ContractDetailsPage() {
                   </ul>
                 )
               })()}
-              {staff ? (
+              {staff && !isTrashed ? (
                 <div>
                   <Button
                     type="button"
@@ -807,6 +856,22 @@ export function ContractDetailsPage() {
               </div>
             </form>
           </Modal>
+
+          <DeleteContractDialog
+            open={deleteOpen}
+            contractId={contract.id}
+            contractNumber={contract.contractNumber}
+            status={contract.status}
+            onClose={() => setDeleteOpen(false)}
+            onDeleted={() => navigate(appConfig.routes.contracts)}
+          />
+
+          <RestoreContractDialog
+            open={restoreOpen}
+            contractId={contract.id}
+            contractNumber={contract.contractNumber}
+            onClose={() => setRestoreOpen(false)}
+          />
 
           <SignaturePadDialog
             open={signaturePadOpen}

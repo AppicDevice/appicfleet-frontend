@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { PERMISSIONS, contractDirectoryRoles } from '@/app/router/access'
 import { useAppSelector } from '@/app/hooks'
@@ -17,7 +17,9 @@ import {
   PencilIcon,
   PlusIcon,
   SparklesIcon,
+  TrashIcon,
 } from '@/components/ui/icons'
+import { buttonClassName } from '@/components/ui/buttonStyles'
 import { Pagination } from '@/components/ui/Pagination'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { appConfig } from '@/config/app.config'
@@ -40,6 +42,8 @@ import { ContractFormDialog } from '@/features/contracts/components/ContractForm
 import { ContractLpoFormDialog } from '@/features/contracts/components/ContractLpoFormDialog'
 import { ContractNrcFormDialog } from '@/features/contracts/components/ContractNrcFormDialog'
 import { ContractStatCards } from '@/features/contracts/components/ContractStatCards'
+import { DeleteContractDialog } from '@/features/contracts/components/DeleteContractDialog'
+import { RestoreContractDialog } from '@/features/contracts/components/RestoreContractDialog'
 import { useContractOptions } from '@/features/contracts/hooks/useContractOptions'
 import {
   type Contract,
@@ -60,6 +64,8 @@ import { useTranslation } from '@/i18n'
 import { cn } from '@/utils/cn'
 
 const PAGE_SIZE = 20
+
+type ListScope = 'active' | 'trash'
 
 function exportCsv(
   rows: readonly Contract[],
@@ -113,10 +119,18 @@ export function ContractsPage() {
   const [branchId, setBranchId] = useState('')
   const [plateInput, setPlateInput] = useState('')
   const plate = useDebouncedValue(plateInput, 300).trim()
+  const [listScope, setListScope] = useState<ListScope>('active')
   const [creating, setCreating] = useState<LeaseFormContractType | 'lpo' | 'non_revenue' | null>(null)
   const [aiAssistantOpen, setAiAssistantOpen] = useState(false)
   const [editId, setEditId] = useState<string | null>(null)
   const [menuId, setMenuId] = useState<string | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: string
+    number: string
+    status: string
+  } | null>(null)
+  const [restoreTarget, setRestoreTarget] = useState<{ id: string; number: string } | null>(null)
   const createTypeOptions = options.typeOptions.filter(
     (option) =>
       isLeaseFormContractType(option.value) ||
@@ -129,12 +143,41 @@ export function ContractsPage() {
   const staff = hasAnyRole(roles, contractDirectoryRoles)
   const canUpdate = can(PERMISSIONS.contractUpdate) || staff
   const canActivate = can(PERMISSIONS.contractActivate)
+  // Staff fallback matches update/create — sessions may predate contract.delete.
+  const canDelete = can(PERMISSIONS.contractDelete) || staff
   const canCreate =
-    (can(PERMISSIONS.contractCreate) || staff) && canActivate
+    (can(PERMISSIONS.contractCreate) || staff) && canActivate && listScope === 'active'
+  const inTrash = listScope === 'trash'
 
   useEffect(() => {
     setPage(1)
-  }, [plate, setPage])
+  }, [plate, listScope, setPage])
+
+  useEffect(() => {
+    if (!menuId) return
+    const close = () => setMenuId(null)
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close()
+    }
+    const onPointerDown = (event: MouseEvent) => {
+      if (menuRef.current?.contains(event.target as Node)) return
+      close()
+    }
+    // Defer so the opening click does not immediately close the menu.
+    const timer = window.setTimeout(() => {
+      document.addEventListener('mousedown', onPointerDown)
+    }, 0)
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('resize', close)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('mousedown', onPointerDown)
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('resize', close)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [menuId])
 
   const query = useGetContractsQuery(
     {
@@ -145,6 +188,7 @@ export function ContractsPage() {
       type: type || undefined,
       branchId: branchId || undefined,
       plate: plate || undefined,
+      deletedScope: listScope,
       organizationId: organizationScope.organizationId,
       sort: 'createdAt',
       order: 'desc',
@@ -158,7 +202,7 @@ export function ContractsPage() {
       branchId: branchId || undefined,
       organizationId: organizationScope.organizationId,
     },
-    { skip: organizationScope.needsOrganization },
+    { skip: organizationScope.needsOrganization || inTrash },
   )
   const editQuery = useGetContractQuery(editId ?? '', {
     skip: !editId,
@@ -318,13 +362,20 @@ export function ContractsPage() {
       className: 'w-28 text-end whitespace-nowrap',
       cell: (row) => {
         const canEditRow =
+          !inTrash &&
           (isLeaseFormContractType(row.type) ||
             isLpoFormContractType(row.type) ||
             isNrcFormContractType(row.type)) &&
           ((row.status === 'draft' && canUpdate && canActivate) ||
             (row.status === 'active' && canUpdate))
+        const canTrashRow = !inTrash && canDelete
+        const canRestoreRow = inTrash && canDelete
+        const showMenu = canEditRow || canTrashRow || canRestoreRow
         return (
-          <div className="relative inline-flex items-center justify-end gap-1">
+          <div
+            className="relative inline-flex items-center justify-end gap-1"
+            ref={menuId === row.id ? menuRef : undefined}
+          >
             <Link
               to={detailPath(row.id)}
               className="text-muted hover:bg-control hover:text-brand inline-flex size-8 items-center justify-center rounded-lg"
@@ -333,7 +384,7 @@ export function ContractsPage() {
             >
               <EyeIcon className="size-4" />
             </Link>
-            {canEditRow ? (
+            {showMenu ? (
               <>
                 <button
                   type="button"
@@ -352,17 +403,48 @@ export function ContractsPage() {
                     className="border-line bg-surface absolute end-0 top-full z-20 mt-1 min-w-44 overflow-hidden rounded-xl border py-1.5 shadow-md"
                     onClick={(event) => event.stopPropagation()}
                   >
-                    <button
-                      type="button"
-                      className="text-ink hover:bg-control flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-start text-sm"
-                      onClick={() => {
-                        setMenuId(null)
-                        setEditId(row.id)
-                      }}
-                    >
-                      <PencilIcon className="text-muted size-4 shrink-0" />
-                      {t('contracts.actions.edit')}
-                    </button>
+                    {canEditRow ? (
+                      <button
+                        type="button"
+                        className="text-ink hover:bg-control flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-start text-sm"
+                        onClick={() => {
+                          setMenuId(null)
+                          setEditId(row.id)
+                        }}
+                      >
+                        <PencilIcon className="text-muted size-4 shrink-0" />
+                        {t('contracts.actions.edit')}
+                      </button>
+                    ) : null}
+                    {canTrashRow ? (
+                      <button
+                        type="button"
+                        className="text-danger hover:bg-danger-soft flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-start text-sm"
+                        onClick={() => {
+                          setMenuId(null)
+                          setDeleteTarget({
+                            id: row.id,
+                            number: row.contractNumber,
+                            status: row.status,
+                          })
+                        }}
+                      >
+                        <TrashIcon className="size-4 shrink-0" />
+                        {t('contracts.actions.delete')}
+                      </button>
+                    ) : null}
+                    {canRestoreRow ? (
+                      <button
+                        type="button"
+                        className="text-ink hover:bg-control flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-start text-sm"
+                        onClick={() => {
+                          setMenuId(null)
+                          setRestoreTarget({ id: row.id, number: row.contractNumber })
+                        }}
+                      >
+                        {t('contracts.actions.restore')}
+                      </button>
+                    ) : null}
                   </div>
                 ) : null}
               </>
@@ -381,23 +463,66 @@ export function ContractsPage() {
     return saved
   }
 
+  function switchScope(next: ListScope) {
+    if (next === listScope) return
+    setListScope(next)
+    setMenuId(null)
+    setEditId(null)
+  }
+
+  const listScopeToggle = (
+    <div
+      className="border-line bg-control inline-flex rounded-xl border p-1"
+      role="tablist"
+      aria-label={t('contracts.listScope.label')}
+    >
+      {(
+        [
+          ['active', t('contracts.listScope.active')],
+          ['trash', t('contracts.listScope.trash')],
+        ] as const
+      ).map(([id, label]) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          aria-selected={listScope === id}
+          className={buttonClassName({
+            variant: listScope === id ? 'primary' : 'ghost',
+            size: 'sm',
+            className: listScope === id ? undefined : 'text-muted',
+          })}
+          onClick={() => switchScope(id)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+
   return (
     <>
-      <PageHeader title={t('contracts.title')} description={t('contracts.description')} />
+      <PageHeader
+        title={t('contracts.title')}
+        description={t('contracts.description')}
+        action={listScopeToggle}
+      />
 
       {notice ? <Alert tone="success">{notice}</Alert> : null}
 
-      <QueryState
-        data={statsQuery.data}
-        isLoading={statsQuery.isLoading}
-        isFetching={statsQuery.isFetching && !statsQuery.isLoading}
-        error={statsQuery.error}
-        onRetry={statsQuery.refetch}
-        isEmpty={() => false}
-        emptyTitle=""
-      >
-        {(stats: ContractStats) => <ContractStatCards stats={stats} />}
-      </QueryState>
+      {!inTrash ? (
+        <QueryState
+          data={statsQuery.data}
+          isLoading={statsQuery.isLoading}
+          isFetching={statsQuery.isFetching && !statsQuery.isLoading}
+          error={statsQuery.error}
+          onRetry={statsQuery.refetch}
+          isEmpty={() => false}
+          emptyTitle=""
+        >
+          {(stats: ContractStats) => <ContractStatCards stats={stats} />}
+        </QueryState>
+      ) : null}
 
       <div className="border-line bg-surface shadow-card flex min-w-0 flex-col gap-3 rounded-2xl border p-3">
         <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -417,7 +542,7 @@ export function ContractsPage() {
               onClick={() =>
                 exportCsv(
                   query.data?.items ?? [],
-                  `contracts-${new Date().toISOString().slice(0, 10)}.csv`,
+                  `contracts-${inTrash ? 'trash-' : ''}${new Date().toISOString().slice(0, 10)}.csv`,
                   (id) => branches.nameById.get(id) ?? id,
                   (value) => options.labelOf(options.typeOptions, value),
                   (value) => options.labelOf(options.statusOptions, value),
@@ -501,8 +626,14 @@ export function ContractsPage() {
         error={query.error}
         onRetry={query.refetch}
         isEmpty={(data) => data.items.length === 0}
-        emptyTitle={t('contracts.emptyTitle')}
-        emptyDescription={hasFilters ? t('contracts.emptyFiltered') : t('contracts.emptyDescription')}
+        emptyTitle={inTrash ? t('contracts.trash.emptyTitle') : t('contracts.emptyTitle')}
+        emptyDescription={
+          hasFilters
+            ? t('contracts.emptyFiltered')
+            : inTrash
+              ? t('contracts.trash.emptyDescription')
+              : t('contracts.emptyDescription')
+        }
       >
         {(data) => (
           <div className="grid min-w-0 gap-3">
@@ -602,6 +733,27 @@ export function ContractsPage() {
             }
           </QueryState>
         </div>
+      ) : null}
+
+      {deleteTarget ? (
+        <DeleteContractDialog
+          open
+          contractId={deleteTarget.id}
+          contractNumber={deleteTarget.number}
+          status={deleteTarget.status}
+          onClose={() => setDeleteTarget(null)}
+          onDeleted={() => setNotice(t('contracts.delete.success'))}
+        />
+      ) : null}
+
+      {restoreTarget ? (
+        <RestoreContractDialog
+          open
+          contractId={restoreTarget.id}
+          contractNumber={restoreTarget.number}
+          onClose={() => setRestoreTarget(null)}
+          onRestored={() => setNotice(t('contracts.restore.success'))}
+        />
       ) : null}
     </>
   )

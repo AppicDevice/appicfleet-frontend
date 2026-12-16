@@ -507,6 +507,7 @@ export function ContractLeaseFormDialog({
       page: 1,
       pageSize: API_MAX_PAGE_SIZE,
       organizationId: organizationId || undefined,
+      status: 'available',
       sort: 'plateNumber',
       order: 'asc',
     },
@@ -622,9 +623,8 @@ export function ContractLeaseFormDialog({
         vehicle.plateNumber ? ` — ${vehicle.plateNumber}` : ''
       }`,
     })),
-    ...(activeEdit &&
-    vehicleId &&
-    !fleetVehicles.some((vehicle) => vehicle.id === vehicleId)
+    // Keep the currently linked vehicle visible when editing (it may already be rented).
+    ...(vehicleId && !fleetVehicles.some((vehicle) => vehicle.id === vehicleId)
       ? [
           {
             value: vehicleId,

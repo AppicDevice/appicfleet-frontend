@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react'
 import { ArrowLeftRight } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Input, Select } from '@/components/ui/Input'
@@ -8,8 +16,6 @@ import { API_MAX_PAGE_SIZE } from '@/config/constants'
 import { useGetVehiclesQuery } from '@/features/vehicles/api/vehiclesApi'
 import { useTranslation, type MessageKey } from '@/i18n'
 import { cn } from '@/utils/cn'
-
-const FUEL_LEVELS = [0, 25, 50, 75, 100] as const
 
 const OTHER_CHARGE_TYPES = [
   'fuel',
@@ -81,7 +87,13 @@ function FieldLabel({ children, required }: { children: ReactNode; required?: bo
   )
 }
 
-function FuelSelect({
+function clampFuelPercent(value: number): number {
+  if (!Number.isFinite(value)) return 0
+  return Math.min(100, Math.max(0, Math.round(value)))
+}
+
+/** Draggable fuel line — drag the handle (or click the track) to set 0–100%. */
+function FuelLine({
   label,
   value,
   onChange,
@@ -92,37 +104,94 @@ function FuelSelect({
   onChange: (value: string) => void
   required?: boolean
 }) {
-  const { t } = useTranslation()
-  const percent = Number(value) || 0
+  const trackRef = useRef<HTMLDivElement | null>(null)
+  const draggingRef = useRef(false)
+  const percent = clampFuelPercent(Number(value))
+
+  const setFromClientX = useCallback(
+    (clientX: number) => {
+      const track = trackRef.current
+      if (!track) return
+      const rect = track.getBoundingClientRect()
+      if (rect.width <= 0) return
+      const ratio = (clientX - rect.left) / rect.width
+      onChange(String(clampFuelPercent(ratio * 100)))
+    },
+    [onChange],
+  )
+
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    draggingRef.current = true
+    event.currentTarget.setPointerCapture(event.pointerId)
+    setFromClientX(event.clientX)
+  }
+
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!draggingRef.current) return
+    setFromClientX(event.clientX)
+  }
+
+  const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    draggingRef.current = false
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+  }
+
   return (
-    <label className="grid gap-1.5">
+    <div className="grid gap-1.5">
       <FieldLabel required={required}>{label}</FieldLabel>
-      <div className="border-line bg-surface relative flex h-10 items-center gap-2 rounded-xl border px-3">
-        <FuelIcon className="text-muted size-4 shrink-0" />
-        <div className="bg-control h-2 min-w-0 flex-1 overflow-hidden rounded-full">
+      <div className="border-line bg-surface flex h-10 items-center gap-2 rounded-xl border px-3">
+        <FuelIcon className="text-muted size-4 shrink-0" aria-hidden />
+        <div
+          ref={trackRef}
+          role="slider"
+          tabIndex={0}
+          aria-label={label}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+          aria-valuetext={`${percent}%`}
+          className="relative h-8 min-w-0 flex-1 cursor-pointer touch-none select-none"
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowRight' || event.key === 'ArrowUp') {
+              event.preventDefault()
+              onChange(String(clampFuelPercent(percent + 1)))
+            } else if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') {
+              event.preventDefault()
+              onChange(String(clampFuelPercent(percent - 1)))
+            } else if (event.key === 'Home') {
+              event.preventDefault()
+              onChange('0')
+            } else if (event.key === 'End') {
+              event.preventDefault()
+              onChange('100')
+            }
+          }}
+        >
+          <div className="bg-control absolute inset-x-0 top-1/2 h-2 -translate-y-1/2 overflow-hidden rounded-full">
+            <div
+              className="bg-brand h-full rounded-full"
+              style={{ width: `${percent}%` }}
+            />
+          </div>
           <div
-            className="bg-brand h-full rounded-full transition-[width]"
-            style={{ width: `${Math.min(100, Math.max(0, percent))}%` }}
+            className="border-brand bg-surface absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 shadow-sm"
+            style={{ left: `${percent}%` }}
+            aria-hidden
           />
         </div>
-        <select
-          className="text-ink absolute inset-0 cursor-pointer appearance-none bg-transparent opacity-0"
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          required={required}
-          aria-label={label}
-        >
-          {FUEL_LEVELS.map((level) => (
-            <option key={level} value={String(level)}>
-              {t('contracts.form.replacementFuelLevelOption', { level: String(level) })}
-            </option>
-          ))}
-        </select>
-        <span className="text-ink pointer-events-none text-sm font-medium tabular-nums" dir="ltr">
+        <span className="text-ink text-sm font-medium tabular-nums" dir="ltr">
           {percent}%
         </span>
       </div>
-    </label>
+      <input type="hidden" value={String(percent)} required={required} readOnly />
+    </div>
   )
 }
 
@@ -403,7 +472,7 @@ export function ContractReplaceVehicleDialog({
               onChange={setKmOut}
               required
             />
-            <FuelSelect
+            <FuelLine
               label={t('contracts.form.replacementFuelOut')}
               value={fuelOut}
               onChange={setFuelOut}
@@ -423,7 +492,7 @@ export function ContractReplaceVehicleDialog({
               onChange={setKmIn}
               required
             />
-            <FuelSelect
+            <FuelLine
               label={t('contracts.form.replacementFuelIn')}
               value={fuelIn}
               onChange={setFuelIn}

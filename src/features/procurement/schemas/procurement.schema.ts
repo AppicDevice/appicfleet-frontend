@@ -235,6 +235,12 @@ export type Expense = z.infer<typeof expenseSchema>
 export const expenseDetailSchema = expenseSchema
 export type ExpenseDetail = z.infer<typeof expenseDetailSchema>
 
+export const workOrderAttachmentSchema = z.object({
+  fileName: z.string(),
+  dataUrl: z.string().optional(),
+  mimeType: z.string().optional(),
+})
+
 export const workOrderSchema = z.object({
   id: z.string(),
   documentNumber: z.string().optional(),
@@ -257,10 +263,12 @@ export const workOrderSchema = z.object({
   completedAt: iso.optional(),
   downtimeStartsAt: iso.optional(),
   downtimeEndsAt: iso.optional(),
+  statusBeforeService: z.string().optional(),
   estimatedCost: money,
   actualCost: money.optional(),
   currency: z.string(),
   notes: z.string().optional(),
+  attachments: z.array(workOrderAttachmentSchema).optional().default([]),
   createdAt: iso,
   updatedAt: iso,
 })
@@ -437,6 +445,7 @@ export type WorkOrderWriteBody = {
   currency?: string
   notes?: string
   lines?: Array<{ kind: string; description: string; quantity: number; unitPrice: string }>
+  attachments?: Array<{ fileName: string; dataUrl: string; mimeType?: string }>
 }
 
 export type ReminderWriteBody = {

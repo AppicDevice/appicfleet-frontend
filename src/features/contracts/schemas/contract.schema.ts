@@ -102,6 +102,7 @@ export const contractSchema = z.object({
   details: z.record(z.string(), z.unknown()).optional(),
   acceptedTermsVersionId: z.string().optional(),
   closure: contractClosureSchema.optional(),
+  deletedAt: z.string().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 })
@@ -263,6 +264,7 @@ export type ContractListQuery = PageQuery & {
   customerId?: string
   vehicleId?: string
   plate?: string
+  deletedScope?: 'active' | 'trash'
   sort?: 'contractNumber' | 'startsAt' | 'endsAt' | 'createdAt' | 'status'
   order?: 'asc' | 'desc'
   activeOnly?: 'true' | 'false'

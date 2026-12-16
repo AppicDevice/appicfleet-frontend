@@ -61,6 +61,7 @@ export const en = {
     fleet: 'Fleet',
     vehicles: 'Vehicles',
     fleetCalendar: 'Vehicle Calendar',
+    vehicleService: 'Vehicle Service',
     availability: 'Availability',
     customers: 'Customers',
     drivers: 'Drivers',
@@ -1076,6 +1077,40 @@ export const en = {
       available: 'Available',
       rented: 'Rented',
       maintenance: 'Under Maintenance',
+    },
+    service: {
+      title: 'Vehicle Service',
+      description:
+        'Send units to the workshop. Scheduled and active jobs mark the vehicle as maintenance or inspection so it is not available to rent.',
+      create: 'New service job',
+      empty: 'No service jobs yet.',
+      search: 'Search by plate or work order',
+      hint: 'When a job is scheduled or started, the vehicle status becomes Maintenance (or Inspection). Completing or cancelling restores availability when no other open job remains.',
+      columns: {
+        job: 'Job',
+        vehicle: 'Vehicle',
+        type: 'Service type',
+        downtime: 'Downtime',
+        priority: 'Priority',
+        status: 'Job status',
+        availability: 'Fleet impact',
+      },
+      availability: {
+        offline: 'Not available',
+        planned: 'Workshop booked',
+        open: 'In progress',
+        clear: 'No hold',
+      },
+      summary: {
+        workshop: 'In workshop',
+        scheduled: 'Scheduled',
+        open: 'Open jobs',
+      },
+      filters: {
+        focus: 'Focus',
+        active: 'Active & scheduled',
+        all: 'All jobs',
+      },
     },
     ownershipBadge: {
       owned: 'Owned',
@@ -2399,6 +2434,35 @@ export const en = {
     emptyTitle: 'No contracts',
     emptyDescription: 'Drafts you save will be listed here.',
     emptyFiltered: 'No contracts match these filters.',
+    listScope: {
+      label: 'Contract list scope',
+      active: 'Active',
+      trash: 'Trash',
+    },
+    trash: {
+      banner: 'This contract is in Trash. Restore it to use it again from the Active list.',
+      emptyTitle: 'Trash is empty',
+      emptyDescription: 'Contracts you delete from Active appear here and can be restored.',
+    },
+    delete: {
+      title: 'Do you want to Delete this Contract?',
+      description: 'Remove {name} from the Active contracts list?',
+      softHint:
+        'This moves the contract to Trash. Finance history stays linked and you can restore it later.',
+      liveHint:
+        '',
+      blockedLive:
+        'Active or suspended contracts cannot be moved to Trash. Complete or terminate the contract first.',
+      submit: 'Move to Trash',
+      success: 'Contract moved to Trash.',
+    },
+    restore: {
+      title: 'Restore contract?',
+      description: 'Move {name} back to the Active contracts list?',
+      hint: 'The contract is restored as it was. If its previous vehicle is still available, that vehicle is assigned again and set to Rented.',
+      submit: 'Restore',
+      success: 'Contract restored to Active.',
+    },
     stats: {
       total: 'Total Contract',
       active: 'Active Contract',
@@ -2930,6 +2994,8 @@ export const en = {
       complete: 'Complete',
       finalStatement: 'Issue final statement',
       cancel: 'Cancel',
+      delete: 'Delete',
+      restore: 'Restore',
       newTerms: 'New terms version',
       sign: 'Record signature',
       more: 'More',
@@ -3609,6 +3675,7 @@ export const en = {
       paymentType: 'Payment type',
       addToVehiclePnL: 'Add to vehicle P&L statement',
       attachment: 'Attachment',
+      attachments: 'Attachments',
       additionalImages: 'Additional images',
       savedAttachment: 'Current file: {name}',
       expenseBy: 'Expense by',
@@ -3634,6 +3701,7 @@ export const en = {
       required: 'Complete the required fields.',
       saveFailed: 'Could not save. Check the values and try again.',
       expiryMustBeFuture: 'Expiry date must be today or a future date.',
+      fileTypeOrSize: 'Use JPEG, PNG, WebP or PDF files up to 5 MB each.',
     },
     ocr: {
       title: 'Scan expense receipt',

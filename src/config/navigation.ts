@@ -198,6 +198,16 @@ export const navigationEntries: readonly NavEntry[] = [
           roles: vehicleDirectoryRoles,
           breadcrumbKey: 'navigation.fleetCalendar',
         },
+        {
+          id: 'vehicle-service',
+          labelKey: 'navigation.vehicleService',
+          icon: 'service',
+          status: 'active',
+          to: appConfig.routes.vehicleService,
+          permissions: servicePermissions,
+          roles: vehicleDirectoryRoles,
+          breadcrumbKey: 'navigation.vehicleService',
+        },
       ],
     },
   },
@@ -1335,6 +1345,7 @@ export const routeBreadcrumbs: Record<string, MessageKey[]> = {
   '/settings/appearance': ['navigation.settings', 'navigation.appearance'],
   '/vehicles': ['navigation.fleet', 'navigation.vehicles'],
   '/vehicles/calendar': ['navigation.fleet', 'navigation.fleetCalendar'],
+  '/vehicles/service': ['navigation.fleet', 'navigation.vehicleService'],
   '/customers': ['navigation.customers'],
   '/bookings': ['navigation.operations', 'navigation.bookings'],
   '/bookings/calendar': ['navigation.operations', 'navigation.bookingCalendar'],
@@ -1488,6 +1499,9 @@ export function breadcrumbsForPath(pathname: string): MessageKey[] {
   }
   if (pathname.startsWith('/vehicles/calendar')) {
     return ['navigation.fleet', 'navigation.fleetCalendar']
+  }
+  if (pathname.startsWith('/vehicles/service')) {
+    return ['navigation.fleet', 'navigation.vehicleService']
   }
   if (pathname.startsWith('/vehicles/')) {
     return ['navigation.fleet', 'navigation.vehicles']
