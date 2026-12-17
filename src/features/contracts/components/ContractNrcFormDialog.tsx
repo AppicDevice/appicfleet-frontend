@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
@@ -54,28 +54,6 @@ export function ContractNrcFormDialog({ open, contract, onClose, onSubmit }: Pro
   const canViewEmployees = can(PERMISSIONS.hrEmployeeView)
   const locked = contract?.status === 'active'
 
-  const vehiclesQuery = useGetVehiclesQuery(
-    {
-      page: 1,
-      pageSize: API_MAX_PAGE_SIZE,
-      organizationId: organizationId || undefined,
-      status: 'available',
-      sort: 'plateNumber',
-      order: 'asc',
-    },
-    { skip: !open || needsOrganization },
-  )
-  const staffDrivers = useGetEmployeesQuery(
-    {
-      page: 1,
-      pageSize: API_MAX_PAGE_SIZE,
-      organizationId: organizationId || undefined,
-      employeeCategory: 'driver',
-      status: 'active',
-    },
-    { skip: !open || needsOrganization || !canViewEmployees },
-  )
-
   const [form, setForm] = useState<NrcFormState>(() =>
     contract
       ? hydrateNrc(contract.details, contract.startsAt, contract.endsAt, 'UTC', {
@@ -90,11 +68,46 @@ export function ContractNrcFormDialog({ open, contract, onClose, onSubmit }: Pro
   const [formKey, setFormKey] = useState(0)
   const dirty = useRef(false)
 
+  const timeZone =
+    branches.items.find((branch) => branch.id === contract?.branchId)?.timezone || 'UTC'
+  const period = useMemo(() => {
+    const window = nrcWindow(form, timeZone)
+    if (!window) return undefined
+    return { startsAt: window.start.toISOString(), endsAt: window.end.toISOString() }
+  }, [form.startDate, form.startTime, form.endDate, form.endTime, timeZone])
+
+  const vehiclesQuery = useGetVehiclesQuery(
+    {
+      page: 1,
+      pageSize: API_MAX_PAGE_SIZE,
+      organizationId: organizationId || undefined,
+      status: 'available',
+      sort: 'plateNumber',
+      order: 'asc',
+      ...(period ? { availableFrom: period.startsAt, availableTo: period.endsAt } : {}),
+    },
+    { skip: !open || needsOrganization || (!locked && !period) },
+  )
+  const staffDrivers = useGetEmployeesQuery(
+    {
+      page: 1,
+      pageSize: API_MAX_PAGE_SIZE,
+      organizationId: organizationId || undefined,
+      employeeCategory: 'driver',
+      status: 'active',
+    },
+    { skip: !open || needsOrganization || !canViewEmployees },
+  )
+
   const fleet = vehiclesQuery.data?.items ?? []
   const selectedVehicle = fleet.find((item) => item.id === form.vehicleId)
-  const timeZone =
-    branches.items.find((branch) => branch.id === (selectedVehicle?.branchId || contract?.branchId))
-      ?.timezone || 'UTC'
+
+  useEffect(() => {
+    if (locked || !form.vehicleId || !period || vehiclesQuery.isFetching || !vehiclesQuery.data) return
+    if (!vehiclesQuery.data.items.some((item) => item.id === form.vehicleId)) {
+      setForm((current) => ({ ...current, vehicleId: '' }))
+    }
+  }, [locked, form.vehicleId, period, vehiclesQuery.isFetching, vehiclesQuery.data])
 
   useEffect(() => {
     if (!contract || dirty.current) return
@@ -358,7 +371,7 @@ export function ContractNrcFormDialog({ open, contract, onClose, onSubmit }: Pro
                 label={t('contracts.columns.vehicle')}
                 value={form.vehicleId}
                 required
-                disabled={locked}
+                disabled={locked || !period}
                 onChange={(event) => update({ vehicleId: event.target.value })}
                 options={vehicleOptions}
               />
@@ -372,6 +385,9 @@ export function ContractNrcFormDialog({ open, contract, onClose, onSubmit }: Pro
                 />
               ) : null}
             </FieldGrid>
+            {!locked && !period ? (
+              <p className="text-muted text-sm">{t('contracts.form.datesFirst')}</p>
+            ) : null}
             {form.vehicleId ? (
               <Link
                 className="text-brand w-fit text-sm font-medium hover:underline"

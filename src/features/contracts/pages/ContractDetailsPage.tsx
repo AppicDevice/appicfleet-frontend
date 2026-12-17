@@ -35,8 +35,10 @@ import { ContractLpoSummary } from '@/features/contracts/components/ContractLpoS
 import { ContractNrcFormDialog } from '@/features/contracts/components/ContractNrcFormDialog'
 import { ContractNrcSummary } from '@/features/contracts/components/ContractNrcSummary'
 import { ContractHistoryPanels } from '@/features/contracts/components/ContractHistoryPanels'
+import { ContractExtendDialog } from '@/features/contracts/components/ContractExtendDialog'
 import { ContractReplaceVehicleDialog } from '@/features/contracts/components/ContractReplaceVehicleDialog'
 import { ContractUpdateDialog } from '@/features/contracts/components/ContractUpdateDialog'
+import { API_MAX_PAGE_SIZE } from '@/config/constants'
 import { useContractOptions } from '@/features/contracts/hooks/useContractOptions'
 import type { ContractWriteBody } from '@/features/contracts/schemas/contract.schema'
 import {
@@ -65,10 +67,13 @@ export function ContractDetailsPage() {
   const canViewInvoice =
     can(PERMISSIONS.invoiceView) || hasAnyRole(roles, financeDirectoryRoles) || hasAnyRole(roles, contractDirectoryRoles)
   const invoicesQuery = useGetInvoicesQuery(
-    { contractId, page: 1, pageSize: 1, sort: 'createdAt', order: 'asc' },
+    { contractId, page: 1, pageSize: API_MAX_PAGE_SIZE, sort: 'createdAt', order: 'desc' },
     { skip: !contractId || !canViewInvoice },
   )
-  const linkedInvoice = invoicesQuery.data?.items[0]
+  const contractInvoices = invoicesQuery.data?.items ?? []
+  const linkedInvoice =
+    contractInvoices.find((invoice) => invoice.source?.toUpperCase() === 'CONTRACT_HANDOVER') ??
+    [...contractInvoices].reverse()[0]
   const [act, state] = useContractActionMutation()
   const [updateContract] = useUpdateContractMutation()
   const [issueStatement, statementState] = useIssueFinalStatementMutation()
@@ -242,7 +247,14 @@ export function ContractDetailsPage() {
                       </Button>
                     ) : null}
                     {contract.status === 'active' && staff ? (
-                      <Button type="button" variant="secondary" onClick={() => setDialog('extend')}>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => {
+                          setExtra('')
+                          setDialog('extend')
+                        }}
+                      >
                         {t('contracts.actions.extend')}
                       </Button>
                     ) : null}
@@ -473,17 +485,41 @@ export function ContractDetailsPage() {
           <Section title={t('contracts.sections.documents')}>
             {documentError ? <Alert tone="danger">{tm(documentError)}</Alert> : null}
             {(() => {
-              const documentRows = [...contract.documents]
-                .filter((doc) => doc.documentType !== 'customer_signature')
+              const generatedTypes = new Set([
+                'generated_contract',
+                'generated_invoice',
+                'generated_extension_invoice',
+                'generated_replacement',
+              ])
+              const nonSignature = [...contract.documents].filter(
+                (doc) => doc.documentType !== 'customer_signature',
+              )
+              // Contract documents: only the latest PDF per generated type (+ all uploads).
+              const latestGenerated = new Map<string, (typeof nonSignature)[number]>()
+              for (const doc of nonSignature) {
+                if (!generatedTypes.has(doc.documentType)) continue
+                const current = latestGenerated.get(doc.documentType)
+                if (!current || Date.parse(doc.createdAt) > Date.parse(current.createdAt)) {
+                  latestGenerated.set(doc.documentType, doc)
+                }
+              }
+              const documentRows = nonSignature
+                .filter((doc) =>
+                  generatedTypes.has(doc.documentType)
+                    ? latestGenerated.get(doc.documentType)?.id === doc.id
+                    : true,
+                )
                 .sort((left, right) => {
                   const rank = (type: string) =>
                     type === 'generated_contract'
                       ? 0
                       : type === 'generated_invoice'
                         ? 1
-                        : type === 'generated_replacement'
+                        : type === 'generated_extension_invoice'
                           ? 2
-                          : 3
+                          : type === 'generated_replacement'
+                            ? 3
+                            : 4
                   const byType = rank(left.documentType) - rank(right.documentType)
                   if (byType !== 0) return byType
                   return Date.parse(right.createdAt) - Date.parse(left.createdAt)
@@ -494,10 +530,7 @@ export function ContractDetailsPage() {
               return (
               <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {documentRows.map((attachment) => {
-                    const isGeneratedPdf =
-                      attachment.documentType === 'generated_contract' ||
-                      attachment.documentType === 'generated_invoice' ||
-                      attachment.documentType === 'generated_replacement'
+                    const isGeneratedPdf = generatedTypes.has(attachment.documentType)
                     const isPdf = attachment.mimeType === 'application/pdf' || isGeneratedPdf
                     const canViewDocument =
                       isGeneratedPdf || can(PERMISSIONS.contractViewSensitive)
@@ -658,9 +691,26 @@ export function ContractDetailsPage() {
             ) : null}
           </Section>
           <Section title={t('contracts.sections.extensions')}>
-            {contract.extensions.map((extension) => (
-              <p key={extension.id} className="text-sm" dir="ltr">{extension.totalAmount} {extension.currency} · {extension.quantityDays}</p>
-            ))}
+            {contract.extensions.length === 0 ? (
+              <p className="text-muted text-sm">{t('common.notSet')}</p>
+            ) : (
+              <ul className="grid gap-2">
+                {contract.extensions.map((extension) => (
+                  <li key={extension.id} className="border-line rounded-md border px-3 py-2 text-sm">
+                    <p className="font-medium" dir="ltr">
+                      {extension.totalAmount} {extension.currency}
+                      {extension.quantityDays != null ? ` · ${extension.quantityDays}` : ''}
+                    </p>
+                    {extension.startsAt && extension.endsAt ? (
+                      <p className="text-muted mt-1" dir="ltr">
+                        {formatInZone(extension.startsAt, zone, locale)} –{' '}
+                        {formatInZone(extension.endsAt, zone, locale)}
+                      </p>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
           </Section>
           <Section title={t('contracts.sections.replacements')}>
             {contract.replacements.map((event) => (
@@ -678,16 +728,25 @@ export function ContractDetailsPage() {
               ))}
             </ol>
           </Section>
-
-          <ContractHistoryPanels
-            agreementHistory={contract.agreementHistory ?? []}
-            replacements={contract.replacements}
-            formatDateTime={(iso) => formatInZone(iso, zone, locale)}
-            historyError={historyError}
-            openingHistoryId={openingHistoryId}
-            isLoading={agreementPdfState.isLoading}
-            onOpenPdf={(historyId) => void openAgreementPdf(historyId)}
-          />
+          {(() => {
+            const extensionDocs = [...contract.documents]
+              .filter((doc) => doc.documentType === 'generated_extension_invoice')
+              .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
+            const legacyExtensionDocuments = extensionDocs.slice(1)
+            return (
+              <ContractHistoryPanels
+                agreementHistory={contract.agreementHistory ?? []}
+                legacyExtensionDocuments={legacyExtensionDocuments}
+                replacements={contract.replacements}
+                formatDateTime={(iso) => formatInZone(iso, zone, locale)}
+                historyError={historyError}
+                openingHistoryId={openingHistoryId ?? openingDocumentId}
+                isLoading={agreementPdfState.isLoading || downloadState.isLoading}
+                onOpenPdf={(historyId) => void openAgreementPdf(historyId)}
+                onOpenDocument={(document) => void openDocumentPdf(document)}
+              />
+            )
+          })()}
 
           {updatingContract ? (
             <ContractUpdateDialog
@@ -746,6 +805,10 @@ export function ContractDetailsPage() {
             handoverMileageKm={contract.handover?.mileageKm}
             handoverFuelPercent={contract.handover?.fuelPercent}
             currency={String(contract.currency || 'AED')}
+            availableTo={
+              contract.assignments.find((assignment) => assignment.status === 'active')?.endsAt ??
+              contract.endsAt
+            }
             onClose={() => setDialog(null)}
             onSubmit={(body) => {
               const open = contract.assignments.find((assignment) => assignment.status === 'active')
@@ -758,8 +821,20 @@ export function ContractDetailsPage() {
             }}
           />
 
+          <ContractExtendDialog
+            open={dialog === 'extend'}
+            loading={state.isLoading}
+            contract={contract}
+            timeZone={zone}
+            locale={locale}
+            onClose={() => setDialog(null)}
+            onSubmit={(body) => {
+              void run('/extend', body)
+            }}
+          />
+
           <Modal
-            open={dialog !== null && dialog !== 'replace'}
+            open={dialog !== null && dialog !== 'replace' && dialog !== 'extend'}
             title={t('contracts.actions.more')}
             onClose={() => setDialog(null)}
           >
@@ -769,13 +844,6 @@ export function ContractDetailsPage() {
                 event.preventDefault()
                 if (dialog === 'cancel') {
                   void run(contract.status === 'pending_approval' ? '/reject' : '/cancel', { reason })
-                }
-                if (dialog === 'extend') {
-                  void run('/extend', {
-                    startsAt: contract.endsAt,
-                    endsAt: new Date(extra).toISOString(),
-                    renewalConsent: true,
-                  })
                 }
                 if (dialog === 'amend') {
                   void run('/amend-pricing', {
@@ -796,18 +864,6 @@ export function ContractDetailsPage() {
                 }
               }}
             >
-              {dialog === 'extend' ? (
-                <>
-                  <Alert tone="info">{t('contracts.extendConsentHint')}</Alert>
-                  <Input
-                    label={t('contracts.form.returnDate')}
-                    type="datetime-local"
-                    value={extra}
-                    onChange={(event) => setExtra(event.target.value)}
-                    required
-                  />
-                </>
-              ) : null}
               {dialog === 'amend' || dialog === 'terms' ? (
                 <Input
                   label={

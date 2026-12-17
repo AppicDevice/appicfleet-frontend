@@ -1,0 +1,332 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Alert } from '@/components/ui/Alert'
+import { Button } from '@/components/ui/Button'
+import { Input, Select } from '@/components/ui/Input'
+import { Modal } from '@/components/ui/Modal'
+import { formatInZone, partsInZone, zonedLocalToUtc } from '@/features/bookings/utils/zonedTime'
+import { useContractAddons } from '@/features/addons/hooks/useContractAddons'
+import { Check } from '@/features/contracts/components/ContractFormFields'
+import type { ContractDetail } from '@/features/contracts/schemas/contract.schema'
+import { getContractFormOptions } from '@/features/contracts/utils/contractFormOptions'
+import { extensionAddonsTotalFromDetails } from '@/features/contracts/utils/extensionAddons'
+import {
+  computeContractTotals,
+  money,
+  periodUnits,
+  toNumber,
+  type RentalPeriod,
+} from '@/features/contracts/utils/contractPricing'
+import { useTranslation } from '@/i18n'
+
+type Props = {
+  open: boolean
+  loading?: boolean
+  contract: ContractDetail
+  timeZone: string
+  locale: string
+  onClose: () => void
+  onSubmit: (body: {
+    startsAt: string
+    endsAt: string
+    renewalConsent: true
+    rentalPeriod: RentalPeriod
+    unitAmount: string
+    addVat?: boolean
+    amountContainsVat?: boolean
+  }) => void
+}
+
+function detailText(details: Record<string, unknown> | undefined, key: string): string {
+  const value = details?.[key]
+  return typeof value === 'string' || typeof value === 'number' ? String(value) : ''
+}
+
+function detailFlag(details: Record<string, unknown> | undefined, key: string): boolean {
+  return details?.[key] === true
+}
+
+function resolvePeriod(details: Record<string, unknown> | undefined): RentalPeriod {
+  const raw = detailText(details, 'rentalPeriod').toLowerCase()
+  if (raw === 'weekly' || raw === 'monthly') return raw
+  return 'daily'
+}
+
+function toLocalInput(iso: string, timeZone: string): string {
+  const parts = partsInZone(iso, timeZone)
+  if (!parts.date || !parts.time) return ''
+  return `${parts.date}T${parts.time}`
+}
+
+function parseLocalInput(value: string, timeZone: string): Date | null {
+  const [date, time] = value.split('T')
+  if (!date || !time) return null
+  const instant = zonedLocalToUtc(date, time, timeZone)
+  return Number.isNaN(instant.getTime()) ? null : instant
+}
+
+export function ContractExtendDialog({
+  open,
+  loading = false,
+  contract,
+  timeZone,
+  locale,
+  onClose,
+  onSubmit,
+}: Props) {
+  const { t } = useTranslation()
+  const formOptions = getContractFormOptions(t)
+  const currency = String(contract.currency || 'AED')
+  const currentEndsAt = contract.endsAt
+  const contractAddons = useContractAddons({
+    open,
+    organizationId: contract.organizationId,
+  })
+
+  const [newEndLocal, setNewEndLocal] = useState('')
+  const [rentalPeriod, setRentalPeriod] = useState<RentalPeriod>('daily')
+  const [unitAmount, setUnitAmount] = useState('')
+  const [addVat, setAddVat] = useState(false)
+  const [amountContainsVat, setAmountContainsVat] = useState(false)
+  const [formError, setFormError] = useState<string>()
+
+  useEffect(() => {
+    if (!open) return
+    setNewEndLocal(toLocalInput(currentEndsAt, timeZone))
+    setRentalPeriod(resolvePeriod(contract.details))
+    setUnitAmount('')
+    setAddVat(detailFlag(contract.details, 'addVat'))
+    setAmountContainsVat(detailFlag(contract.details, 'amountContainsVat'))
+    setFormError(undefined)
+  }, [open, currentEndsAt, timeZone, contract.details])
+
+  const preview = useMemo(() => {
+    const ends = parseLocalInput(newEndLocal, timeZone)
+    const starts = new Date(currentEndsAt)
+    if (!ends || Number.isNaN(starts.getTime()) || !(ends.getTime() > starts.getTime())) {
+      return null
+    }
+    const days = Math.max(1, Math.ceil((ends.getTime() - starts.getTime()) / (24 * 60 * 60 * 1000)))
+    const units = Math.max(1, periodUnits(days, rentalPeriod))
+    const rate = toNumber(unitAmount)
+    const periodAddons = extensionAddonsTotalFromDetails(contract.details, units, rentalPeriod, {
+      babySeats: contractAddons.babySeats,
+      insurance: contractAddons.insurance,
+      protectionOptions: contractAddons.protectionOptions,
+      customExtras: contractAddons.customExtras,
+    })
+    // VAT is always calculated on the combined total (rental + add-ons).
+    const pricing = computeContractTotals({
+      rate,
+      units,
+      amountOverride: '',
+      extrasTotal: periodAddons,
+      addVat,
+      amountContainsVat,
+    })
+    return {
+      starts,
+      ends,
+      days,
+      units,
+      rate,
+      periodAddons,
+      ...pricing,
+    }
+  }, [
+    newEndLocal,
+    timeZone,
+    currentEndsAt,
+    rentalPeriod,
+    unitAmount,
+    addVat,
+    amountContainsVat,
+    contract.details,
+    contractAddons.babySeats,
+    contractAddons.insurance,
+    contractAddons.protectionOptions,
+    contractAddons.customExtras,
+  ])
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    setFormError(undefined)
+    if (!preview) {
+      setFormError(t('contracts.extend.invalidEnd'))
+      return
+    }
+    if (!(preview.rate > 0)) {
+      setFormError(t('contracts.extend.unitAmountRequired'))
+      return
+    }
+    onSubmit({
+      startsAt: currentEndsAt,
+      endsAt: preview.ends.toISOString(),
+      renewalConsent: true,
+      rentalPeriod,
+      unitAmount: money(preview.rate),
+      addVat,
+      amountContainsVat,
+    })
+  }
+
+  const unitLabel =
+    rentalPeriod === 'weekly'
+      ? t('contracts.form.periodWeekly')
+      : rentalPeriod === 'monthly'
+        ? t('contracts.form.periodMonthly')
+        : t('contracts.form.periodDaily')
+
+  return (
+    <Modal open={open} title={t('contracts.extend.title')} onClose={onClose} size="wide">
+      <form className="grid gap-4" onSubmit={submit}>
+        <Alert tone="info">{t('contracts.extendConsentHint')}</Alert>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Input
+            label={t('contracts.extend.currentEnd')}
+            value={formatInZone(currentEndsAt, timeZone, locale)}
+            readOnly
+            dir="ltr"
+          />
+          <Input
+            label={t('contracts.extend.newEnd')}
+            type="datetime-local"
+            value={newEndLocal}
+            onChange={(event) => setNewEndLocal(event.target.value)}
+            required
+            dir="ltr"
+          />
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Select
+            label={t('contracts.form.rentalPeriod')}
+            value={rentalPeriod}
+            onChange={(event) => setRentalPeriod(event.target.value as RentalPeriod)}
+            options={formOptions.rentalPeriodOptions}
+          />
+          <Input
+            label={t('contracts.extend.unitAmount')}
+            value={unitAmount}
+            onChange={(event) => setUnitAmount(event.target.value)}
+            numeric="decimal"
+            placeholder="0.00"
+            required
+            dir="ltr"
+          />
+        </div>
+
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Check
+            label={t('contracts.form.addVat')}
+            checked={addVat}
+            onChange={(value) => {
+              setAddVat(value)
+              if (value) setAmountContainsVat(false)
+            }}
+          />
+          <Check
+            label={t('contracts.form.amountContainsVat')}
+            checked={amountContainsVat}
+            onChange={(value) => {
+              setAmountContainsVat(value)
+              if (value) setAddVat(false)
+            }}
+          />
+        </div>
+
+        <p className="text-muted text-sm">{t('contracts.extend.chargesHint')}</p>
+
+        <div className="border-line bg-canvas/60 grid gap-2 rounded-xl border p-4 text-sm" aria-live="polite">
+          <p className="font-medium">{t('contracts.extend.previewTitle')}</p>
+          {preview ? (
+            <>
+              <PreviewRow
+                label={t('contracts.extend.invoicePeriod')}
+                value={`${formatInZone(preview.starts.toISOString(), timeZone, locale)} → ${formatInZone(preview.ends.toISOString(), timeZone, locale)}`}
+              />
+              <PreviewRow label={t('contracts.extend.days')} value={String(preview.days)} />
+              <PreviewRow
+                label={t('contracts.extend.billingUnits')}
+                value={`${preview.units} × ${unitLabel}`}
+              />
+              <PreviewRow
+                label={t('contracts.extend.unitAmount')}
+                value={`${money(preview.rate)} ${currency}`}
+              />
+              <PreviewRow
+                label={t('contracts.form.rentalSummary', {
+                  units: preview.units,
+                  unit: unitLabel.toLowerCase(),
+                })}
+                value={`${money(preview.rentalAmount)} ${currency}`}
+              />
+              {preview.periodAddons > 0 ? (
+                <PreviewRow
+                  label={t('contracts.form.addons')}
+                  value={`${money(preview.periodAddons)} ${currency}`}
+                />
+              ) : null}
+              <PreviewRow
+                label={t('contracts.extend.taxableTotal')}
+                value={`${money(preview.taxableBase)} ${currency}`}
+              />
+              {amountContainsVat ? (
+                <PreviewRow
+                  label={t('contracts.form.amountExcludingVat')}
+                  value={`${money(preview.net)} ${currency}`}
+                />
+              ) : null}
+              <PreviewRow
+                label={t('contracts.form.vatLine')}
+                value={`${money(preview.vat)} ${currency}`}
+              />
+              <div className="border-line border-t pt-2">
+                <PreviewRow
+                  label={t('contracts.form.total')}
+                  value={`${money(preview.total)} ${currency}`}
+                  strong
+                />
+              </div>
+              {!(preview.rate > 0) ? (
+                <p className="text-muted mt-1">{t('contracts.extend.unitAmountRequired')}</p>
+              ) : null}
+            </>
+          ) : (
+            <p className="text-muted">{t('contracts.extend.previewEmpty')}</p>
+          )}
+        </div>
+
+        {formError ? <Alert tone="danger">{formError}</Alert> : null}
+
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose} disabled={loading}>
+            {t('common.cancel')}
+          </Button>
+          <Button type="submit" loading={loading} disabled={!preview || !(preview.rate > 0)}>
+            {t('contracts.actions.extend')}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+function PreviewRow({
+  label,
+  value,
+  strong,
+}: {
+  label: string
+  value: string
+  strong?: boolean
+}) {
+  return (
+    <div className="flex items-start justify-between gap-3">
+      <span className="text-muted">{label}</span>
+      <span className={strong ? 'font-semibold' : undefined} dir="ltr">
+        {value}
+      </span>
+    </div>
+  )
+}

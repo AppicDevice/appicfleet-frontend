@@ -74,6 +74,9 @@ type ContractReplaceVehicleDialogProps = {
   handoverMileageKm?: number
   handoverFuelPercent?: number
   currency?: string
+  /** Remaining assignment window — used to list only vehicles free for that period. */
+  availableFrom?: string
+  availableTo?: string
   onClose: () => void
   onSubmit: (body: ReplaceVehicleSubmitBody) => void
 }
@@ -234,6 +237,8 @@ export function ContractReplaceVehicleDialog({
   handoverMileageKm,
   handoverFuelPercent,
   currency = 'AED',
+  availableFrom,
+  availableTo,
   onClose,
   onSubmit,
 }: ContractReplaceVehicleDialogProps) {
@@ -251,6 +256,17 @@ export function ContractReplaceVehicleDialog({
   const [otherCharges, setOtherCharges] = useState<OtherChargeRow[]>([createOtherChargeRow()])
   const [formError, setFormError] = useState<string>()
   const otherTypeListId = 'replacement-other-charge-types'
+  // Freeze "from now" when the dialog opens so the query key stays stable while open.
+  const [windowFrom, setWindowFrom] = useState<string | undefined>(availableFrom)
+  useEffect(() => {
+    if (!open) {
+      setWindowFrom(undefined)
+      return
+    }
+    setWindowFrom(availableFrom ?? new Date().toISOString())
+  }, [open, availableFrom])
+  const windowTo = availableTo
+  const hasAvailabilityWindow = Boolean(windowFrom && windowTo)
 
   const vehiclesQuery = useGetVehiclesQuery(
     {
@@ -260,8 +276,11 @@ export function ContractReplaceVehicleDialog({
       status: 'available',
       sort: 'plateNumber',
       order: 'asc',
+      ...(hasAvailabilityWindow
+        ? { availableFrom: windowFrom, availableTo: windowTo }
+        : {}),
     },
-    { skip: !open || !organizationId },
+    { skip: !open || !organizationId || !hasAvailabilityWindow },
   )
 
   const vehicleOptions = useMemo(() => {

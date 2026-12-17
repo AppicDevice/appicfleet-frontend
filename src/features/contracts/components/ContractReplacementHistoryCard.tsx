@@ -105,9 +105,9 @@ export function ContractReplacementHistoryCard({
                           disabled={Boolean(isLoading && openingHistoryId === pdf.id)}
                           onClick={() => onOpenPdf(pdf.id)}
                           aria-label={t('contracts.agreementHistory.openPdf')}
+                          title={t('contracts.agreementHistory.openPdf')}
                         >
                           <PdfFileIcon className="size-5" />
-                          <span>{t('contracts.agreementHistory.openPdf')}</span>
                         </button>
                       ) : (
                         <span className="text-muted text-xs">{t('contracts.replacementHistory.pdfPending')}</span>

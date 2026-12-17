@@ -91,7 +91,10 @@ export type ContractDetails = {
     /** Per-contract editable protection fees keyed by addon code. */
     protectionFees: Record<string, string>
     /** User-defined extras from Settings → Add-ons (non-system codes). */
-    customAddons: Record<string, { enabled: boolean; fee: string; qty: string; address: string }>
+    customAddons: Record<
+      string,
+      { enabled: boolean; fee: string; qty: string; address: string; oneTime?: boolean }
+    >
   }
   
   export type TextKey = { [K in keyof ContractDetails]: ContractDetails[K] extends string ? K : never }[keyof ContractDetails]

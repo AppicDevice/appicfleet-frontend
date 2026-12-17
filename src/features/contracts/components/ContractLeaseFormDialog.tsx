@@ -77,6 +77,7 @@ import {
   toNumber,
   type RentalPeriod,
 } from '@/features/contracts/utils/contractPricing'
+import { resolveAddonFeeString } from '@/features/addons/utils/addonPeriodFee'
 import {
   Check,
   ChoiceGroup,
@@ -502,6 +503,24 @@ export function ContractLeaseFormDialog({
   )
   const [previewCustomerDocument] = usePreviewCustomerDocumentMutation()
   const linkedCustomerImagesRef = useRef<string>('')
+
+  const window = useMemo(() => {
+    if (!pickupDate || !returnDate || !pickupTime || !returnTime) return undefined
+    const starts = zonedLocalToUtc(pickupDate, pickupTime, timeZone)
+    const ends = zonedLocalToUtc(returnDate, returnTime, timeZone)
+    if (Number.isNaN(starts.getTime()) || Number.isNaN(ends.getTime())) return undefined
+    if (!(ends > starts)) return undefined
+    return { startsAt: starts.toISOString(), endsAt: ends.toISOString() }
+  }, [pickupDate, pickupTime, returnDate, returnTime, timeZone])
+
+  const isDateWindowInvalid = useMemo(() => {
+    if (!pickupDate || !returnDate || !pickupTime || !returnTime) return false
+    const starts = zonedLocalToUtc(pickupDate, pickupTime, timeZone)
+    const ends = zonedLocalToUtc(returnDate, returnTime, timeZone)
+    if (Number.isNaN(starts.getTime()) || Number.isNaN(ends.getTime())) return false
+    return !(ends > starts)
+  }, [pickupDate, pickupTime, returnDate, returnTime, timeZone])
+
   const vehicles = useGetVehiclesQuery(
     {
       page: 1,
@@ -510,8 +529,11 @@ export function ContractLeaseFormDialog({
       status: 'available',
       sort: 'plateNumber',
       order: 'asc',
+      ...(window
+        ? { availableFrom: window.startsAt, availableTo: window.endsAt }
+        : {}),
     },
-    { skip: !open || needsOrganization },
+    { skip: !open || needsOrganization || !window },
   )
   const canViewEmployees = can(PERMISSIONS.hrEmployeeView)
   const canManageAddons = can(PERMISSIONS.addonsManage)
@@ -550,23 +572,6 @@ export function ContractLeaseFormDialog({
     middleName?: string | null
     lastName: string
   }) => [employee.firstName, employee.middleName, employee.lastName].filter(Boolean).join(' ')
-
-  const window = useMemo(() => {
-    if (!pickupDate || !returnDate || !pickupTime || !returnTime) return undefined
-    const starts = zonedLocalToUtc(pickupDate, pickupTime, timeZone)
-    const ends = zonedLocalToUtc(returnDate, returnTime, timeZone)
-    if (Number.isNaN(starts.getTime()) || Number.isNaN(ends.getTime())) return undefined
-    if (!(ends > starts)) return undefined
-    return { startsAt: starts.toISOString(), endsAt: ends.toISOString() }
-  }, [pickupDate, pickupTime, returnDate, returnTime, timeZone])
-
-  const isDateWindowInvalid = useMemo(() => {
-    if (!pickupDate || !returnDate || !pickupTime || !returnTime) return false
-    const starts = zonedLocalToUtc(pickupDate, pickupTime, timeZone)
-    const ends = zonedLocalToUtc(returnDate, returnTime, timeZone)
-    if (Number.isNaN(starts.getTime()) || Number.isNaN(ends.getTime())) return false
-    return !(ends > starts)
-  }, [pickupDate, pickupTime, returnDate, returnTime, timeZone])
 
   const quote = useGetContractQuoteQuery(
     {
@@ -612,6 +617,17 @@ export function ContractLeaseFormDialog({
   const fleetVehicles = (vehicles.data?.items ?? []).filter(
     (vehicle) => type !== 'borrow' || vehicle.ownershipType === 'borrowed',
   )
+
+  // Drop a selection that is no longer free for the current period (create/edit draft only).
+  useEffect(() => {
+    if (activeEdit || !vehicleId || !window || vehicles.isFetching || !vehicles.data) return
+    const stillListed = vehicles.data.items.some(
+      (vehicle) =>
+        vehicle.id === vehicleId && (type !== 'borrow' || vehicle.ownershipType === 'borrowed'),
+    )
+    if (!stillListed) setVehicleId('')
+  }, [activeEdit, vehicleId, window, vehicles.isFetching, vehicles.data, type])
+
   const vehicleOptions = [
     { value: '', label: t('contracts.form.vehiclePlaceholder') },
     ...(activeEdit
@@ -819,21 +835,31 @@ export function ContractLeaseFormDialog({
     : period === 'monthly'
       ? t('contracts.form.months')
       : t('contracts.form.daysUnit')
-  const customExtrasTotal = Object.values(details.customAddons).reduce((sum, row) => {
+  const billUnits = Math.max(1, units || 1)
+  const customExtrasTotal = Object.entries(details.customAddons).reduce((sum, [code, row]) => {
     if (!row.enabled) return sum
     const qty = Math.max(1, toNumber(row.qty) || 1)
-    return sum + toNumber(row.fee) * qty
+    const addon = contractAddons.customExtras.find((item) => item.code === code)
+    const oneTime = row.oneTime || addon?.chargeType === 'address_fee'
+    const multiplier = oneTime ? qty : qty * billUnits
+    return sum + toNumber(row.fee) * multiplier
   }, 0)
   const protectionTotal = details.protection.reduce((sum, code) => {
     const override = details.protectionFees[code]
-    if (override != null && String(override).trim() !== '') return sum + toNumber(override)
+    if (override != null && String(override).trim() !== '') {
+      return sum + toNumber(override) * billUnits
+    }
     const option = contractAddons.protectionOptions.find((row) => row.value === code)
-    return sum + (option?.defaultFee != null ? Number(option.defaultFee) : 0)
+    const catalog = resolveAddonFeeString(option ?? {}, period)
+    return sum + (toNumber(catalog) || 0) * billUnits
   }, 0)
+  // Delivery / address fees stay one-shot; baby seats & insurance bill per period unit.
   const extrasTotal =
     (details.deliver ? toNumber(details.deliveryFee) : 0) +
-    (details.babySeats ? toNumber(details.babySeatFee) * Math.max(1, toNumber(details.babySeatCount)) : 0) +
-    (details.insurance ? toNumber(details.insuranceFee) : 0) +
+    (details.babySeats
+      ? toNumber(details.babySeatFee) * Math.max(1, toNumber(details.babySeatCount)) * billUnits
+      : 0) +
+    (details.insurance ? toNumber(details.insuranceFee) * billUnits : 0) +
     customExtrasTotal +
     protectionTotal
   const pricing = computeContractTotals({
@@ -1714,7 +1740,7 @@ export function ContractLeaseFormDialog({
                 <Select
                   label={t('contracts.columns.vehicle')}
                   value={vehicleId}
-                  disabled={activeEdit}
+                  disabled={activeEdit || !window}
                   onChange={(event) => {
                     const id = event.target.value
                     setVehicleId(id)
@@ -1737,6 +1763,12 @@ export function ContractLeaseFormDialog({
                   />
                 ) : null}
               </FieldGrid>
+              {!activeEdit && !window ? (
+                <p className="text-muted text-sm">{t('contracts.form.datesFirst')}</p>
+              ) : null}
+              {!activeEdit && window && !vehicles.isLoading && !vehicles.isFetching && fleetVehicles.length === 0 ? (
+                <p className="text-muted text-sm">{t('contracts.form.noVehiclesForPeriod')}</p>
+              ) : null}
               {vehicleId ? (
                 <Link
                   className="text-brand w-fit text-sm font-medium hover:underline"
@@ -1819,7 +1851,55 @@ export function ContractLeaseFormDialog({
                 <Check label={t('contracts.form.autoUpdate')} {...flag('autoRentalUpdate')} />
               </div>
 
-              <ChoiceGroup label={t('contracts.form.rentalPeriod')} options={formOptions.rentalPeriodOptions} value={details.rentalPeriod} onChange={(value) => set('rentalPeriod', value)} />
+              <ChoiceGroup
+                label={t('contracts.form.rentalPeriod')}
+                options={formOptions.rentalPeriodOptions}
+                value={details.rentalPeriod}
+                onChange={(value) => {
+                  const nextPeriod = value as RentalPeriod
+                  set('rentalPeriod', nextPeriod)
+                  // Refresh catalog unit fees for the new billing period.
+                  if (details.deliver && contractAddons.deliver) {
+                    set(
+                      'deliveryFee',
+                      resolveAddonFeeString(contractAddons.deliver, nextPeriod),
+                    )
+                  }
+                  if (details.babySeats && contractAddons.babySeats) {
+                    set(
+                      'babySeatFee',
+                      resolveAddonFeeString(contractAddons.babySeats, nextPeriod),
+                    )
+                  }
+                  if (details.insurance && contractAddons.insurance) {
+                    set(
+                      'insuranceFee',
+                      resolveAddonFeeString(contractAddons.insurance, nextPeriod),
+                    )
+                  }
+                  if (details.protection.length) {
+                    const nextFees = { ...details.protectionFees }
+                    for (const code of details.protection) {
+                      const option = contractAddons.protectionOptions.find(
+                        (row) => row.value === code,
+                      )
+                      if (option) nextFees[code] = resolveAddonFeeString(option, nextPeriod)
+                    }
+                    set('protectionFees', nextFees)
+                  }
+                  const nextCustom = { ...details.customAddons }
+                  for (const addon of contractAddons.customExtras) {
+                    const row = nextCustom[addon.code]
+                    if (!row?.enabled) continue
+                    nextCustom[addon.code] = {
+                      ...row,
+                      fee: resolveAddonFeeString(addon, nextPeriod),
+                      oneTime: addon.chargeType === 'address_fee',
+                    }
+                  }
+                  set('customAddons', nextCustom)
+                }}
+              />
 
               <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
                 <div className="grid content-start gap-3">
@@ -1952,12 +2032,11 @@ export function ContractLeaseFormDialog({
                     checked={details.deliver}
                     onChange={(value) => {
                       set('deliver', value)
-                      if (
-                        value &&
-                        !details.deliveryFee.trim() &&
-                        contractAddons.deliverDefaultFee != null
-                      ) {
-                        set('deliveryFee', String(contractAddons.deliverDefaultFee))
+                      if (value && !details.deliveryFee.trim() && contractAddons.deliver) {
+                        set(
+                          'deliveryFee',
+                          resolveAddonFeeString(contractAddons.deliver, period),
+                        )
                       }
                     }}
                   />
@@ -1986,12 +2065,11 @@ export function ContractLeaseFormDialog({
                     checked={details.babySeats}
                     onChange={(value) => {
                       set('babySeats', value)
-                      if (
-                        value &&
-                        !details.babySeatFee.trim() &&
-                        contractAddons.babySeatsDefaultFee != null
-                      ) {
-                        set('babySeatFee', String(contractAddons.babySeatsDefaultFee))
+                      if (value && !details.babySeatFee.trim() && contractAddons.babySeats) {
+                        set(
+                          'babySeatFee',
+                          resolveAddonFeeString(contractAddons.babySeats, period),
+                        )
                       }
                     }}
                   />
@@ -2027,12 +2105,11 @@ export function ContractLeaseFormDialog({
                     checked={details.insurance}
                     onChange={(value) => {
                       set('insurance', value)
-                      if (
-                        value &&
-                        !details.insuranceFee.trim() &&
-                        contractAddons.insuranceDefaultFee != null
-                      ) {
-                        set('insuranceFee', String(contractAddons.insuranceDefaultFee))
+                      if (value && !details.insuranceFee.trim() && contractAddons.insurance) {
+                        set(
+                          'insuranceFee',
+                          resolveAddonFeeString(contractAddons.insurance, period),
+                        )
                       }
                     }}
                   />
@@ -2053,11 +2130,13 @@ export function ContractLeaseFormDialog({
 
               {vehicleId
                 ? contractAddons.customExtras.map((addon) => {
+                    const periodFee = resolveAddonFeeString(addon, period)
                     const row = details.customAddons[addon.code] ?? {
                       enabled: false,
-                      fee: addon.defaultFee != null ? String(addon.defaultFee) : '',
+                      fee: periodFee,
                       qty: '1',
                       address: '',
+                      oneTime: addon.chargeType === 'address_fee',
                     }
                     const patchCustom = (patch: Partial<typeof row>) =>
                       set('customAddons', {
@@ -2071,10 +2150,12 @@ export function ContractLeaseFormDialog({
                           checked={row.enabled}
                           onChange={(value) => {
                             const nextFee =
-                              value && !row.fee.trim() && addon.defaultFee != null
-                                ? String(addon.defaultFee)
-                                : row.fee
-                            patchCustom({ enabled: value, fee: nextFee })
+                              value && !row.fee.trim() ? periodFee : row.fee
+                            patchCustom({
+                              enabled: value,
+                              fee: nextFee,
+                              oneTime: addon.chargeType === 'address_fee',
+                            })
                           }}
                         />
                         {row.enabled && addon.chargeType === 'address_fee' ? (
@@ -2160,8 +2241,7 @@ export function ContractLeaseFormDialog({
                               if (!current) {
                                 set('protectionFees', {
                                   ...details.protectionFees,
-                                  [code]:
-                                    option.defaultFee != null ? String(option.defaultFee) : '',
+                                  [code]: resolveAddonFeeString(option, period),
                                 })
                               }
                             }
@@ -2178,10 +2258,14 @@ export function ContractLeaseFormDialog({
                             min={0}
                             step="0.01"
                             dir="ltr"
-                            hint={t('contracts.form.addonFeeEditableHint')}
+                            hint={t('contracts.form.addonFeePeriodHint', {
+                              period: t(
+                                `contracts.aiAssistant.period.${period}` as MessageKey,
+                              ),
+                            })}
                             value={
                               details.protectionFees[code] ??
-                              (option.defaultFee != null ? String(option.defaultFee) : '')
+                              resolveAddonFeeString(option, period)
                             }
                             onChange={(event) =>
                               set('protectionFees', {

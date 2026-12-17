@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Input, Select } from '@/components/ui/Input'
@@ -135,6 +135,33 @@ export function ContractLpoFormDialog({ open, contract, onClose, onSubmit }: Pro
   const canCreateBorrowedVehicle = can(PERMISSIONS.vehicleCreate)
   const canViewDocuments = can(PERMISSIONS.contractViewSensitive)
   const [createVehicle] = useCreateVehicleMutation()
+  const typesQuery = useGetVehicleTypesQuery(
+    organizationId ? { organizationId } : undefined,
+    { skip: !open || needsOrganization },
+  )
+  const [loadVehicle] = useLazyGetVehicleQuery()
+  const [uploadContractDocument] = useUploadContractDocumentMutation()
+  const [deleteContractDocument] = useDeleteContractDocumentMutation()
+  const locked = contract?.status === 'active'
+  const [form, setForm] = useState<LpoFormState>(() =>
+    contract
+      ? hydrateLpo(contract.details, contract.startsAt, contract.endsAt, 'UTC', contract.customerName, contract.notes)
+      : emptyLpoForm(),
+  )
+  const queryTimeZone =
+    branches.items.find((branch) => branch.id === contract?.branchId)?.timezone || 'UTC'
+  const availabilityWindow = useMemo(() => {
+    let start: Date | undefined
+    let end: Date | undefined
+    for (const line of form.vehicles) {
+      const span = lineWindow(line, queryTimeZone)
+      if (!span || !(span.end > span.start)) continue
+      if (!start || span.start < start) start = span.start
+      if (!end || span.end > end) end = span.end
+    }
+    if (!start || !end || !(end > start)) return undefined
+    return { startsAt: start.toISOString(), endsAt: end.toISOString() }
+  }, [form.vehicles, queryTimeZone])
   const vehiclesQuery = useGetVehiclesQuery(
     {
       page: 1,
@@ -143,23 +170,16 @@ export function ContractLpoFormDialog({ open, contract, onClose, onSubmit }: Pro
       status: 'available',
       sort: 'plateNumber',
       order: 'asc',
+      ...(availabilityWindow
+        ? {
+            availableFrom: availabilityWindow.startsAt,
+            availableTo: availabilityWindow.endsAt,
+          }
+        : {}),
     },
-    { skip: !open || needsOrganization },
+    { skip: !open || needsOrganization || (!locked && !availabilityWindow) },
   )
-  const typesQuery = useGetVehicleTypesQuery(
-    organizationId ? { organizationId } : undefined,
-    { skip: !open || needsOrganization },
-  )
-  const [loadVehicle] = useLazyGetVehicleQuery()
-  const [uploadContractDocument] = useUploadContractDocumentMutation()
-  const [deleteContractDocument] = useDeleteContractDocumentMutation()
   const fleet = vehiclesQuery.data?.items ?? []
-  const locked = contract?.status === 'active'
-  const [form, setForm] = useState<LpoFormState>(() =>
-    contract
-      ? hydrateLpo(contract.details, contract.startsAt, contract.endsAt, 'UTC', contract.customerName, contract.notes)
-      : emptyLpoForm(),
-  )
   const typeOptions = Array.from(
     new Set([
       ...DEFAULT_TYPE_OPTIONS,

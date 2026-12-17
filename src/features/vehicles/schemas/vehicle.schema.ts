@@ -237,6 +237,9 @@ export type VehicleListQuery = PageQuery & {
   category?: string
   sort?: string
   order?: 'asc' | 'desc'
+  /** ISO datetimes — when both set, backend excludes vehicles busy in that window. */
+  availableFrom?: string
+  availableTo?: string
 }
 
 export type VehicleStatsQuery = {

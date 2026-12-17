@@ -35,7 +35,14 @@ function toDefaults(addon?: Addon): AddonFormValues {
       addon?.liabilityKind ??
       (addon?.category === 'protection' ? 'waiver' : 'none'),
     includesProtection: addon?.includesProtection ?? false,
-    defaultFee: addon?.defaultFee != null ? String(addon.defaultFee) : '',
+    dailyFee:
+      addon?.dailyFee != null
+        ? String(addon.dailyFee)
+        : addon?.defaultFee != null
+          ? String(addon.defaultFee)
+          : '',
+    weeklyFee: addon?.weeklyFee != null ? String(addon.weeklyFee) : '',
+    monthlyFee: addon?.monthlyFee != null ? String(addon.monthlyFee) : '',
     vehicleTypes: addon?.vehicleTypes ?? [],
     showOnContract: addon?.showOnContract ?? true,
     sortOrder: addon?.sortOrder != null ? String(addon.sortOrder) : '200',
@@ -221,14 +228,32 @@ export function AddonFormDialog({
         ) : null}
 
         {chargeType !== 'none' ? (
-          <Input
-            label={t('addons.form.charges')}
-            hint={t('addons.form.chargesHint')}
-            {...form.register('defaultFee')}
-            error={form.formState.errors.defaultFee?.message}
-            inputMode="decimal"
-            dir="ltr"
-          />
+          <div className="grid gap-3">
+            <p className="text-muted text-xs">{t('addons.form.chargesHint')}</p>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Input
+                label={t('addons.form.dailyFee')}
+                {...form.register('dailyFee')}
+                error={form.formState.errors.dailyFee?.message}
+                inputMode="decimal"
+                dir="ltr"
+              />
+              <Input
+                label={t('addons.form.weeklyFee')}
+                {...form.register('weeklyFee')}
+                error={form.formState.errors.weeklyFee?.message}
+                inputMode="decimal"
+                dir="ltr"
+              />
+              <Input
+                label={t('addons.form.monthlyFee')}
+                {...form.register('monthlyFee')}
+                error={form.formState.errors.monthlyFee?.message}
+                inputMode="decimal"
+                dir="ltr"
+              />
+            </div>
+          </div>
         ) : null}
 
         <Input

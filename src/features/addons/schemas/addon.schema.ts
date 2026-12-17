@@ -15,7 +15,9 @@ export const addonFormSchema = z.object({
   chargeType: z.enum(addonChargeTypes),
   liabilityKind: z.enum(addonLiabilityKinds),
   includesProtection: z.boolean(),
-  defaultFee: z.string().trim(),
+  dailyFee: z.string().trim(),
+  weeklyFee: z.string().trim(),
+  monthlyFee: z.string().trim(),
   vehicleTypes: z.array(z.string().trim().min(1).max(60)).max(40),
   showOnContract: z.boolean(),
   sortOrder: z.string().trim(),
@@ -33,6 +35,9 @@ export const addonResponseSchema = z.object({
   liabilityKind: z.enum(addonLiabilityKinds).optional().default('none'),
   includesProtection: z.boolean(),
   defaultFee: z.number().optional(),
+  dailyFee: z.number().optional(),
+  weeklyFee: z.number().optional(),
+  monthlyFee: z.number().optional(),
   vehicleTypes: z.array(z.string()).optional().default([]),
   showOnContract: z.boolean(),
   sortOrder: z.number(),
@@ -61,6 +66,9 @@ export type AddonCreateBody = {
   liabilityKind?: (typeof addonLiabilityKinds)[number]
   includesProtection?: boolean
   defaultFee?: number
+  dailyFee?: number
+  weeklyFee?: number
+  monthlyFee?: number
   vehicleTypes?: string[]
   showOnContract?: boolean
   sortOrder?: number
@@ -75,6 +83,9 @@ export type AddonUpdateBody = {
   liabilityKind?: (typeof addonLiabilityKinds)[number]
   includesProtection?: boolean
   defaultFee?: number | null
+  dailyFee?: number | null
+  weeklyFee?: number | null
+  monthlyFee?: number | null
   vehicleTypes?: string[] | null
   showOnContract?: boolean
   sortOrder?: number
@@ -105,6 +116,9 @@ export function addonAppliesToVehicleType(addon: Addon, vehicleCategory?: string
 }
 
 export function toAddonCreateBody(values: AddonFormValues): AddonCreateBody {
+  const dailyFee = parseFee(values.dailyFee)
+  const weeklyFee = parseFee(values.weeklyFee)
+  const monthlyFee = parseFee(values.monthlyFee)
   return {
     organizationId: values.organizationId || undefined,
     code: values.code,
@@ -123,7 +137,10 @@ export function toAddonCreateBody(values: AddonFormValues): AddonCreateBody {
           ? 'security_deposit'
           : values.liabilityKind,
     includesProtection: values.category === 'extra' ? values.includesProtection : false,
-    defaultFee: parseFee(values.defaultFee),
+    dailyFee,
+    weeklyFee,
+    monthlyFee,
+    defaultFee: dailyFee,
     vehicleTypes: values.vehicleTypes,
     showOnContract: values.showOnContract,
     sortOrder: parseSort(values.sortOrder),
@@ -132,6 +149,9 @@ export function toAddonCreateBody(values: AddonFormValues): AddonCreateBody {
 }
 
 export function toAddonUpdateBody(values: AddonFormValues): AddonUpdateBody {
+  const dailyFee = parseFee(values.dailyFee) ?? null
+  const weeklyFee = parseFee(values.weeklyFee) ?? null
+  const monthlyFee = parseFee(values.monthlyFee) ?? null
   return {
     name: values.name.trim(),
     nameAr: values.nameAr.trim() || null,
@@ -148,7 +168,10 @@ export function toAddonUpdateBody(values: AddonFormValues): AddonUpdateBody {
           ? 'security_deposit'
           : values.liabilityKind,
     includesProtection: values.category === 'extra' ? values.includesProtection : false,
-    defaultFee: parseFee(values.defaultFee) ?? null,
+    dailyFee,
+    weeklyFee,
+    monthlyFee,
+    defaultFee: dailyFee,
     vehicleTypes: values.vehicleTypes,
     showOnContract: values.showOnContract,
     sortOrder: parseSort(values.sortOrder),

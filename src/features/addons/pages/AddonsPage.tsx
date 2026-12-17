@@ -96,12 +96,21 @@ export function AddonsPage() {
     {
       id: 'charges',
       header: t('addons.columns.charges'),
-      cell: (row) =>
-        row.defaultFee != null ? (
-          <span dir="ltr">{row.defaultFee.toFixed(2)}</span>
-        ) : (
-          '—'
-        ),
+      cell: (row) => {
+        const daily = row.dailyFee ?? row.defaultFee
+        const weekly = row.weeklyFee
+        const monthly = row.monthlyFee
+        if (daily == null && weekly == null && monthly == null) return '—'
+        return (
+          <span className="text-xs leading-5" dir="ltr">
+            {daily != null ? `D ${daily.toFixed(2)}` : 'D —'}
+            {' · '}
+            {weekly != null ? `W ${weekly.toFixed(2)}` : 'W —'}
+            {' · '}
+            {monthly != null ? `M ${monthly.toFixed(2)}` : 'M —'}
+          </span>
+        )
+      },
     },
     {
       id: 'vehicleTypes',
