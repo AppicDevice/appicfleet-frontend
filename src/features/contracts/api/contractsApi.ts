@@ -129,13 +129,31 @@ export const contractsApi = baseApi.injectEndpoints({
       query: ({ id, action, body }) => ({ url: url(id, action), method: 'POST', body }),
       transformResponse: (response: unknown) => parseResource(contractDetailSchema, response, LOAD_ERROR),
       invalidatesTags: (result, _error, { id, action }) => {
-        const tags: Array<{ type: 'Contract' | 'Contracts' | 'Invoices' | 'Vehicle' | 'Vehicles'; id: string }> = [
-          ...invalidates(id),
-        ]
+        const tags: Array<
+          | { type: 'Contract' | 'Contracts' | 'Invoices' | 'Vehicle' | 'Vehicles' | 'Bookings' | 'Booking'; id: string }
+          | 'Bookings'
+          | 'Booking'
+        > = [...invalidates(id)]
         if (action === '/return' || action === '/complete' || action === '/replace') {
           tags.push({ type: 'Vehicles', id: 'LIST' }, { type: 'Vehicles', id: 'STATS' })
           const vehicleId = result?.currentVehicleId
           if (vehicleId) tags.push({ type: 'Vehicle', id: vehicleId })
+        }
+        if (action === '/extend') {
+          // Assignment + contract window moved; refresh fleet calendar and linked booking.
+          tags.push(
+            { type: 'Vehicles', id: 'LIST' },
+            { type: 'Vehicles', id: 'STATS' },
+            { type: 'Vehicles', id: 'CALENDAR' },
+            { type: 'Bookings', id: 'LIST' },
+            { type: 'Bookings', id: 'CALENDAR' },
+            'Bookings',
+            'Booking',
+          )
+          const vehicleId = result?.currentVehicleId
+          if (vehicleId) tags.push({ type: 'Vehicle', id: vehicleId })
+          const bookingId = result?.bookingId
+          if (bookingId) tags.push({ type: 'Booking', id: bookingId })
         }
         return tags
       },

@@ -11,8 +11,9 @@ import { getContractFormOptions } from '@/features/contracts/utils/contractFormO
 import { extensionAddonsTotalFromDetails } from '@/features/contracts/utils/extensionAddons'
 import {
   computeContractTotals,
+  extensionRentalAmount,
   money,
-  periodUnits,
+  periodDayBasis,
   toNumber,
   type RentalPeriod,
 } from '@/features/contracts/utils/contractPricing'
@@ -106,9 +107,11 @@ export function ContractExtendDialog({
       return null
     }
     const days = Math.max(1, Math.ceil((ends.getTime() - starts.getTime()) / (24 * 60 * 60 * 1000)))
-    const units = Math.max(1, periodUnits(days, rentalPeriod))
     const rate = toNumber(unitAmount)
-    const periodAddons = extensionAddonsTotalFromDetails(contract.details, units, rentalPeriod, {
+    const rentalAmount = extensionRentalAmount(rate, days, rentalPeriod)
+    const dailyRate =
+      rentalPeriod === 'daily' ? rate : rate > 0 ? rate / periodDayBasis(rentalPeriod) : 0
+    const periodAddons = extensionAddonsTotalFromDetails(contract.details, days, rentalPeriod, {
       babySeats: contractAddons.babySeats,
       insurance: contractAddons.insurance,
       protectionOptions: contractAddons.protectionOptions,
@@ -117,8 +120,8 @@ export function ContractExtendDialog({
     // VAT is always calculated on the combined total (rental + add-ons).
     const pricing = computeContractTotals({
       rate,
-      units,
-      amountOverride: '',
+      units: days,
+      amountOverride: money(rentalAmount),
       extrasTotal: periodAddons,
       addVat,
       amountContainsVat,
@@ -127,10 +130,11 @@ export function ContractExtendDialog({
       starts,
       ends,
       days,
-      units,
       rate,
+      dailyRate,
       periodAddons,
       ...pricing,
+      rentalAmount,
     }
   }, [
     newEndLocal,
@@ -247,18 +251,17 @@ export function ContractExtendDialog({
               />
               <PreviewRow label={t('contracts.extend.days')} value={String(preview.days)} />
               <PreviewRow
-                label={t('contracts.extend.billingUnits')}
-                value={`${preview.units} × ${unitLabel}`}
-              />
-              <PreviewRow
                 label={t('contracts.extend.unitAmount')}
-                value={`${money(preview.rate)} ${currency}`}
+                value={`${money(preview.rate)} ${currency} / ${unitLabel.toLowerCase()}`}
               />
+              {rentalPeriod !== 'daily' ? (
+                <PreviewRow
+                  label={t('contracts.extend.dailyEquivalent')}
+                  value={`${money(preview.dailyRate)} ${currency}`}
+                />
+              ) : null}
               <PreviewRow
-                label={t('contracts.form.rentalSummary', {
-                  units: preview.units,
-                  unit: unitLabel.toLowerCase(),
-                })}
+                label={t('contracts.extend.rentalAmount')}
                 value={`${money(preview.rentalAmount)} ${currency}`}
               />
               {preview.periodAddons > 0 ? (

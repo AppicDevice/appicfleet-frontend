@@ -62,6 +62,7 @@ import { useTranslation, type MessageKey } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
 import { fileToBase64 } from '@/utils/file'
 import {
+  emptyAdditionalDriver,
   emptyDetails,
   fileKeys,
   hydrateDetails,
@@ -69,6 +70,10 @@ import {
   type FlagKey,
   type TextKey,
 } from '@/features/contracts/utils/contractFormState'
+import {
+  primaryDriverNameFromDetails,
+  syncLegacyAdditionalDriverFields,
+} from '@/features/contracts/utils/contractDrivers'
 import { getContractFormOptions } from '@/features/contracts/utils/contractFormOptions'
 import {
   computeContractTotals,
@@ -161,6 +166,10 @@ const DATE_RULES: Partial<Record<TextKey, { rule: 'past' | 'future'; message: Me
   custIdExpiry: { rule: 'future', message: 'contracts.form.idExpired' },
   custLicenseIssue: { rule: 'past', message: 'contracts.form.issueFuture' },
   custLicenseExpiry: { rule: 'future', message: 'contracts.form.licenseExpired' },
+  drvDob: { rule: 'past', message: 'contracts.form.dobFuture' },
+  drvIdExpiry: { rule: 'future', message: 'contracts.form.idExpired' },
+  drvLicenseIssue: { rule: 'past', message: 'contracts.form.issueFuture' },
+  drvLicenseExpiry: { rule: 'future', message: 'contracts.form.licenseExpired' },
   addDriverLicenseExpiry: { rule: 'future', message: 'contracts.form.licenseExpired' },
   tradeLicenseExpiry: { rule: 'future', message: 'contracts.form.tradeLicenseExpired' },
 }
@@ -947,7 +956,32 @@ export function ContractLeaseFormDialog({
       )
       return
     }
-    if (details.addDriver && !details.addDriverName.trim()) {
+    if (!details.hirerActingAsDriver && !details.chauffeur && !details.drvName.trim()) {
+      setError(t('contracts.form.primaryDriverNameRequired'))
+      setErrorFields([
+        {
+          path: 'drvName',
+          labelKey: 'contracts.form.primaryDriverName',
+          message: t('contracts.form.primaryDriverNameRequired'),
+        },
+      ])
+      return
+    }
+    const incompleteAdditional = details.additionalDrivers.findIndex(
+      (row) => row.name.trim() && !row.licenseNumber.trim(),
+    )
+    if (incompleteAdditional >= 0) {
+      setError(t('contracts.form.additionalDriverLicenseRequired'))
+      setErrorFields([
+        {
+          path: `additionalDrivers.${incompleteAdditional}.licenseNumber`,
+          labelKey: 'contracts.form.licenseNumber',
+          message: t('contracts.form.additionalDriverLicenseRequired'),
+        },
+      ])
+      return
+    }
+    if (details.addDriver && !details.addDriverName.trim() && !details.additionalDrivers.length) {
       setError(t('contracts.form.additionalDriverNameRequired'))
       setErrorFields([
         {
@@ -1036,8 +1070,27 @@ export function ContractLeaseFormDialog({
       const salesAgentName = selectedSalesAgent
         ? employeeLabel(selectedSalesAgent)
         : details.salesAgentName
-      const formDetails = {
+      const partyDetails = syncLegacyAdditionalDriverFields({
         ...details,
+        custName: details.custName || customerName,
+        hirerActingAsDriver: details.hirerActingAsDriver !== false,
+        ...(details.hirerActingAsDriver !== false
+          ? {
+              drvName: details.custName || customerName,
+              drvMobile: details.custMobile || newCustomer.phone.trim(),
+              drvDob: details.custDob || newCustomer.dateOfBirth,
+              drvNationality: details.custNationality || newCustomer.nationality.trim(),
+              drvIdNumber: details.custIdNumber,
+              drvIdExpiry: details.custIdExpiry,
+              drvLicenseNumber: details.custLicenseNumber,
+              drvLicenseIssue: details.custLicenseIssue,
+              drvLicenseExpiry: details.custLicenseExpiry,
+              primaryDriverCustomerId: customerId || details.primaryDriverCustomerId,
+            }
+          : {}),
+      })
+      const formDetails = {
+        ...partyDetails,
         staffDriverEmployeeId: details.staffDriver,
         staffDriverName,
         salesAgentEmployeeId: details.salesAgent,
@@ -1061,12 +1114,25 @@ export function ContractLeaseFormDialog({
         rentalDays: days,
         rentalUnits: units,
         currency,
-        netAmount: money(pricing.net),
-        vatAmount: money(pricing.vat),
-        grandTotal: money(grandTotal),
-        advancePaid: money(advancePaid),
-        paidTotal: money(paidTotal),
-        balanceDue: money(balanceDue),
+        // Active edits must not rebuild money from rate × full window — extensions already
+        // billed separately and bumped into the snapshot totals.
+        ...(activeEdit
+          ? {
+              netAmount: details.netAmount || money(pricing.net),
+              vatAmount: details.vatAmount || money(pricing.vat),
+              grandTotal: details.grandTotal || money(grandTotal),
+              advancePaid: details.advancePaid || money(advancePaid),
+              paidTotal: details.paidTotal || money(paidTotal),
+              balanceDue: details.balanceDue || money(balanceDue),
+            }
+          : {
+              netAmount: money(pricing.net),
+              vatAmount: money(pricing.vat),
+              grandTotal: money(grandTotal),
+              advancePaid: money(advancePaid),
+              paidTotal: money(paidTotal),
+              balanceDue: money(balanceDue),
+            }),
       }
       const writableDetails = activeEdit
         ? Object.fromEntries(
@@ -1093,7 +1159,13 @@ export function ContractLeaseFormDialog({
               // Signer defaults to the customer name; the Signature section was removed from this form.
               signerName: resolvedCustomerName.trim() || undefined,
             }),
-        driverName: resolvedCustomerName.trim() || undefined,
+        driverName:
+          primaryDriverNameFromDetails({
+            ...formDetails,
+            custName: resolvedCustomerName || formDetails.custName,
+          }) ||
+          resolvedCustomerName.trim() ||
+          undefined,
         authorizedContactName: authorizedContactName.trim() || undefined,
         lenderName: lenderName.trim() || undefined,
         borrowCost: borrowCost.trim() || undefined,
@@ -1536,44 +1608,50 @@ export function ContractLeaseFormDialog({
                 </div>
               </FieldGrid>
 
-              <SubHeading
-                action={
-                  isB2cFlow ? (
-                    <button
-                      type="button"
-                      className="text-brand hover:bg-brand-soft inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium"
-                      onClick={() => setOcrKind('license')}
-                    >
-                      <CameraIcon className="size-3.5" />
-                      {t('contracts.ocr.scanLicense')}
-                    </button>
-                  ) : null
-                }
-              >
-                {t('contracts.form.licenseSection')}
-              </SubHeading>
+              {details.hirerActingAsDriver ? (
+                <>
+                  <SubHeading
+                    action={
+                      isB2cFlow ? (
+                        <button
+                          type="button"
+                          className="text-brand hover:bg-brand-soft inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium"
+                          onClick={() => setOcrKind('license')}
+                        >
+                          <CameraIcon className="size-3.5" />
+                          {t('contracts.ocr.scanLicense')}
+                        </button>
+                      ) : null
+                    }
+                  >
+                    {t('contracts.form.licenseSection')}
+                  </SubHeading>
+                  <FieldGrid>
+                    {customerId ? (
+                      <>
+                        {readOnlyField(t('contracts.form.licenseNumber'), details.custLicenseNumber)}
+                        {readOnlyField(t('contracts.form.licenseIssue'), details.custLicenseIssue, 'date')}
+                        {readOnlyField(t('contracts.form.licenseExpiry'), details.custLicenseExpiry, 'date')}
+                      </>
+                    ) : (
+                      <>
+                        <Input label={t('contracts.form.licenseNumber')} dir="ltr" {...text('custLicenseNumber')} />
+                        {dateField('custLicenseIssue', t('contracts.form.licenseIssue'))}
+                        {dateField('custLicenseExpiry', t('contracts.form.licenseExpiry'))}
+                      </>
+                    )}
+                    <div className="grid min-w-0 gap-2">
+                      <FileField label={t('contracts.form.licenseImage')} {...file(fileKeys.licenseImage)} />
+                      {existingDocumentCards(fileKeys.licenseImage)}
+                    </div>
+                    <div className="grid min-w-0 gap-2">
+                      <FileField label={t('contracts.form.licenseExpiryImage')} {...file(fileKeys.licenseExpiryImage)} />
+                      {existingDocumentCards(fileKeys.licenseExpiryImage)}
+                    </div>
+                  </FieldGrid>
+                </>
+              ) : null}
               <FieldGrid>
-                {customerId ? (
-                  <>
-                    {readOnlyField(t('contracts.form.licenseNumber'), details.custLicenseNumber)}
-                    {readOnlyField(t('contracts.form.licenseIssue'), details.custLicenseIssue, 'date')}
-                    {readOnlyField(t('contracts.form.licenseExpiry'), details.custLicenseExpiry, 'date')}
-                  </>
-                ) : (
-                  <>
-                    <Input label={t('contracts.form.licenseNumber')} dir="ltr" {...text('custLicenseNumber')} />
-                    {dateField('custLicenseIssue', t('contracts.form.licenseIssue'))}
-                    {dateField('custLicenseExpiry', t('contracts.form.licenseExpiry'))}
-                  </>
-                )}
-                <div className="grid min-w-0 gap-2">
-                  <FileField label={t('contracts.form.licenseImage')} {...file(fileKeys.licenseImage)} />
-                  {existingDocumentCards(fileKeys.licenseImage)}
-                </div>
-                <div className="grid min-w-0 gap-2">
-                  <FileField label={t('contracts.form.licenseExpiryImage')} {...file(fileKeys.licenseExpiryImage)} />
-                  {existingDocumentCards(fileKeys.licenseExpiryImage)}
-                </div>
                 <div className="grid min-w-0 gap-2">
                   {isB2cFlow ? (
                     <div className="grid min-w-0 gap-1.5">
@@ -1632,27 +1710,225 @@ export function ContractLeaseFormDialog({
                 </div>
               </FieldGrid>
 
+              <SubHeading>{t('contracts.form.primaryDriverSection')}</SubHeading>
+              <Check
+                label={t('contracts.form.hirerActingAsDriver')}
+                checked={details.hirerActingAsDriver}
+                onChange={(checked) => {
+                  setDetails((previous) => ({
+                    ...previous,
+                    hirerActingAsDriver: checked,
+                    ...(checked
+                      ? {
+                          drvName: previous.custName,
+                          drvMobile: previous.custMobile,
+                          drvDob: previous.custDob,
+                          drvNationality: previous.custNationality,
+                          drvIdNumber: previous.custIdNumber,
+                          drvIdExpiry: previous.custIdExpiry,
+                          drvLicenseNumber: previous.custLicenseNumber,
+                          drvLicenseIssue: previous.custLicenseIssue,
+                          drvLicenseExpiry: previous.custLicenseExpiry,
+                          primaryDriverCustomerId: customerId || previous.primaryDriverCustomerId,
+                        }
+                      : {}),
+                  }))
+                }}
+              />
+              {details.hirerActingAsDriver ? (
+                <p className="text-muted text-sm">{t('contracts.form.hirerActingAsDriverHint')}</p>
+              ) : (
+                <FieldGrid cols={4}>
+                  <Input label={t('contracts.form.primaryDriverName')} {...text('drvName')} />
+                  <Input
+                    label={t('contracts.form.mobile')}
+                    type="tel"
+                    inputMode="tel"
+                    dir="ltr"
+                    {...text('drvMobile')}
+                  />
+                  {dateField('drvDob', t('contracts.form.dob'))}
+                  <Input label={t('contracts.form.nationality')} {...text('drvNationality')} />
+                  <Input label={t('contracts.form.idNumber')} dir="ltr" {...text('drvIdNumber')} />
+                  {dateField('drvIdExpiry', t('contracts.form.idExpiry'))}
+                  <Input
+                    label={t('contracts.form.licenseNumber')}
+                    dir="ltr"
+                    {...text('drvLicenseNumber')}
+                  />
+                  {dateField('drvLicenseIssue', t('contracts.form.licenseIssue'))}
+                  {dateField('drvLicenseExpiry', t('contracts.form.licenseExpiry'))}
+                  <Input label={t('contracts.form.licensePlace')} {...text('drvLicensePlace')} />
+                  <Input
+                    label={t('contracts.form.licenseCountry')}
+                    {...text('drvLicenseCountry')}
+                  />
+                  <Input
+                    label={t('contracts.form.licenseCategory')}
+                    {...text('drvLicenseCategory')}
+                  />
+                </FieldGrid>
+              )}
+
               <SubHeading>{t('contracts.form.additionalDriver')}</SubHeading>
-              <Check label={t('contracts.form.additionalDriverQuestion')} {...flag('addDriver')} />
-              {details.addDriver ? (
-                <>
-                  <FieldGrid cols={4}>
-                    <Input label={t('contracts.form.driverName')} {...text('addDriverName')} />
-                    <Input label={t('contracts.form.mobile')} type="tel" inputMode="tel" dir="ltr" {...text('addDriverMobile')} />
-                    <Input label={t('contracts.form.licenseNumber')} dir="ltr" {...text('addDriverLicense')} />
-                    {dateField('addDriverLicenseExpiry', t('contracts.form.licenseExpiry'))}
-                  </FieldGrid>
-                  {details.additionalDriverCustomerId ? (
-                    <Link
-                      className="text-brand w-fit text-sm font-medium hover:underline"
-                      to={`${appConfig.routes.customers}/${encodeURIComponent(details.additionalDriverCustomerId)}`}
-                      target="_blank"
-                      rel="noreferrer"
+              <Check
+                label={t('contracts.form.additionalDriverQuestion')}
+                checked={details.additionalDrivers.length > 0 || details.addDriver}
+                onChange={(checked) => {
+                  setDetails((previous) => {
+                    if (!checked) {
+                      return syncLegacyAdditionalDriverFields({
+                        ...previous,
+                        additionalDrivers: [],
+                        addDriver: false,
+                      })
+                    }
+                    if (previous.additionalDrivers.length) return previous
+                    const seed = previous.addDriverName.trim()
+                      ? {
+                          ...emptyAdditionalDriver(),
+                          customerId: previous.additionalDriverCustomerId,
+                          name: previous.addDriverName,
+                          mobile: previous.addDriverMobile,
+                          licenseNumber: previous.addDriverLicense,
+                          licenseExpiry: previous.addDriverLicenseExpiry,
+                        }
+                      : emptyAdditionalDriver()
+                    return syncLegacyAdditionalDriverFields({
+                      ...previous,
+                      additionalDrivers: [seed],
+                      addDriver: true,
+                    })
+                  })
+                }}
+              />
+              {details.additionalDrivers.length > 0 ? (
+                <div className="grid gap-4">
+                  {details.additionalDrivers.map((row, index) => (
+                    <div
+                      key={`additional-driver-${index}`}
+                      className="border-line grid gap-3 rounded-xl border p-3"
                     >
-                      {t('contracts.form.openCustomer')}
-                    </Link>
-                  ) : null}
-                </>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm font-medium">
+                          {t('contracts.form.additionalDriverN', { n: index + 1 })}
+                        </p>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          onClick={() => {
+                            setDetails((previous) =>
+                              syncLegacyAdditionalDriverFields({
+                                ...previous,
+                                additionalDrivers: previous.additionalDrivers.filter(
+                                  (_, rowIndex) => rowIndex !== index,
+                                ),
+                              }),
+                            )
+                          }}
+                        >
+                          {t('contracts.form.removeDriver')}
+                        </Button>
+                      </div>
+                      <FieldGrid cols={4}>
+                        <Input
+                          label={t('contracts.form.driverName')}
+                          value={row.name}
+                          onChange={(event) => {
+                            const value = event.target.value
+                            setDetails((previous) => {
+                              const nextRows = previous.additionalDrivers.map((item, rowIndex) =>
+                                rowIndex === index ? { ...item, name: value } : item,
+                              )
+                              return syncLegacyAdditionalDriverFields({
+                                ...previous,
+                                additionalDrivers: nextRows,
+                              })
+                            })
+                          }}
+                        />
+                        <Input
+                          label={t('contracts.form.mobile')}
+                          type="tel"
+                          inputMode="tel"
+                          dir="ltr"
+                          value={row.mobile}
+                          onChange={(event) => {
+                            const value = event.target.value
+                            setDetails((previous) => {
+                              const nextRows = previous.additionalDrivers.map((item, rowIndex) =>
+                                rowIndex === index ? { ...item, mobile: value } : item,
+                              )
+                              return syncLegacyAdditionalDriverFields({
+                                ...previous,
+                                additionalDrivers: nextRows,
+                              })
+                            })
+                          }}
+                        />
+                        <Input
+                          label={t('contracts.form.licenseNumber')}
+                          dir="ltr"
+                          value={row.licenseNumber}
+                          onChange={(event) => {
+                            const value = event.target.value
+                            setDetails((previous) => {
+                              const nextRows = previous.additionalDrivers.map((item, rowIndex) =>
+                                rowIndex === index ? { ...item, licenseNumber: value } : item,
+                              )
+                              return syncLegacyAdditionalDriverFields({
+                                ...previous,
+                                additionalDrivers: nextRows,
+                              })
+                            })
+                          }}
+                        />
+                        <Input
+                          label={t('contracts.form.licenseExpiry')}
+                          type="date"
+                          dir="ltr"
+                          value={row.licenseExpiry}
+                          onChange={(event) => {
+                            const value = event.target.value
+                            setDetails((previous) => {
+                              const nextRows = previous.additionalDrivers.map((item, rowIndex) =>
+                                rowIndex === index ? { ...item, licenseExpiry: value } : item,
+                              )
+                              return syncLegacyAdditionalDriverFields({
+                                ...previous,
+                                additionalDrivers: nextRows,
+                              })
+                            })
+                          }}
+                        />
+                      </FieldGrid>
+                      {row.customerId ? (
+                        <Link
+                          className="text-brand w-fit text-sm font-medium hover:underline"
+                          to={`${appConfig.routes.customers}/${encodeURIComponent(row.customerId)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {t('contracts.form.openCustomer')}
+                        </Link>
+                      ) : null}
+                    </div>
+                  ))}
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      setDetails((previous) =>
+                        syncLegacyAdditionalDriverFields({
+                          ...previous,
+                          additionalDrivers: [...previous.additionalDrivers, emptyAdditionalDriver()],
+                        }),
+                      )
+                    }}
+                  >
+                    {t('contracts.form.addAnotherDriver')}
+                  </Button>
+                </div>
               ) : null}
             </Section>
 

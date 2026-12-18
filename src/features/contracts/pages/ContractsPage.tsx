@@ -70,11 +70,10 @@ type ListScope = 'active' | 'trash'
 function exportCsv(
   rows: readonly Contract[],
   filename: string,
-  branchNameOf: (branchId: string) => string,
   labelOfType: (type: string) => string,
   labelOfStatus: (status: string) => string,
 ) {
-  const header = ['Contract', 'Customer', 'Type', 'Vehicle', 'Plate', 'Start', 'End', 'Status', 'Branch']
+  const header = ['Contract', 'Customer', 'Type', 'Vehicle', 'Plate', 'Start', 'End', 'Status']
   const lines = rows.map((row) =>
     [
       row.contractNumber,
@@ -85,7 +84,6 @@ function exportCsv(
       row.startsAt,
       row.endsAt,
       labelOfStatus(row.status),
-      branchNameOf(row.branchId),
     ]
       .map((cell) => `"${String(cell).replaceAll('"', '""')}"`)
       .join(','),
@@ -116,7 +114,6 @@ export function ContractsPage() {
   const { searchInput, setSearchInput, search, page, setPage } = useSearchPagination()
   const [status, setStatus] = useState('')
   const [type, setType] = useState('')
-  const [branchId, setBranchId] = useState('')
   const [plateInput, setPlateInput] = useState('')
   const plate = useDebouncedValue(plateInput, 300).trim()
   const [listScope, setListScope] = useState<ListScope>('active')
@@ -186,7 +183,6 @@ export function ContractsPage() {
       search: search || undefined,
       status: status || undefined,
       type: type || undefined,
-      branchId: branchId || undefined,
       plate: plate || undefined,
       deletedScope: listScope,
       organizationId: organizationScope.organizationId,
@@ -199,7 +195,6 @@ export function ContractsPage() {
     {
       search: search || undefined,
       type: type || undefined,
-      branchId: branchId || undefined,
       organizationId: organizationScope.organizationId,
     },
     { skip: organizationScope.needsOrganization || inTrash },
@@ -223,7 +218,7 @@ export function ContractsPage() {
   const customerPath = (id: string) => `${appConfig.routes.customers}/${encodeURIComponent(id)}`
   const vehiclePath = (id: string) => `${appConfig.routes.vehicles}/${encodeURIComponent(id)}`
   const zoneFor = (id: string) => branches.items.find((branch) => branch.id === id)?.timezone || 'UTC'
-  const hasFilters = Boolean(search || status || type || branchId || plate)
+  const hasFilters = Boolean(search || status || type || plate)
 
   const cellLink =
     'text-brand hover:text-brand-strong inline-block max-w-[8.5rem] truncate text-[11px] font-medium sm:max-w-[12rem] sm:text-xs md:max-w-[14rem] md:text-sm'
@@ -342,19 +337,6 @@ export function ContractsPage() {
       header: t('common.status'),
       className: 'whitespace-nowrap',
       cell: (row) => <StatusBadge value={row.status} options={options.statusOptions} />,
-    },
-    {
-      id: 'branch',
-      header: t('contracts.columns.branch'),
-      className: 'whitespace-nowrap',
-      cell: (row) => {
-        const name = branches.nameById.get(row.branchId) ?? row.branchId
-        return (
-          <span className={cellText} title={name}>
-            {name}
-          </span>
-        )
-      },
     },
     {
       id: 'actions',
@@ -543,7 +525,6 @@ export function ContractsPage() {
                 exportCsv(
                   query.data?.items ?? [],
                   `contracts-${inTrash ? 'trash-' : ''}${new Date().toISOString().slice(0, 10)}.csv`,
-                  (id) => branches.nameById.get(id) ?? id,
                   (value) => options.labelOf(options.typeOptions, value),
                   (value) => options.labelOf(options.statusOptions, value),
                 )
@@ -597,17 +578,6 @@ export function ContractsPage() {
             onChange={onFilter(setStatus)}
             options={[{ value: '', label: t('contracts.filters.allStatuses') }, ...options.statusOptions]}
           />
-          {branches.allowed ? (
-            <FilterDropdown
-              aria-label={t('contracts.columns.branch')}
-              value={branchId}
-              onChange={onFilter(setBranchId)}
-              options={[
-                { value: '', label: t('contracts.filters.allBranches') },
-                ...branches.items.map((branch) => ({ value: branch.id, label: branch.name })),
-              ]}
-            />
-          ) : null}
           <input
             value={plateInput}
             onChange={(event) => setPlateInput(event.target.value)}

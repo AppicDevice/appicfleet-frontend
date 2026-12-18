@@ -1,5 +1,9 @@
 import { resolveAddonFeeString } from '@/features/addons/utils/addonPeriodFee'
-import { toNumber, type RentalPeriod } from '@/features/contracts/utils/contractPricing'
+import {
+  extensionPeriodMultiplier,
+  toNumber,
+  type RentalPeriod,
+} from '@/features/contracts/utils/contractPricing'
 
 type CustomAddonRow = {
   enabled?: boolean
@@ -26,16 +30,17 @@ type CatalogHints = {
 /**
  * Recurring add-on / protection totals for an extension window.
  * Prefers catalog fees for the selected rental period; falls back to fees stored on the contract.
+ * Period fees are pro-rated by calendar days (monthly ÷30, weekly ÷7, daily × days).
  * Skips one-time delivery/address fees. VAT is applied by the caller on the combined total.
  */
 export function extensionAddonsTotalFromDetails(
   details: Record<string, unknown> | undefined,
-  units: number,
+  calendarDays: number,
   period: RentalPeriod,
   catalog?: CatalogHints,
 ): number {
   if (!details) return 0
-  const billUnits = Math.max(1, units)
+  const billUnits = extensionPeriodMultiplier(calendarDays, period)
 
   const babyCatalog = catalog?.babySeats
     ? resolveAddonFeeString(catalog.babySeats, period)

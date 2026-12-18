@@ -19,6 +19,37 @@ export function periodUnits(days: number, period: RentalPeriod): number {
   return days
 }
 
+/** Day divisor for pro-rata extensions (weekly ÷7, monthly ÷30). */
+export function periodDayBasis(period: RentalPeriod): number {
+  if (period === 'weekly') return 7
+  if (period === 'monthly') return 30
+  return 1
+}
+
+/**
+ * Extension rental from a period unit price × calendar days.
+ * Matches backend allocateMoneyByDays (integer cents, remainder on first days).
+ * Daily: rate × days. Weekly/monthly: rate ÷ 7|30 × days.
+ */
+export function extensionRentalAmount(rate: number, calendarDays: number, period: RentalPeriod): number {
+  const days = Math.max(1, calendarDays)
+  if (!(rate > 0) || !Number.isFinite(rate)) return 0
+  if (period === 'daily') return rate * days
+  const divisor = periodDayBasis(period)
+  const cents = Math.round(rate * 100)
+  const base = Math.floor(cents / divisor)
+  const remainder = cents % divisor
+  const extra = Math.min(days, remainder)
+  return (base * days + extra) / 100
+}
+
+/** Multiplier to apply a period fee across an extension window (fee × result). */
+export function extensionPeriodMultiplier(calendarDays: number, period: RentalPeriod): number {
+  const days = Math.max(1, calendarDays)
+  if (period === 'daily') return days
+  return days / periodDayBasis(period)
+}
+
 type VatFlags = {
   addVat: boolean
   /** When true, `amount` is VAT-inclusive (gross). */

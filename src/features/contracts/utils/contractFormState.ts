@@ -1,7 +1,19 @@
+import {
+  emptyAdditionalDriver,
+  hydrateAdditionalDrivers,
+  legacyAdditionalDriversFromDetails,
+  type AdditionalDriverRow,
+} from '@/features/contracts/utils/contractDrivers'
+
+export type { AdditionalDriverRow }
+
 /**
  * Extra contract fields captured by the form.
  * Flat on purpose: every key maps to exactly one control, so the dialog can bind them with
  * `text('key')` / `flag('key')` helpers. Sent to the API as `details`.
+ *
+ * Hirer = billing customer (cust*). Primary driver may be the hirer (hirerActingAsDriver)
+ * or a separate person (drv* / primaryDriverCustomerId). Additional drivers are a list.
  */
 export type ContractDetails = {
     // Tax report
@@ -14,7 +26,7 @@ export type ContractDetails = {
     tradeLicenseNumber: string
     tradeLicenseExpiry: string
 
-    // Customer / driver
+    // Hirer (billing customer) — personal + ID; licence used when hirerActingAsDriver
     custName: string
     custMobile: string
     custEmail: string
@@ -31,6 +43,27 @@ export type ContractDetails = {
     customerKind: string
     vatNumber: string
     residency: string
+
+    /** When true (default), hirer is also the primary authorized driver. */
+    hirerActingAsDriver: boolean
+    /** Separate primary driver customer FK when hirer is not driving. */
+    primaryDriverCustomerId: string
+    drvName: string
+    drvMobile: string
+    drvEmail: string
+    drvDob: string
+    drvNationality: string
+    drvIdType: string
+    drvIdNumber: string
+    drvIdExpiry: string
+    drvIdIssueDate: string
+    drvIdIssuePlace: string
+    drvLicenseNumber: string
+    drvLicenseIssue: string
+    drvLicenseExpiry: string
+    drvLicenseCountry: string
+    drvLicensePlace: string
+    drvLicenseCategory: string
   
     // Staff / source
     chauffeur: boolean
@@ -45,7 +78,8 @@ export type ContractDetails = {
     salesAgentName: string
     rentalType: string
   
-    // Additional driver (saved as a customer with customerType=driver)
+    // Additional drivers (multi). Legacy addDriver* kept in sync with [0].
+    additionalDrivers: AdditionalDriverRow[]
     addDriver: boolean
     addDriverName: string
     addDriverMobile: string
@@ -123,6 +157,24 @@ export type ContractDetails = {
     customerKind: 'individual',
     vatNumber: '',
     residency: 'residential',
+    hirerActingAsDriver: true,
+    primaryDriverCustomerId: '',
+    drvName: '',
+    drvMobile: '',
+    drvEmail: '',
+    drvDob: '',
+    drvNationality: '',
+    drvIdType: '',
+    drvIdNumber: '',
+    drvIdExpiry: '',
+    drvIdIssueDate: '',
+    drvIdIssuePlace: '',
+    drvLicenseNumber: '',
+    drvLicenseIssue: '',
+    drvLicenseExpiry: '',
+    drvLicenseCountry: '',
+    drvLicensePlace: '',
+    drvLicenseCategory: '',
     chauffeur: false,
     staffDriver: '',
     staffDriverEmployeeId: '',
@@ -132,6 +184,7 @@ export type ContractDetails = {
     salesAgentEmployeeId: '',
     salesAgentName: '',
     rentalType: '',
+    additionalDrivers: [],
     addDriver: false,
     addDriverName: '',
     addDriverMobile: '',
@@ -206,14 +259,26 @@ export type ContractDetails = {
         next.customAddons = hydrateCustomAddons(value)
       } else if (key === 'protectionFees') {
         next.protectionFees = hydrateProtectionFees(value)
+      } else if (key === 'additionalDrivers') {
+        next.additionalDrivers = hydrateAdditionalDrivers(value)
       } else if (Array.isArray(base[key])) {
         if (Array.isArray(value)) next[key] = value.filter((item) => typeof item === 'string')
       } else if (value !== null && value !== undefined && typeof value === typeof base[key]) {
         next[key] = value
       }
     }
-    return next as ContractDetails
+    const hydrated = next as ContractDetails
+    if (!hydrated.additionalDrivers.length) {
+      hydrated.additionalDrivers = legacyAdditionalDriversFromDetails(hydrated)
+    }
+    // Older contracts had no flag — treat as hirer driving unless a separate primary was stored.
+    if (saved.hirerActingAsDriver === undefined && String(saved.drvName ?? '').trim()) {
+      hydrated.hirerActingAsDriver = false
+    }
+    return hydrated
   }
+
+  export { emptyAdditionalDriver }
   
   /** File-field keys mapped to document categories when uploading contract attachments. */
   export const fileKeys = {
