@@ -805,6 +805,10 @@ export function ContractDetailsPage() {
             handoverMileageKm={contract.handover?.mileageKm}
             handoverFuelPercent={contract.handover?.fuelPercent}
             currency={String(contract.currency || 'AED')}
+            contractNumber={contract.contractNumber}
+            contractStartsAt={contract.startsAt}
+            contractEndsAt={contract.endsAt}
+            contractDetails={contract.details as Record<string, unknown> | undefined}
             availableTo={
               contract.assignments.find((assignment) => assignment.status === 'active')?.endsAt ??
               contract.endsAt

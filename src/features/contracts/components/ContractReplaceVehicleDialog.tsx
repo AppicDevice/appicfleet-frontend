@@ -14,8 +14,19 @@ import { Modal } from '@/components/ui/Modal'
 import { FuelIcon, GaugeIcon } from '@/components/ui/icons'
 import { API_MAX_PAGE_SIZE } from '@/config/constants'
 import { useGetVehiclesQuery } from '@/features/vehicles/api/vehiclesApi'
+import {
+  money,
+  previewReplacementBilling,
+  resolveOriginalRentalFromDetails,
+  toNumber,
+  type AdditionalCalcType,
+  type ReplacementBillingMethod,
+} from '@/features/contracts/utils/replacementBilling'
+import type { RentalPeriod } from '@/features/contracts/utils/contractPricing'
 import { useTranslation, type MessageKey } from '@/i18n'
 import { cn } from '@/utils/cn'
+
+const MS_PER_DAY_LOCAL = 24 * 60 * 60 * 1000
 
 const OTHER_CHARGE_TYPES = [
   'fuel',
@@ -48,6 +59,12 @@ export type ReplaceVehicleSubmitBody = {
   otherChargeType?: string
   otherChargeAmount?: string
   otherCharges?: ReplaceOtherCharge[]
+  billingMethod: 'adjust_amount' | 'additional_amount' | 'recalculate'
+  additionalCalcType?: 'fixed' | 'daily' | 'weekly' | 'monthly'
+  additionalAmount?: string
+  replacementUnitRate?: string
+  expectedReturnAt?: string
+  replacementBillingReason?: string
 }
 
 type OtherChargeRow = {
@@ -77,6 +94,11 @@ type ContractReplaceVehicleDialogProps = {
   /** Remaining assignment window — used to list only vehicles free for that period. */
   availableFrom?: string
   availableTo?: string
+  /** Contract context for billing preview. */
+  contractNumber?: string
+  contractStartsAt?: string
+  contractEndsAt?: string
+  contractDetails?: Record<string, unknown>
   onClose: () => void
   onSubmit: (body: ReplaceVehicleSubmitBody) => void
 }
@@ -239,6 +261,10 @@ export function ContractReplaceVehicleDialog({
   currency = 'AED',
   availableFrom,
   availableTo,
+  contractNumber,
+  contractStartsAt,
+  contractEndsAt,
+  contractDetails,
   onClose,
   onSubmit,
 }: ContractReplaceVehicleDialogProps) {
@@ -254,6 +280,12 @@ export function ContractReplaceVehicleDialog({
   const [hasDamage, setHasDamage] = useState(false)
   const [damageNotes, setDamageNotes] = useState('')
   const [otherCharges, setOtherCharges] = useState<OtherChargeRow[]>([createOtherChargeRow()])
+  const [billingMethod, setBillingMethod] = useState<ReplacementBillingMethod>('adjust_amount')
+  const [additionalCalcType, setAdditionalCalcType] = useState<AdditionalCalcType>('fixed')
+  const [additionalAmount, setAdditionalAmount] = useState('')
+  const [replacementUnitRate, setReplacementUnitRate] = useState('')
+  const [expectedReturnLocal, setExpectedReturnLocal] = useState('')
+  const [billingReason, setBillingReason] = useState('')
   const [formError, setFormError] = useState<string>()
   const otherTypeListId = 'replacement-other-charge-types'
   // Freeze "from now" when the dialog opens so the query key stays stable while open.
@@ -320,8 +352,61 @@ export function ContractReplaceVehicleDialog({
     setHasDamage(false)
     setDamageNotes('')
     setOtherCharges([createOtherChargeRow()])
+    setBillingMethod('adjust_amount')
+    setAdditionalCalcType('fixed')
+    setAdditionalAmount('')
+    setReplacementUnitRate(String(contractDetails?.dailyRate ?? ''))
+    setExpectedReturnLocal('')
+    setBillingReason('')
     setFormError(undefined)
-  }, [open, handoverMileageKm, handoverFuelPercent])
+  }, [open, handoverMileageKm, handoverFuelPercent, contractDetails?.dailyRate])
+
+  const rentalPeriod = useMemo<RentalPeriod>(() => {
+    const raw = String(contractDetails?.rentalPeriod ?? 'daily').toLowerCase()
+    if (raw === 'weekly' || raw === 'monthly') return raw
+    return 'daily'
+  }, [contractDetails?.rentalPeriod])
+
+  const billingPreview = useMemo(() => {
+    if (!contractStartsAt || !contractEndsAt) return null
+    const occurredAt = new Date().toISOString()
+    const totalDays = Math.max(
+      1,
+      Math.ceil((Date.parse(contractEndsAt) - Date.parse(contractStartsAt)) / MS_PER_DAY_LOCAL),
+    )
+    const original = resolveOriginalRentalFromDetails(contractDetails, totalDays, rentalPeriod)
+    const otherTotal = otherCharges.reduce((sum, row) => {
+      const amount = toNumber(row.amount)
+      return sum + (row.type.trim() && amount > 0 ? amount : 0)
+    }, 0)
+    return previewReplacementBilling({
+      billingMethod,
+      contractStartsAt,
+      contractEndsAt: availableTo || contractEndsAt,
+      occurredAt,
+      originalRentalAmount: original,
+      originalUnitRate: toNumber(String(contractDetails?.dailyRate ?? '0')),
+      rentalPeriod,
+      replacementUnitRate: toNumber(replacementUnitRate || String(contractDetails?.dailyRate ?? '0')),
+      additionalCalcType,
+      additionalAmount: toNumber(additionalAmount),
+      addVat: contractDetails?.addVat === true || contractDetails?.addVat === 'true',
+      amountContainsVat:
+        contractDetails?.amountContainsVat === true || contractDetails?.amountContainsVat === 'true',
+      otherChargesTotal: otherTotal,
+    })
+  }, [
+    contractStartsAt,
+    contractEndsAt,
+    availableTo,
+    contractDetails,
+    rentalPeriod,
+    billingMethod,
+    additionalCalcType,
+    additionalAmount,
+    replacementUnitRate,
+    otherCharges,
+  ])
 
   return (
     <Modal
@@ -329,7 +414,7 @@ export function ContractReplaceVehicleDialog({
       title={t('contracts.form.replacementTitle')}
       description={t('contracts.form.replacementSubtitle')}
       onClose={resetAndClose}
-      size="medium"
+      size="wide"
       footer={
         <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="secondary" onClick={resetAndClose}>
@@ -384,6 +469,29 @@ export function ContractReplaceVehicleDialog({
             return
           }
 
+          if (billingMethod === 'additional_amount') {
+            if (!additionalAmount.trim() || !/^\d+(\.\d{1,2})?$/.test(additionalAmount) || Number(additionalAmount) <= 0) {
+              setFormError(t('contracts.form.replacementBillingAdditionalRequired'))
+              return
+            }
+          }
+          if (billingMethod === 'recalculate') {
+            if (
+              replacementUnitRate.trim() &&
+              (!/^\d+(\.\d{1,2})?$/.test(replacementUnitRate) || Number(replacementUnitRate) < 0)
+            ) {
+              setFormError(t('contracts.form.replacementBillingRateInvalid'))
+              return
+            }
+          }
+          if (replaceKind === 'temporary' && expectedReturnLocal) {
+            const expectedMs = Date.parse(expectedReturnLocal)
+            if (!Number.isFinite(expectedMs) || expectedMs <= Date.now()) {
+              setFormError(t('contracts.form.replacementExpectedReturnInvalid'))
+              return
+            }
+          }
+
           const filledOtherCharges = otherCharges
             .map((row) => ({
               type: row.type.trim(),
@@ -407,6 +515,7 @@ export function ContractReplaceVehicleDialog({
             .map((row) => `${row.type}: ${row.amount} ${currency}`)
             .join('; ')
           const reason =
+            billingReason.trim() ||
             damageNotes.trim() ||
             (otherSummary
               ? `Replacement other charge: ${otherSummary}`
@@ -422,6 +531,20 @@ export function ContractReplaceVehicleDialog({
             newFuelPercent: nextFuel,
             previousMileageKm: previousKm,
             previousFuelPercent: previousFuel,
+            billingMethod,
+            ...(billingMethod === 'additional_amount'
+              ? {
+                  additionalCalcType,
+                  additionalAmount: money(toNumber(additionalAmount)),
+                }
+              : {}),
+            ...(billingMethod === 'recalculate' && replacementUnitRate.trim()
+              ? { replacementUnitRate: money(toNumber(replacementUnitRate)) }
+              : {}),
+            ...(replaceKind === 'temporary' && expectedReturnLocal
+              ? { expectedReturnAt: new Date(expectedReturnLocal).toISOString() }
+              : {}),
+            ...(billingReason.trim() ? { replacementBillingReason: billingReason.trim() } : {}),
             ...(hasDamage && damageNotes.trim()
               ? { previousDamageNotes: damageNotes.trim() }
               : {}),
@@ -651,7 +774,198 @@ export function ContractReplaceVehicleDialog({
             </div>
           </div>
         </section>
+
+        <section className="border-brand/20 bg-brand/5 grid gap-3 rounded-2xl border p-4">
+          <h3 className="text-ink text-sm font-semibold">
+            {t('contracts.form.replacementBillingTitle')}
+          </h3>
+          <p className="text-muted text-xs">{t('contracts.form.replacementBillingHint')}</p>
+
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <ReadonlyFact
+              label={t('contracts.form.replacementBillingContractNumber')}
+              value={contractNumber || '—'}
+            />
+            <ReadonlyFact
+              label={t('contracts.form.replacementBillingOriginalVehicle')}
+              value={currentVehicleLabel}
+            />
+            <ReadonlyFact
+              label={t('contracts.form.replacementBillingOriginalAmount')}
+              value={
+                billingPreview
+                  ? `${money(resolveOriginalRentalFromDetails(contractDetails, billingPreview.totalDays, rentalPeriod))} ${currency}`
+                  : '—'
+              }
+            />
+            {billingPreview ? (
+              <>
+                <ReadonlyFact
+                  label={t('contracts.form.replacementBillingDuration')}
+                  value={`${billingPreview.totalDays}`}
+                />
+                <ReadonlyFact
+                  label={t('contracts.form.replacementBillingUsedDays')}
+                  value={`${billingPreview.previousDays}`}
+                />
+                <ReadonlyFact
+                  label={t('contracts.form.replacementBillingRemainingDays')}
+                  value={`${billingPreview.remainingDays}`}
+                />
+              </>
+            ) : null}
+          </div>
+
+          <Select
+            label={t('contracts.form.replacementBillingMethod')}
+            value={billingMethod}
+            onChange={(event) => setBillingMethod(event.target.value as ReplacementBillingMethod)}
+            options={[
+              { value: 'adjust_amount', label: t('contracts.form.replacementBillingAdjust') },
+              { value: 'additional_amount', label: t('contracts.form.replacementBillingAdditional') },
+              { value: 'recalculate', label: t('contracts.form.replacementBillingRecalculate') },
+            ]}
+            required
+          />
+
+          {billingMethod === 'additional_amount' ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Select
+                label={t('contracts.form.replacementBillingCalcType')}
+                value={additionalCalcType}
+                onChange={(event) => setAdditionalCalcType(event.target.value as AdditionalCalcType)}
+                options={[
+                  { value: 'fixed', label: t('contracts.form.replacementBillingCalcFixed') },
+                  { value: 'daily', label: t('contracts.form.replacementBillingCalcDaily') },
+                  { value: 'weekly', label: t('contracts.form.replacementBillingCalcWeekly') },
+                  { value: 'monthly', label: t('contracts.form.replacementBillingCalcMonthly') },
+                ]}
+              />
+              <Input
+                label={t('contracts.form.replacementBillingAdditionalAmount', { currency })}
+                value={additionalAmount}
+                onChange={(event) => setAdditionalAmount(event.target.value)}
+                numeric="decimal"
+                placeholder="0.00"
+                required
+                dir="ltr"
+              />
+            </div>
+          ) : null}
+
+          {billingMethod === 'recalculate' ? (
+            <Input
+              label={t('contracts.form.replacementBillingReplacementRate', { currency })}
+              value={replacementUnitRate}
+              onChange={(event) => setReplacementUnitRate(event.target.value)}
+              numeric="decimal"
+              placeholder="0.00"
+              dir="ltr"
+            />
+          ) : null}
+
+          {replaceKind === 'temporary' ? (
+            <Input
+              label={t('contracts.form.replacementExpectedReturn')}
+              type="datetime-local"
+              value={expectedReturnLocal}
+              onChange={(event) => setExpectedReturnLocal(event.target.value)}
+              dir="ltr"
+            />
+          ) : null}
+
+          <Input
+            label={t('contracts.form.replacementBillingReason')}
+            value={billingReason}
+            onChange={(event) => setBillingReason(event.target.value)}
+          />
+
+          {billingPreview ? (
+            <div className="border-line bg-canvas/50 grid gap-1.5 rounded-xl border p-3 text-sm">
+              <p className="text-ink font-medium">{t('contracts.form.replacementBillingSummary')}</p>
+              <SummaryRow
+                label={t('contracts.form.replacementBillingOriginalAmount')}
+                value={`${money(resolveOriginalRentalFromDetails(contractDetails, billingPreview.totalDays, rentalPeriod))} ${currency}`}
+              />
+              <SummaryRow
+                label={t('contracts.form.replacementBillingPreviousAlloc')}
+                value={`${money(billingPreview.previousAllocation)} ${currency}`}
+              />
+              <SummaryRow
+                label={t('contracts.form.replacementBillingReplacementAlloc')}
+                value={`${money(billingPreview.replacementAllocation)} ${currency}`}
+              />
+              <SummaryRow
+                label={t('contracts.form.replacementBillingRevised')}
+                value={`${money(billingPreview.revisedRental)} ${currency}`}
+              />
+              {billingMethod !== 'adjust_amount' ? (
+                <SummaryRow
+                  label={t('contracts.form.replacementBillingAdditionalLine')}
+                  value={`${money(billingPreview.additionalRental)} ${currency}`}
+                />
+              ) : null}
+              {billingPreview.creditAmount > 0 ? (
+                <SummaryRow
+                  label={t('contracts.form.replacementBillingCredit')}
+                  value={`${money(billingPreview.creditAmount)} ${currency}`}
+                />
+              ) : null}
+              {billingPreview.otherChargesTotal > 0 ? (
+                <SummaryRow
+                  label={t('contracts.form.replacementOther')}
+                  value={`${money(billingPreview.otherChargesTotal)} ${currency}`}
+                />
+              ) : null}
+              {billingPreview.vatOnDelta > 0 ? (
+                <SummaryRow
+                  label={t('contracts.form.vatLine')}
+                  value={`${money(billingPreview.vatOnDelta)} ${currency}`}
+                />
+              ) : null}
+              {billingPreview.newInvoiceAmount > 0 ? (
+                <SummaryRow
+                  label={t('contracts.form.replacementBillingNewInvoice')}
+                  value={`${money(billingPreview.newInvoiceAmount)} ${currency}`}
+                  strong
+                />
+              ) : (
+                <p className="text-muted text-xs">{t('contracts.form.replacementBillingNoNewInvoice')}</p>
+              )}
+            </div>
+          ) : null}
+        </section>
       </form>
     </Modal>
+  )
+}
+
+function ReadonlyFact({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="grid gap-0.5">
+      <span className="text-muted text-xs">{label}</span>
+      <span className="text-ink text-sm font-medium" dir="ltr">
+        {value}
+      </span>
+    </div>
+  )
+}
+
+function SummaryRow({
+  label,
+  value,
+  strong,
+}: {
+  label: string
+  value: string
+  strong?: boolean
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-muted">{label}</span>
+      <span className={cn('tabular-nums', strong ? 'text-ink font-semibold' : 'text-ink')} dir="ltr">
+        {value}
+      </span>
+    </div>
   )
 }

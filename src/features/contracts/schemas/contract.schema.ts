@@ -205,6 +205,10 @@ export const contractDetailSchema = contractSchema.extend({
     reason: z.string(),
     status: z.string(),
     occurredAt: z.string().optional(),
+    replacementKind: z.string().optional(),
+    billingMethod: z.string().optional(),
+    billingSnapshot: z.record(z.string(), z.unknown()).optional(),
+    expectedReturnAt: z.string().optional(),
   })),
   amendments: z.array(z.object({
     id: z.string(),
