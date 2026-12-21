@@ -192,6 +192,7 @@ export function Input({
 type SelectOption = {
   value: string
   label: string
+  disabled?: boolean
 }
 
 type SelectProps = Omit<ComponentProps<'select'>, 'children'> & {
@@ -222,7 +223,7 @@ export function Select({ label, error, options, id, className, ...props }: Selec
           {...props}
         >
           {options.map((option) => (
-            <option key={option.value} value={option.value}>
+            <option key={option.value} value={option.value} disabled={option.disabled}>
               {option.label}
             </option>
           ))}

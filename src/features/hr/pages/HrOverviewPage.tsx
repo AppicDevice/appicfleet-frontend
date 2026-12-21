@@ -1,11 +1,14 @@
 import { Link } from 'react-router'
 import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
+import { buttonClassName } from '@/components/ui/buttonStyles'
 import { appConfig } from '@/config/app.config'
 import { KpiCard } from '@/features/reports/components/KpiCard'
 import { useGetHrSummaryQuery } from '@/features/hr/api/hrApi'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
+
+const secondaryLink = buttonClassName({ variant: 'secondary' })
 
 export function HrOverviewPage() {
   const { t } = useTranslation()
@@ -14,21 +17,50 @@ export function HrOverviewPage() {
 
   return (
     <>
-      <PageHeader title={t('hr.overview.title')} description={t('hr.overview.description')} />
-      <div className="flex flex-wrap gap-3 text-sm">
-        <Link className="text-accent hover:underline" to={appConfig.routes.hrEmployees}>
-          {t('hr.nav.employees')}
-        </Link>
-        <Link className="text-accent hover:underline" to={appConfig.routes.hrDepartments}>
-          {t('hr.nav.departments')}
-        </Link>
-        <Link className="text-accent hover:underline" to={appConfig.routes.hrPositions}>
-          {t('hr.nav.positions')}
-        </Link>
-        <Link className="text-accent hover:underline" to={appConfig.routes.hrDocumentExpiry}>
-          {t('hr.nav.documentExpiry')}
-        </Link>
-      </div>
+      <PageHeader
+        title={t('hr.overview.title')}
+        description={t('hr.overview.description')}
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Link className={buttonClassName()} to={appConfig.routes.hrEmployees}>
+              {t('hr.nav.employees')}
+            </Link>
+            <Link className={secondaryLink} to={appConfig.routes.hrDepartments}>
+              {t('hr.nav.departments')}
+            </Link>
+            <Link className={secondaryLink} to={appConfig.routes.hrPositions}>
+              {t('hr.nav.positions')}
+            </Link>
+            <Link className={secondaryLink} to={appConfig.routes.hrDocumentExpiry}>
+              {t('hr.nav.documentExpiry')}
+            </Link>
+            <Link className={secondaryLink} to={appConfig.routes.hrCommission}>
+              {t('hr.nav.commission')}
+            </Link>
+            <Link className={secondaryLink} to={appConfig.routes.hrRecoveries}>
+              {t('hr.nav.recoveries')}
+            </Link>
+            <Link className={secondaryLink} to={appConfig.routes.hrEncashments}>
+              {t('hr.nav.encashments')}
+            </Link>
+            <Link className={secondaryLink} to={appConfig.routes.hrAdvances}>
+              {t('hr.nav.advances')}
+            </Link>
+            <Link className={secondaryLink} to={appConfig.routes.hrSettlements}>
+              {t('hr.nav.settlements')}
+            </Link>
+            <Link className={secondaryLink} to={appConfig.routes.hrPayrollLocks}>
+              {t('hr.nav.payrollLocks')}
+            </Link>
+            <Link className={secondaryLink} to={appConfig.routes.payroll}>
+              {t('navigation.payroll')}
+            </Link>
+            <Link className={secondaryLink} to={appConfig.routes.workforce}>
+              {t('navigation.workforce')}
+            </Link>
+          </div>
+        }
+      />
       <QueryState
         data={query.data}
         isLoading={query.isLoading}

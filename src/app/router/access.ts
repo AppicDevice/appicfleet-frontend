@@ -105,6 +105,18 @@ export const PERMISSIONS = {
   debitNoteView: 'debit_note.view',
   debitNoteCreate: 'debit_note.create',
   debitNotePost: 'debit_note.post',
+  financialAdjustmentView: 'financial_adjustments.view',
+  financialAdjustmentCreate: 'financial_adjustments.create',
+  financialAdjustmentEditDraft: 'financial_adjustments.edit_draft',
+  financialAdjustmentSubmit: 'financial_adjustments.submit',
+  financialAdjustmentApprove: 'financial_adjustments.approve',
+  financialAdjustmentReject: 'financial_adjustments.reject',
+  financialAdjustmentIssue: 'financial_adjustments.issue',
+  financialAdjustmentPost: 'financial_adjustments.post',
+  financialAdjustmentAllocate: 'financial_adjustments.allocate',
+  financialAdjustmentRefund: 'financial_adjustments.refund',
+  financialAdjustmentViewAudit: 'financial_adjustments.view_audit',
+  financialAdjustmentManageSettings: 'financial_adjustments.manage_settings',
   depositView: 'deposit.view',
   depositCreate: 'deposit.create',
   depositApply: 'deposit.apply',
@@ -223,6 +235,16 @@ export const PERMISSIONS = {
   hrEmployeeDocumentManage: 'hr.employee.document.manage',
   hrEmployeeStatusManage: 'hr.employee.status.manage',
   hrEmployeeTransferManage: 'hr.employee.transfer.manage',
+  hrCommissionView: 'hr.commission.view',
+  hrCommissionManage: 'hr.commission.manage',
+  hrCommissionApprove: 'hr.commission.approve',
+  hrRecoveryView: 'hr.recovery.view',
+  hrRecoveryManage: 'hr.recovery.manage',
+  hrRecoveryApprove: 'hr.recovery.approve',
+  hrSettlementView: 'hr.settlement.view',
+  hrSettlementManage: 'hr.settlement.manage',
+  hrSettlementApprove: 'hr.settlement.approve',
+  hrEncashmentManage: 'hr.encashment.manage',
   payrollView: 'payroll.view',
   payrollCreate: 'payroll.create',
   payrollCalculate: 'payroll.calculate',
@@ -362,6 +384,7 @@ export const bankingPermissions = [PERMISSIONS.bankingView] as const
 export const receiptPermissions = [PERMISSIONS.receiptView] as const
 export const creditNotePermissions = [PERMISSIONS.creditNoteView] as const
 export const debitNotePermissions = [PERMISSIONS.debitNoteView] as const
+export const financialAdjustmentPermissions = [PERMISSIONS.financialAdjustmentView] as const
 export const depositPermissions = [PERMISSIONS.depositView] as const
 export const procurementDirectoryRoles = vehicleDirectoryRoles
 export const vendorPermissions = [PERMISSIONS.vendorView] as const
@@ -405,6 +428,10 @@ export const hrEmployeePermissions = [PERMISSIONS.hrEmployeeView] as const
 export const hrDepartmentPermissions = [PERMISSIONS.hrDepartmentView] as const
 export const hrPositionPermissions = [PERMISSIONS.hrPositionView] as const
 export const hrDocumentPermissions = [PERMISSIONS.hrEmployeeDocumentView] as const
+export const hrCommissionPermissions = [PERMISSIONS.hrCommissionView] as const
+export const hrRecoveryPermissions = [PERMISSIONS.hrRecoveryView] as const
+export const hrSettlementPermissions = [PERMISSIONS.hrSettlementView] as const
+export const hrEncashmentPermissions = [PERMISSIONS.leaveView] as const
 export const hrDirectoryRoles = ['admin', 'org_admin', 'super_admin', 'manager', 'branch_manager'] as const
 export const payrollViewPermissions = [PERMISSIONS.payrollView] as const
 export const payrollCompensationPermissions = [PERMISSIONS.payrollCompensationView] as const

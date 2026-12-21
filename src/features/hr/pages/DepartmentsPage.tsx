@@ -4,7 +4,8 @@ import { SearchField } from '@/components/common/SearchField'
 import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
-import { Modal } from '@/components/ui/Modal'
+import { Input, Select } from '@/components/ui/Input'
+import { Modal, ModalActions } from '@/components/ui/Modal'
 import { Pagination } from '@/components/ui/Pagination'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/Table'
@@ -104,49 +105,38 @@ export function DepartmentsPage() {
           </div>
         )}
       </QueryState>
-      <Modal open={open} onClose={() => setOpen(false)} title={t('hr.departments.createTitle')}>
-        <form className="grid gap-4" onSubmit={onSubmit}>
-          <label className="grid gap-1 text-sm">
-            <span className="font-medium">{t('hr.fields.legalEntity')}</span>
-            <select
-              className="border-line rounded-md border px-3 py-2"
-              {...form.register('legalEntityId', { required: true })}
-            >
-              <option value="">{t('common.none')}</option>
-              {legalEntities.options.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="grid gap-1 text-sm">
-            <span className="font-medium">{t('common.name')}</span>
-            <input
-              className="border-line rounded-md border px-3 py-2"
-              {...form.register('name', { required: true })}
-            />
-          </label>
-          <label className="grid gap-1 text-sm">
-            <span className="font-medium">{t('common.code')}</span>
-            <input
-              className="border-line rounded-md border px-3 py-2"
-              {...form.register('code', { required: true })}
-            />
-          </label>
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        title={t('hr.departments.createTitle')}
+        description={t('hr.departments.description')}
+        size="medium"
+      >
+        <form className="grid gap-3" onSubmit={onSubmit}>
+          <Select
+            label={t('hr.fields.legalEntity')}
+            required
+            options={[
+              { value: '', label: t('common.none') },
+              ...legalEntities.options,
+            ]}
+            {...form.register('legalEntityId', { required: true })}
+          />
+          <Input label={t('common.name')} required {...form.register('name', { required: true })} />
+          <Input label={t('common.code')} required {...form.register('code', { required: true })} />
           {form.formState.errors.root ? (
             <p role="alert" className="text-danger text-sm">
               {form.formState.errors.root.message}
             </p>
           ) : null}
-          <div className="flex justify-end gap-2">
+          <ModalActions>
             <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
               {t('common.cancel')}
             </Button>
             <Button type="submit" loading={state.isLoading}>
               {t('hr.departments.create')}
             </Button>
-          </div>
+          </ModalActions>
         </form>
       </Modal>
     </>

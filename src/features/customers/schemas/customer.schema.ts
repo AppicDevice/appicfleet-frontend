@@ -104,6 +104,7 @@ export const customerCreditSchema = z.object({
   exposure: z.string(),
   available: z.string().nullable(),
   currency: z.string(),
+  availableCreditBalance: z.string().optional(),
 })
 export type CustomerCredit = z.infer<typeof customerCreditSchema>
 

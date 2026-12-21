@@ -1,4 +1,4 @@
-import { useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { PERMISSIONS, financeDirectoryRoles } from '@/app/router/access'
 import { useAppSelector } from '@/app/hooks'
 import { QueryState } from '@/components/feedback/QueryState'
@@ -52,10 +52,38 @@ export function DebitNoteDetailsPage() {
               </div>
             }
           />
-          <StatusBadge value={note.status} options={options.docStatusOptions} />
-          <p dir="ltr">
-            {note.currency} {note.totalAmount}
-          </p>
+          <div className="grid gap-4 md:grid-cols-3">
+            <div>
+              <p className="text-muted text-sm">{t('common.status')}</p>
+              <StatusBadge value={note.status} options={options.docStatusOptions} />
+            </div>
+            <div>
+              <p className="text-muted text-sm">{t('finance.fields.currency')}</p>
+              <p dir="ltr">{note.currency}</p>
+            </div>
+            <div>
+              <p className="text-muted text-sm">{t('finance.fields.total')}</p>
+              <p dir="ltr">
+                {note.currency} {note.totalAmount}
+              </p>
+            </div>
+          </div>
+          {note.invoiceId ? (
+            <Link to={`${appConfig.routes.invoices}/${note.invoiceId}`} className="text-brand text-sm font-medium">
+              {t('finance.fields.invoice')}
+            </Link>
+          ) : null}
+          <section className="space-y-2">
+            <h2 className="text-lg font-semibold">{t('finance.sections.lines')}</h2>
+            <ul className="space-y-2">
+              {note.lines.map((line) => (
+                <li key={line.id} className="border-border flex justify-between gap-3 border-b py-2">
+                  <span>{line.description}</span>
+                  <span dir="ltr">{line.lineTotal}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
         </div>
       )}
     </QueryState>

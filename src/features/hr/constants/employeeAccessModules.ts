@@ -136,6 +136,15 @@ export const EMPLOYEE_ACCESS_MODULES = [
     ],
   },
   {
+    key: 'reports',
+    labelKey: 'hr.employees.modules.reports' as MessageKey,
+    permissionKeys: [
+      PERMISSIONS.reportsView,
+      PERMISSIONS.reportsOperational,
+      PERMISSIONS.reportsFinancial,
+    ],
+  },
+  {
     key: 'investors',
     labelKey: 'hr.employees.modules.investors' as MessageKey,
     permissionKeys: [PERMISSIONS.investorsView],

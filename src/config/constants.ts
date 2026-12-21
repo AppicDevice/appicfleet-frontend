@@ -31,6 +31,7 @@ export const API_ENDPOINTS = {
   receipts: '/receipts',
   creditNotes: '/credit-notes',
   debitNotes: '/debit-notes',
+  financialAdjustments: '/financial-adjustments',
   deposits: '/deposits',
   vendors: '/vendors',
   lpos: '/lpos',

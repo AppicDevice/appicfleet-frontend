@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { CloseIcon } from '@/components/ui/icons'
+import { Input, Select } from '@/components/ui/Input'
 import { Modal, ModalActions } from '@/components/ui/Modal'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
 import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
@@ -51,6 +52,11 @@ type FormValues = {
   placeOfIssue: string
   dateOfIssue: string
   dateOfExpiry: string
+  bankName: string
+  accountName: string
+  iban: string
+  wpsPersonId: string
+  labourCardNumber: string
   jobTitle: string
   password: string
   moduleAccess: EmployeeAccessModuleKey[]
@@ -89,6 +95,11 @@ function employeeFormValues(employee?: Employee): FormValues {
     placeOfIssue: visibleText(employee?.placeOfIssue),
     dateOfIssue: dateValue(employee?.dateOfIssue),
     dateOfExpiry: dateValue(employee?.dateOfExpiry),
+    bankName: visibleText(employee?.bankName),
+    accountName: visibleText(employee?.accountName),
+    iban: visibleText(employee?.iban),
+    wpsPersonId: visibleText(employee?.wpsPersonId),
+    labourCardNumber: visibleText(employee?.labourCardNumber),
     jobTitle: visibleText(employee?.jobTitle),
     password: '',
     moduleAccess: (employee?.moduleAccess ?? []).filter(
@@ -262,7 +273,7 @@ export function CreateEmployeeDialog({
   onSaved?: () => void
 }) {
   const { t, tm } = useTranslation()
-  const { can, accessAllOrganizations } = usePermissions()
+  const { accessAllOrganizations } = usePermissions()
   const canAssignAdmin = accessAllOrganizations
   const legalEntities = useLegalEntityOptions()
   const branches = useBranchOptions()
@@ -288,17 +299,6 @@ export function CreateEmployeeDialog({
   const selectedModules = form.watch('moduleAccess')
   const currentEmployee = employee ?? savedEmployee
   const isAdminCategory = selectedCategory === 'admin'
-  const grantableModules = useMemo(
-    () =>
-      EMPLOYEE_ACCESS_MODULES.filter((module) =>
-        module.permissionKeys.every((permission) => can(permission)),
-      ),
-    [can],
-  )
-  const grantableKeys = useMemo(
-    () => new Set(grantableModules.map((module) => module.key)),
-    [grantableModules],
-  )
   const showAdminCategoryOption = canAssignAdmin || currentEmployee?.employeeCategory === 'admin'
   const documentsQuery = useGetEmployeeDocumentsQuery(
     { employeeId: currentEmployee?.id ?? '', pageSize: 100 },
@@ -334,7 +334,6 @@ export function CreateEmployeeDialog({
     [],
   )
 
-  const fieldClass = 'border-line bg-surface text-ink w-full rounded-md border px-3 py-2 text-sm'
   const isSaving =
     createState.isLoading ||
     updateState.isLoading ||
@@ -381,18 +380,12 @@ export function CreateEmployeeDialog({
       form.setError('workEmail', { message: t('hr.employees.validation.emailRequired') })
       return
     }
-    const preservedModules = (currentEmployee?.moduleAccess ?? []).filter(
-      (key): key is EmployeeAccessModuleKey =>
-        !grantableKeys.has(key as EmployeeAccessModuleKey) &&
-        EMPLOYEE_ACCESS_MODULES.some((module) => module.key === key),
-    )
     const moduleAccess =
       values.employeeCategory === 'admin'
         ? []
-        : [
-            ...preservedModules,
-            ...values.moduleAccess.filter((key) => grantableKeys.has(key)),
-          ]
+        : values.moduleAccess.filter((key) =>
+            EMPLOYEE_ACCESS_MODULES.some((module) => module.key === key),
+          )
     try {
       let saved = currentEmployee
       if (!saved) {
@@ -420,6 +413,11 @@ export function CreateEmployeeDialog({
                 placeOfIssue: values.placeOfIssue.trim() || undefined,
                 dateOfIssue: dateInstant(values.dateOfIssue),
                 dateOfExpiry: dateInstant(values.dateOfExpiry),
+                bankName: values.bankName.trim() || undefined,
+                accountName: values.accountName.trim() || undefined,
+                iban: values.iban.trim() || undefined,
+                wpsPersonId: values.wpsPersonId.trim() || undefined,
+                labourCardNumber: values.labourCardNumber.trim() || undefined,
               }
             : {}),
         }).unwrap()
@@ -450,6 +448,11 @@ export function CreateEmployeeDialog({
                   placeOfIssue: values.placeOfIssue.trim() || null,
                   dateOfIssue: dateInstant(values.dateOfIssue) ?? null,
                   dateOfExpiry: dateInstant(values.dateOfExpiry) ?? null,
+                  bankName: values.bankName.trim() || null,
+                  accountName: values.accountName.trim() || null,
+                  iban: values.iban.trim() || null,
+                  wpsPersonId: values.wpsPersonId.trim() || null,
+                  labourCardNumber: values.labourCardNumber.trim() || null,
                 }
               : {}),
           },
@@ -596,146 +599,99 @@ export function CreateEmployeeDialog({
         <section className="grid gap-3">
           <h3 className="text-ink text-sm font-semibold">{t('hr.employees.sections.assignment')}</h3>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid gap-1 text-sm">
-              <span className="font-medium">{t('hr.fields.legalEntity')}</span>
-              <select
-                className={fieldClass}
-                disabled={Boolean(currentEmployee)}
-                {...legalEntityField}
-                onChange={(event) => {
-                  void legalEntityField.onChange(event)
-                  form.setValue('branchId', '')
-                }}
-              >
-                <option value="">{t('common.none')}</option>
-                {legalEntities.options.map((option) => (
-                  <option key={option.value} value={option.value}>{option.label}</option>
-                ))}
-              </select>
-              {form.formState.errors.legalEntityId ? (
-                <span className="text-danger text-xs">{t('validation.selectRequired')}</span>
-              ) : null}
-            </label>
-            <label className="grid gap-1 text-sm">
-              <span className="font-medium">{t('hr.fields.branch')}</span>
-              <select
-                className={fieldClass}
-                disabled={Boolean(currentEmployee)}
-                {...register('branchId', { required: !currentEmployee })}
-              >
-                <option value="">{t('common.none')}</option>
-                {branches.items
+            <Select
+              label={t('hr.fields.legalEntity')}
+              required={!currentEmployee}
+              disabled={Boolean(currentEmployee)}
+              error={form.formState.errors.legalEntityId ? t('validation.selectRequired') : undefined}
+              options={[
+                { value: '', label: t('common.none') },
+                ...legalEntities.options,
+              ]}
+              {...legalEntityField}
+              onChange={(event) => {
+                void legalEntityField.onChange(event)
+                form.setValue('branchId', '')
+              }}
+            />
+            <Select
+              label={t('hr.fields.branch')}
+              required={!currentEmployee}
+              disabled={Boolean(currentEmployee)}
+              error={form.formState.errors.branchId ? t('validation.selectRequired') : undefined}
+              options={[
+                { value: '', label: t('common.none') },
+                ...branches.items
                   .filter(
                     (branch) =>
                       !selectedLegalEntityId || branch.legalEntityId === selectedLegalEntityId,
                   )
-                  .map((branch) => (
-                  <option key={branch.id} value={branch.id}>{branch.name}</option>
-                  ))}
-              </select>
-              {form.formState.errors.branchId ? (
-                <span className="text-danger text-xs">{t('validation.selectRequired')}</span>
-              ) : null}
-            </label>
+                  .map((branch) => ({ value: branch.id, label: branch.name })),
+              ]}
+              {...register('branchId', { required: !currentEmployee })}
+            />
           </div>
         </section>
 
         <section className="grid gap-3">
           <h3 className="text-ink text-sm font-semibold">{t('hr.employees.sections.identification')}</h3>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid gap-1 text-sm">
-              <span className="font-medium">{t('hr.fields.employeeCategory')}</span>
-              <select
-                className={fieldClass}
-                {...register('employeeCategory', {
-                  required: true,
-                  onChange: (event) => {
-                    if (event.target.value === 'admin') {
-                      form.setValue('moduleAccess', [])
-                    }
-                  },
-                })}
-              >
-                <option value="driver">{t('hr.employees.categories.driver')}</option>
-                <option value="staff">{t('hr.employees.categories.staff')}</option>
-                {showAdminCategoryOption ? (
-                  <option value="admin" disabled={!canAssignAdmin}>
-                    {t('hr.employees.categories.admin')}
-                  </option>
-                ) : null}
-              </select>
-            </label>
-            <label className="grid gap-1 text-sm">
-              <span className="font-medium">{t('hr.fields.name')} <span className="text-danger">*</span></span>
-              <input
-                className={fieldClass}
-                autoComplete="name"
-                {...register('name', { required: true })}
-              />
-              {form.formState.errors.name ? (
-                <span className="text-danger text-xs">{tm(form.formState.errors.name.message)}</span>
-              ) : null}
-            </label>
-            <label className="grid gap-1 text-sm">
-              <span className="font-medium">{t('hr.fields.workEmail')} <span className="text-danger">*</span></span>
-              <input
-                type="email"
-                className={fieldClass}
-                autoComplete="email"
-                disabled={Boolean(currentEmployee?.userId) && !canUpdateLogin}
-                {...register('workEmail', {
-                  required: !currentEmployee || Boolean(currentEmployee.userId),
-                  pattern: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
-                })}
-              />
-              {form.formState.errors.workEmail ? (
-                <span className="text-danger text-xs">{t('hr.employees.validation.emailRequired')}</span>
-              ) : null}
-            </label>
-            <label className="grid gap-1 text-sm">
-              <span className="font-medium">{t('hr.fields.nationality')}</span>
-              <input className={fieldClass} disabled={sensitiveDisabled} {...register('nationality')} />
-            </label>
-            <label className="grid gap-1 text-sm">
-              <span className="font-medium">{t('hr.fields.drivingLicenseNumber')}</span>
-              <input className={fieldClass} disabled={sensitiveDisabled} {...register('drivingLicenseNumber')} />
-            </label>
-            <label className="grid gap-1 text-sm">
-              <span className="font-medium">{t('hr.fields.personalPhone')}</span>
-              <input className={fieldClass} disabled={sensitiveDisabled} {...register('personalPhone')} />
-            </label>
-            <label className="grid gap-1 text-sm sm:col-span-2">
-              <span className="font-medium">{t('hr.fields.address')}</span>
-              <input className={fieldClass} disabled={sensitiveDisabled} {...register('address')} />
-            </label>
-            <label className="grid gap-1 text-sm">
-              <span className="font-medium">{t('hr.fields.emiratesId')}</span>
-              <input className={fieldClass} disabled={sensitiveDisabled} {...register('emiratesId')} />
-            </label>
-            <label className="grid gap-1 text-sm">
-              <span className="font-medium">{t('hr.fields.emiratesExpiryDate')}</span>
-              <input type="date" className={fieldClass} disabled={sensitiveDisabled} {...register('emiratesExpiryDate')} />
-            </label>
-            <label className="grid gap-1 text-sm">
-              <span className="font-medium">{t('hr.fields.dateOfBirth')}</span>
-              <input type="date" className={fieldClass} disabled={sensitiveDisabled} {...register('dateOfBirth')} />
-            </label>
-            <label className="grid gap-1 text-sm">
-              <span className="font-medium">{t('hr.fields.placeOfIssue')}</span>
-              <input className={fieldClass} disabled={sensitiveDisabled} {...register('placeOfIssue')} />
-            </label>
-            <label className="grid gap-1 text-sm">
-              <span className="font-medium">{t('hr.fields.dateOfIssue')}</span>
-              <input type="date" className={fieldClass} disabled={sensitiveDisabled} {...register('dateOfIssue')} />
-            </label>
-            <label className="grid gap-1 text-sm">
-              <span className="font-medium">{t('hr.fields.dateOfExpiry')}</span>
-              <input type="date" className={fieldClass} disabled={sensitiveDisabled} {...register('dateOfExpiry')} />
-            </label>
-            <label className="grid gap-1 text-sm">
-              <span className="font-medium">{t('hr.fields.jobTitle')}</span>
-              <input className={fieldClass} {...register('jobTitle')} />
-            </label>
+            <Select
+              label={t('hr.fields.employeeCategory')}
+              required
+              options={[
+                { value: 'driver', label: t('hr.employees.categories.driver') },
+                { value: 'staff', label: t('hr.employees.categories.staff') },
+                ...(showAdminCategoryOption
+                  ? [{ value: 'admin', label: t('hr.employees.categories.admin'), disabled: !canAssignAdmin }]
+                  : []),
+              ]}
+              {...register('employeeCategory', {
+                required: true,
+                onChange: (event) => {
+                  if (event.target.value === 'admin') {
+                    form.setValue('moduleAccess', [])
+                  }
+                },
+              })}
+            />
+            <Input
+              label={t('hr.fields.name')}
+              autoComplete="name"
+              required
+              error={form.formState.errors.name ? tm(form.formState.errors.name.message) : undefined}
+              {...register('name', { required: true })}
+            />
+            <Input
+              label={t('hr.fields.workEmail')}
+              type="email"
+              autoComplete="email"
+              required={!currentEmployee || Boolean(currentEmployee.userId)}
+              disabled={Boolean(currentEmployee?.userId) && !canUpdateLogin}
+              error={form.formState.errors.workEmail ? t('hr.employees.validation.emailRequired') : undefined}
+              {...register('workEmail', {
+                required: !currentEmployee || Boolean(currentEmployee.userId),
+                pattern: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+              })}
+            />
+            <Input label={t('hr.fields.nationality')} disabled={sensitiveDisabled} {...register('nationality')} />
+            <Input label={t('hr.fields.drivingLicenseNumber')} disabled={sensitiveDisabled} {...register('drivingLicenseNumber')} />
+            <Input label={t('hr.fields.personalPhone')} disabled={sensitiveDisabled} {...register('personalPhone')} />
+            <div className="sm:col-span-2">
+              <Input label={t('hr.fields.address')} disabled={sensitiveDisabled} {...register('address')} />
+            </div>
+            <Input label={t('hr.fields.emiratesId')} disabled={sensitiveDisabled} {...register('emiratesId')} />
+            <Input label={t('hr.fields.emiratesExpiryDate')} type="date" disabled={sensitiveDisabled} {...register('emiratesExpiryDate')} />
+            <Input label={t('hr.fields.dateOfBirth')} type="date" disabled={sensitiveDisabled} {...register('dateOfBirth')} />
+            <Input label={t('hr.fields.placeOfIssue')} disabled={sensitiveDisabled} {...register('placeOfIssue')} />
+            <Input label={t('hr.fields.dateOfIssue')} type="date" disabled={sensitiveDisabled} {...register('dateOfIssue')} />
+            <Input label={t('hr.fields.dateOfExpiry')} type="date" disabled={sensitiveDisabled} {...register('dateOfExpiry')} />
+            <Input label={t('hr.fields.bankName')} disabled={sensitiveDisabled} {...register('bankName')} />
+            <Input label={t('hr.fields.accountName')} disabled={sensitiveDisabled} {...register('accountName')} />
+            <Input label={t('hr.fields.iban')} disabled={sensitiveDisabled} {...register('iban')} />
+            <Input label={t('hr.fields.wpsPersonId')} disabled={sensitiveDisabled} {...register('wpsPersonId')} />
+            <Input label={t('hr.fields.labourCardNumber')} disabled={sensitiveDisabled} {...register('labourCardNumber')} />
+            <Input label={t('hr.fields.jobTitle')} {...register('jobTitle')} />
           </div>
           {!canViewSensitive || !canEditSensitive ? (
             <p className="text-muted text-xs">{t('hr.employees.sensitiveNotice')}</p>
@@ -752,24 +708,20 @@ export function CreateEmployeeDialog({
                   : t('hr.employees.accountNotice')}
               </p>
             </div>
-            <label className="grid gap-1 text-sm">
-              <span className="font-medium">{t('hr.fields.password')} <span className="text-danger">*</span></span>
-              <input
-                type="password"
-                autoComplete="new-password"
-                className={fieldClass}
-                {...register('password', {
-                  required: true,
-                  minLength: 10,
-                  maxLength: 128,
-                  pattern: /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/,
-                })}
-              />
-              <span className="text-muted text-xs">{t('hr.employees.passwordHint')}</span>
-              {form.formState.errors.password ? (
-                <span className="text-danger text-xs">{t('hr.employees.passwordHint')}</span>
-              ) : null}
-            </label>
+            <Input
+              label={t('hr.fields.password')}
+              type="password"
+              autoComplete="new-password"
+              required
+              hint={form.formState.errors.password ? undefined : t('hr.employees.passwordHint')}
+              error={form.formState.errors.password ? t('hr.employees.passwordHint') : undefined}
+              {...register('password', {
+                required: true,
+                minLength: 10,
+                maxLength: 128,
+                pattern: /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/,
+              })}
+            />
           </section>
         ) : currentEmployee.userId && canUpdateLogin ? (
           <section className="grid gap-3">
@@ -777,24 +729,24 @@ export function CreateEmployeeDialog({
               <h3 className="text-ink text-sm font-semibold">{t('hr.employees.sections.login')}</h3>
               <p className="text-muted mt-1 text-xs">{t('hr.employees.passwordChangeHint')}</p>
             </div>
-            <label className="grid gap-1 text-sm">
-              <span className="font-medium">{t('hr.fields.password')}</span>
-              <input
-                type="password"
-                autoComplete="new-password"
-                className={fieldClass}
-                {...register('password', {
-                  minLength: 10,
-                  maxLength: 128,
-                  pattern: /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/,
-                })}
-              />
-              {form.formState.errors.password ? (
-                <span className="text-danger text-xs">{t('hr.employees.passwordHint')}</span>
-              ) : currentEmployee.userId ? (
-                <p className="text-muted text-sm">{t('hr.employees.loginPermissionNotice')}</p>
-              ) : null}
-            </label>
+            <Input
+              label={t('hr.fields.password')}
+              type="password"
+              autoComplete="new-password"
+              hint={
+                form.formState.errors.password
+                  ? undefined
+                  : currentEmployee.userId
+                    ? t('hr.employees.loginPermissionNotice')
+                    : undefined
+              }
+              error={form.formState.errors.password ? t('hr.employees.passwordHint') : undefined}
+              {...register('password', {
+                minLength: 10,
+                maxLength: 128,
+                pattern: /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/,
+              })}
+            />
           </section>
         ) : null}
 
@@ -808,7 +760,7 @@ export function CreateEmployeeDialog({
                   : t('hr.employees.modulesHint')}
               </p>
             </div>
-            {!isAdminCategory && grantableModules.length > 0 ? (
+            {!isAdminCategory ? (
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
@@ -818,7 +770,7 @@ export function CreateEmployeeDialog({
                   onClick={() =>
                     form.setValue(
                       'moduleAccess',
-                      grantableModules.map((module) => module.key),
+                      EMPLOYEE_ACCESS_MODULES.map((module) => module.key),
                       { shouldDirty: true },
                     )
                   }
@@ -837,16 +789,10 @@ export function CreateEmployeeDialog({
               </div>
             ) : null}
           </div>
-          {isAdminCategory ? null : grantableModules.length === 0 && selectedModules.length === 0 ? (
-            <p className="text-muted text-sm">{t('hr.employees.modulesEmpty')}</p>
-          ) : (
-            <ul className="border-line grid max-h-56 gap-1 overflow-y-auto rounded-md border p-2 sm:grid-cols-2">
-              {EMPLOYEE_ACCESS_MODULES.filter(
-                (module) =>
-                  grantableKeys.has(module.key) || selectedModules.includes(module.key),
-              ).map((module) => {
+          {isAdminCategory ? null : (
+            <ul className="border-line grid max-h-72 gap-1 overflow-y-auto rounded-md border p-2 sm:grid-cols-2">
+              {EMPLOYEE_ACCESS_MODULES.map((module) => {
                 const checked = selectedModules.includes(module.key)
-                const canToggle = grantableKeys.has(module.key)
                 return (
                   <li key={module.key}>
                     <label className="text-ink flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-canvas">
@@ -854,9 +800,8 @@ export function CreateEmployeeDialog({
                         type="checkbox"
                         className="accent-brand size-4"
                         checked={checked}
-                        disabled={isSaving || !canToggle}
+                        disabled={isSaving}
                         onChange={(event) => {
-                          if (!canToggle) return
                           const next = event.target.checked
                             ? [...selectedModules, module.key]
                             : selectedModules.filter((key) => key !== module.key)

@@ -21,6 +21,7 @@ export const BREADCRUMB_ROUTES: Partial<Record<MessageKey, string>> = {
   'navigation.receipts': appConfig.routes.receipts,
   'navigation.creditNotes': appConfig.routes.creditNotes,
   'navigation.debitNotes': appConfig.routes.debitNotes,
+  'navigation.financialAdjustments': appConfig.routes.financialAdjustments,
   'navigation.deposits': appConfig.routes.deposits,
   'navigation.expenses': appConfig.routes.expenses,
   'navigation.finance': appConfig.routes.invoices,

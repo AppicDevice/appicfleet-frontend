@@ -4,6 +4,7 @@ import { PERMISSIONS, chargesDirectoryRoles } from '@/app/router/access'
 import { useAppSelector } from '@/app/hooks'
 import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
+import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { StatusBadge } from '@/components/ui/StatusBadge'
@@ -14,6 +15,7 @@ import { useGetRefundQuery, useRefundActionMutation } from '@/features/charges/a
 import { useChargesOptions } from '@/features/charges/hooks/useChargesOptions'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
+import { normalizeApiError } from '@/lib/api/apiError'
 
 export function RefundDetailsPage() {
   const { t } = useTranslation()
@@ -24,8 +26,18 @@ export function RefundDetailsPage() {
   const query = useGetRefundQuery(refundId, { skip: !refundId })
   const [action, actionState] = useRefundActionMutation()
   const [rejectReason, setRejectReason] = useState('')
+  const [actionError, setActionError] = useState('')
   useDocumentTitle(query.data?.documentNumber ?? t('charges.refunds.title'))
   const roleOk = hasAnyRole(roles, chargesDirectoryRoles)
+
+  async function runAction(id: string, nextAction: string, body?: unknown) {
+    setActionError('')
+    try {
+      await action({ id, action: nextAction, body }).unwrap()
+    } catch (caught) {
+      setActionError(normalizeApiError(caught).message)
+    }
+  }
 
   return (
     <QueryState data={query.data} isLoading={query.isLoading} error={query.error} onRetry={query.refetch} isEmpty={(d) => !d.id} emptyTitle={t('charges.refunds.notFound')}>
@@ -41,30 +53,34 @@ export function RefundDetailsPage() {
             action={
               <div className="flex flex-wrap gap-2">
                 {refund.status === 'draft' && (can(PERMISSIONS.refundCreate) || roleOk) ? (
-                  <Button disabled={actionState.isLoading} onClick={() => void action({ id: refund.id, action: 'request' })}>{t('charges.actions.request')}</Button>
+                  <Button disabled={actionState.isLoading} onClick={() => void runAction(refund.id, 'request')}>{t('charges.actions.request')}</Button>
                 ) : null}
                 {['requested', 'under_review'].includes(refund.status) && (can(PERMISSIONS.refundApprove) || roleOk) ? (
-                  <Button disabled={actionState.isLoading} onClick={() => void action({ id: refund.id, action: 'approve' })}>{t('charges.actions.approve')}</Button>
+                  <Button disabled={actionState.isLoading} onClick={() => void runAction(refund.id, 'approve')}>{t('charges.actions.approve')}</Button>
                 ) : null}
                 {['requested', 'under_review'].includes(refund.status) && (can(PERMISSIONS.refundReject) || roleOk) ? (
                   <Button
                     variant="ghost"
                     disabled={actionState.isLoading || !rejectReason}
-                    onClick={() => void action({ id: refund.id, action: 'reject', body: { reason: rejectReason } })}
+                    onClick={() => void runAction(refund.id, 'reject', { reason: rejectReason })}
                   >
                     {t('charges.actions.reject')}
                   </Button>
                 ) : null}
                 {['approved', 'failed'].includes(refund.status) && (can(PERMISSIONS.refundExecute) || roleOk) ? (
-                  <Button disabled={actionState.isLoading} onClick={() => void action({ id: refund.id, action: 'execute' })}>{t('charges.actions.execute')}</Button>
+                  <Button disabled={actionState.isLoading} onClick={() => void runAction(refund.id, 'execute')}>{t('charges.actions.execute')}</Button>
                 ) : null}
               </div>
             }
           />
+          {actionError ? <Alert tone="danger">{actionError}</Alert> : null}
           <div className="grid gap-4 md:grid-cols-3">
             <div><p className="text-muted text-sm">{t('common.status')}</p><StatusBadge value={refund.status} options={options.refundStatusOptions} /></div>
             <div><p className="text-muted text-sm">{t('charges.fields.amount')}</p><p dir="ltr">{refund.currency} {refund.amount}</p></div>
-            <div><p className="text-muted text-sm">{t('charges.fields.sourceKind')}</p><p>{refund.sourceKind}</p></div>
+            <div>
+              <p className="text-muted text-sm">{t('charges.fields.sourceKind')}</p>
+              <p>{options.refundSourceOptions.find((option) => option.value === refund.sourceKind)?.label ?? refund.sourceKind}</p>
+            </div>
             <div><p className="text-muted text-sm">{t('charges.fields.customer')}</p><p>{refund.customerName ?? refund.customerId}</p></div>
             <div><p className="text-muted text-sm">{t('charges.fields.depositId')}</p><p dir="ltr">{refund.depositId ?? '—'}</p></div>
             <div><p className="text-muted text-sm">{t('charges.fields.externalReference')}</p><p dir="ltr">{refund.externalReference ?? '—'}</p></div>

@@ -27,6 +27,10 @@ import {
   hrDepartmentPermissions,
   hrPositionPermissions,
   hrDocumentPermissions,
+  hrCommissionPermissions,
+  hrRecoveryPermissions,
+  hrSettlementPermissions,
+  hrEncashmentPermissions,
   hrDirectoryRoles,
   payrollViewPermissions,
   payrollCompensationPermissions,
@@ -87,6 +91,7 @@ import {
   customerDirectoryRoles,
   customerPermissions,
   debitNotePermissions,
+  financialAdjustmentPermissions,
   depositPermissions,
   disputePermissions,
   expensePermissions,
@@ -295,6 +300,56 @@ const DebitNotesPage = lazy(() =>
 const DebitNoteDetailsPage = lazy(() =>
   import('@/features/finance/pages/DebitNoteDetailsPage').then((module) => ({
     default: module.DebitNoteDetailsPage,
+  })),
+)
+const AdjustmentsDashboardPage = lazy(() =>
+  import('@/features/financial-adjustments/pages/AdjustmentsDashboardPage').then((module) => ({
+    default: module.AdjustmentsDashboardPage,
+  })),
+)
+const AdjustmentRequestsPage = lazy(() =>
+  import('@/features/financial-adjustments/pages/AdjustmentsListPage').then((module) => ({
+    default: module.AdjustmentRequestsPage,
+  })),
+)
+const CreditAdjustmentsPage = lazy(() =>
+  import('@/features/financial-adjustments/pages/AdjustmentsListPage').then((module) => ({
+    default: module.CreditAdjustmentsPage,
+  })),
+)
+const DebitAdjustmentsPage = lazy(() =>
+  import('@/features/financial-adjustments/pages/AdjustmentsListPage').then((module) => ({
+    default: module.DebitAdjustmentsPage,
+  })),
+)
+const SupplierCreditAdjustmentsPage = lazy(() =>
+  import('@/features/financial-adjustments/pages/AdjustmentsListPage').then((module) => ({
+    default: module.SupplierCreditAdjustmentsPage,
+  })),
+)
+const SupplierDebitAdjustmentsPage = lazy(() =>
+  import('@/features/financial-adjustments/pages/AdjustmentsListPage').then((module) => ({
+    default: module.SupplierDebitAdjustmentsPage,
+  })),
+)
+const CreateAdjustmentPage = lazy(() =>
+  import('@/features/financial-adjustments/pages/CreateAdjustmentPage').then((module) => ({
+    default: module.CreateAdjustmentPage,
+  })),
+)
+const CreateSupplierAdjustmentPage = lazy(() =>
+  import('@/features/financial-adjustments/pages/CreateSupplierAdjustmentPage').then((module) => ({
+    default: module.CreateSupplierAdjustmentPage,
+  })),
+)
+const AdjustmentDetailsPage = lazy(() =>
+  import('@/features/financial-adjustments/pages/AdjustmentDetailsPage').then((module) => ({
+    default: module.AdjustmentDetailsPage,
+  })),
+)
+const ApprovalQueuePage = lazy(() =>
+  import('@/features/financial-adjustments/pages/ApprovalQueuePage').then((module) => ({
+    default: module.ApprovalQueuePage,
   })),
 )
 const DepositsPage = lazy(() =>
@@ -786,6 +841,36 @@ const DocumentExpiryPage = lazy(() =>
     default: module.DocumentExpiryPage,
   })),
 )
+const CommissionPage = lazy(() =>
+  import('@/features/hr-finance/pages/CommissionPage').then((module) => ({
+    default: module.CommissionPage,
+  })),
+)
+const RecoveriesPage = lazy(() =>
+  import('@/features/hr-finance/pages/RecoveriesPage').then((module) => ({
+    default: module.RecoveriesPage,
+  })),
+)
+const EncashmentsPage = lazy(() =>
+  import('@/features/hr-finance/pages/EncashmentsPage').then((module) => ({
+    default: module.EncashmentsPage,
+  })),
+)
+const SettlementsPage = lazy(() =>
+  import('@/features/hr-finance/pages/SettlementsPage').then((module) => ({
+    default: module.SettlementsPage,
+  })),
+)
+const AdvancesLoansPage = lazy(() =>
+  import('@/features/hr-finance/pages/AdvancesLoansPage').then((module) => ({
+    default: module.AdvancesLoansPage,
+  })),
+)
+const PayrollLocksPage = lazy(() =>
+  import('@/features/hr-finance/pages/PayrollLocksPage').then((module) => ({
+    default: module.PayrollLocksPage,
+  })),
+)
 const NotFoundPage = lazy(() =>
   import('@/pages/NotFoundPage').then((module) => ({ default: module.NotFoundPage })),
 )
@@ -880,6 +965,24 @@ export function AppRoutes() {
               }
             >
               <Route path="hr/document-expiry" element={<DocumentExpiryPage />} />
+            </Route>
+            <Route element={<PermissionRoute allow={hrCommissionPermissions} roles={hrDirectoryRoles} />}>
+              <Route path="hr/commission" element={<CommissionPage />} />
+            </Route>
+            <Route element={<PermissionRoute allow={hrRecoveryPermissions} roles={hrDirectoryRoles} />}>
+              <Route path="hr/recoveries" element={<RecoveriesPage />} />
+            </Route>
+            <Route element={<PermissionRoute allow={hrEncashmentPermissions} roles={hrDirectoryRoles} />}>
+              <Route path="hr/encashments" element={<EncashmentsPage />} />
+            </Route>
+            <Route element={<PermissionRoute allow={hrSettlementPermissions} roles={hrDirectoryRoles} />}>
+              <Route path="hr/settlements" element={<SettlementsPage />} />
+            </Route>
+            <Route element={<PermissionRoute allow={payrollViewPermissions} roles={hrDirectoryRoles} />}>
+              <Route path="hr/advances" element={<AdvancesLoansPage />} />
+            </Route>
+            <Route element={<PermissionRoute allow={attendanceViewPermissions} roles={hrDirectoryRoles} />}>
+              <Route path="hr/payroll-locks" element={<PayrollLocksPage />} />
             </Route>
             <Route
               element={
@@ -1192,6 +1295,18 @@ export function AppRoutes() {
             <Route element={<PermissionRoute allow={debitNotePermissions} roles={financeDirectoryRoles} />}>
               <Route path="debit-notes" element={<DebitNotesPage />} />
               <Route path="debit-notes/:debitNoteId" element={<DebitNoteDetailsPage />} />
+            </Route>
+            <Route element={<PermissionRoute allow={financialAdjustmentPermissions} roles={financeDirectoryRoles} />}>
+              <Route path="financial-adjustments" element={<AdjustmentsDashboardPage />} />
+              <Route path="financial-adjustments/requests" element={<AdjustmentRequestsPage />} />
+              <Route path="financial-adjustments/credit-notes" element={<CreditAdjustmentsPage />} />
+              <Route path="financial-adjustments/debit-notes" element={<DebitAdjustmentsPage />} />
+              <Route path="financial-adjustments/supplier-credits" element={<SupplierCreditAdjustmentsPage />} />
+              <Route path="financial-adjustments/supplier-debits" element={<SupplierDebitAdjustmentsPage />} />
+              <Route path="financial-adjustments/approvals" element={<ApprovalQueuePage />} />
+              <Route path="financial-adjustments/new" element={<CreateAdjustmentPage />} />
+              <Route path="financial-adjustments/supplier-new" element={<CreateSupplierAdjustmentPage />} />
+              <Route path="financial-adjustments/:adjustmentId" element={<AdjustmentDetailsPage />} />
             </Route>
             <Route element={<PermissionRoute allow={depositPermissions} roles={financeDirectoryRoles} />}>
               <Route path="deposits" element={<DepositsPage />} />

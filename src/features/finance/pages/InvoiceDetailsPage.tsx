@@ -237,6 +237,10 @@ export function InvoiceDetailsPage() {
                 <dt>{t('finance.fields.paid')}</dt>
                 <dd>{invoice.paidAmount}</dd>
               </div>
+              <div>
+                <dt>{t('finance.fields.credited')}</dt>
+                <dd>{invoice.creditedAmount ?? '0.00'}</dd>
+              </div>
             </dl>
           </section>
           {(invoice.taxSummary?.length ?? 0) > 0 ? (

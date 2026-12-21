@@ -418,6 +418,9 @@ function CreditExposureCard({
             ? `${credit.available} ${credit.currency}`
             : t('customers.detail.credit.unlimited')}
         </DetailField>
+        <DetailField label={t('customers.detail.credit.creditBalance')} placeholder={placeholder} ltr>
+          {credit?.availableCreditBalance ? `${credit.availableCreditBalance} ${credit.currency}` : undefined}
+        </DetailField>
       </dl>
       {canUpdate ? (
         <div className="grid gap-3 sm:grid-cols-2">

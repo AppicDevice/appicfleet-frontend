@@ -8,10 +8,10 @@ export type StatusOption = {
 
 export function StatusBadge({
   value,
-  options,
+  options = [],
 }: {
   value: string
-  options: readonly StatusOption[]
+  options?: readonly StatusOption[]
 }) {
   const option = options.find((entry) => entry.value === value)
   return <Badge tone={option?.tone ?? 'neutral'}>{option?.label ?? value}</Badge>

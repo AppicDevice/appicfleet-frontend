@@ -131,6 +131,15 @@ export const financeApi = baseApi.injectEndpoints({
       transformResponse: (response: unknown) => parseResource(receiptSchema, response, 'finance.loadError'),
       providesTags: (_r, _e, id) => [{ type: 'Receipt', id }],
     }),
+    getReceiptPdfContent: builder.query<Blob, string>({
+      query: (id) => ({
+        url: `${API_ENDPOINTS.receipts}/${encodeURIComponent(id)}/pdf`,
+        responseHandler: async (response) => {
+          if (!response.ok) throw new Error(`Receipt PDF request failed (${response.status})`)
+          return response.blob()
+        },
+      }),
+    }),
     getCreditNotes: builder.query<Paginated<CreditNote>, { page?: number; pageSize?: number; search?: string; status?: string }>({
       query: (query) => ({ url: API_ENDPOINTS.creditNotes, params: buildListParams(query) }),
       transformResponse: (response: unknown) => parsePage(noteSchema, response, 'finance.loadError'),
@@ -143,6 +152,15 @@ export const financeApi = baseApi.injectEndpoints({
       query: (id) => `${API_ENDPOINTS.creditNotes}/${encodeURIComponent(id)}`,
       transformResponse: (response: unknown) => parseResource(noteDetailSchema, response, 'finance.loadError'),
       providesTags: (_r, _e, id) => [{ type: 'CreditNote', id }],
+    }),
+    getCreditNotePdfContent: builder.query<Blob, string>({
+      query: (id) => ({
+        url: `${API_ENDPOINTS.creditNotes}/${encodeURIComponent(id)}/pdf`,
+        responseHandler: async (response) => {
+          if (!response.ok) throw new Error(`Credit note PDF request failed (${response.status})`)
+          return response.blob()
+        },
+      }),
     }),
     createCreditNote: builder.mutation<NoteDetail, unknown>({
       query: (body) => ({ url: API_ENDPOINTS.creditNotes, method: 'POST', body }),
@@ -226,8 +244,10 @@ export const {
   usePaymentActionMutation,
   useGetReceiptsQuery,
   useGetReceiptQuery,
+  useLazyGetReceiptPdfContentQuery,
   useGetCreditNotesQuery,
   useGetCreditNoteQuery,
+  useLazyGetCreditNotePdfContentQuery,
   useCreateCreditNoteMutation,
   useCreditNoteActionMutation,
   useGetDebitNotesQuery,

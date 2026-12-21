@@ -123,7 +123,13 @@ export function ReportsOverviewPage() {
               rented?: number
               eligible?: number
             }
-            const revenue = data.revenue as { amount?: string; currency?: string | null; count?: number }
+            const revenue = data.revenue as {
+              amount?: string
+              currency?: string | null
+              count?: number
+              creditNotes?: string
+              netInvoicedSales?: string
+            }
             return (
               <div className="grid gap-4">
                 <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -155,6 +161,22 @@ export function ReportsOverviewPage() {
                     }
                     empty={!canFinancial || (revenue?.count ?? 0) === 0}
                     emptyLabel={t('reports.empty')}
+                  />
+                  <KpiCard
+                    label={t('reports.summary.creditNotes')}
+                    value={
+                      revenue?.currency
+                        ? `${revenue.currency} ${revenue.creditNotes ?? '0.00'}`
+                        : String(revenue.creditNotes ?? '0.00')
+                    }
+                  />
+                  <KpiCard
+                    label={t('reports.summary.netSales')}
+                    value={
+                      revenue?.currency
+                        ? `${revenue.currency} ${revenue.netInvoicedSales ?? revenue.amount ?? '0.00'}`
+                        : String(revenue.netInvoicedSales ?? revenue.amount ?? '0.00')
+                    }
                   />
                 </section>
 

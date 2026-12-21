@@ -1,11 +1,14 @@
 import { Link } from 'react-router'
 import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
+import { buttonClassName } from '@/components/ui/buttonStyles'
 import { appConfig } from '@/config/app.config'
 import { useGetPayrollSummaryQuery } from '@/features/payroll/api/payrollApi'
 import { KpiCard } from '@/features/reports/components/KpiCard'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
+
+const secondaryLink = buttonClassName({ variant: 'secondary' })
 
 export function PayrollOverviewPage() {
   const { t } = useTranslation()
@@ -14,27 +17,32 @@ export function PayrollOverviewPage() {
 
   return (
     <>
-      <PageHeader title={t('payroll.overview.title')} description={t('payroll.overview.description')} />
-      <nav className="flex flex-wrap gap-3 text-sm" aria-label={t('payroll.nav.label')}>
-        <Link className="text-accent hover:underline" to={appConfig.routes.payrollPeriods}>
-          {t('payroll.nav.periods')}
-        </Link>
-        <Link className="text-accent hover:underline" to={appConfig.routes.payrollRuns}>
-          {t('payroll.nav.runs')}
-        </Link>
-        <Link className="text-accent hover:underline" to={appConfig.routes.payrollCompensation}>
-          {t('payroll.nav.compensation')}
-        </Link>
-        <Link className="text-accent hover:underline" to={appConfig.routes.payrollAdjustments}>
-          {t('payroll.nav.adjustments')}
-        </Link>
-        <Link className="text-accent hover:underline" to={appConfig.routes.payrollPayslips}>
-          {t('payroll.nav.payslips')}
-        </Link>
-        <Link className="text-accent hover:underline" to={appConfig.routes.payrollPayments}>
-          {t('payroll.nav.payments')}
-        </Link>
-      </nav>
+      <PageHeader
+        title={t('payroll.overview.title')}
+        description={t('payroll.overview.description')}
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Link className={buttonClassName()} to={appConfig.routes.payrollPeriods}>
+              {t('payroll.nav.periods')}
+            </Link>
+            <Link className={secondaryLink} to={appConfig.routes.payrollRuns}>
+              {t('payroll.nav.runs')}
+            </Link>
+            <Link className={secondaryLink} to={appConfig.routes.payrollCompensation}>
+              {t('payroll.nav.compensation')}
+            </Link>
+            <Link className={secondaryLink} to={appConfig.routes.payrollAdjustments}>
+              {t('payroll.nav.adjustments')}
+            </Link>
+            <Link className={secondaryLink} to={appConfig.routes.payrollPayslips}>
+              {t('payroll.nav.payslips')}
+            </Link>
+            <Link className={secondaryLink} to={appConfig.routes.payrollPayments}>
+              {t('payroll.nav.payments')}
+            </Link>
+          </div>
+        }
+      />
       <QueryState
         data={query.data}
         isLoading={query.isLoading}

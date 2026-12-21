@@ -149,6 +149,21 @@ export function EmployeeDetailsPage() {
                 <br />
                 <span dir="ltr">{employee.hireDate ?? '—'}</span>
               </p>
+              <p>
+                <span className="text-muted text-sm">{t('hr.fields.bankName')}</span>
+                <br />
+                <span dir="ltr">{String(employee.bankName ?? '—')}</span>
+              </p>
+              <p>
+                <span className="text-muted text-sm">{t('hr.fields.iban')}</span>
+                <br />
+                <span dir="ltr">{String(employee.iban ?? '—')}</span>
+              </p>
+              <p>
+                <span className="text-muted text-sm">{t('hr.fields.wpsPersonId')}</span>
+                <br />
+                <span dir="ltr">{String(employee.wpsPersonId ?? '—')}</span>
+              </p>
             </div>
             {error ? (
               <p role="alert" className="text-danger text-sm">

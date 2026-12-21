@@ -65,7 +65,7 @@ export function RefundsPage() {
       id: 'source',
       header: t('charges.fields.sourceKind'),
       className: 'w-[16%]',
-      cell: (row) => row.sourceKind,
+      cell: (row) => options.refundSourceOptions.find((option) => option.value === row.sourceKind)?.label ?? row.sourceKind,
     },
     {
       id: 'amount',

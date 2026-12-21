@@ -125,7 +125,15 @@ export const paymentSchema = z.object({
 
 export const paymentDetailSchema = paymentSchema.extend({
   allocations: z
-    .array(z.object({ id: z.string(), invoiceId: z.string(), amount: money, createdAt: iso.optional() }))
+    .array(
+      z.object({
+        id: z.string(),
+        invoiceId: z.string(),
+        invoiceNumber: z.string().optional(),
+        amount: money,
+        createdAt: iso.optional(),
+      }),
+    )
     .default([]),
   receipt: z
     .object({
@@ -166,6 +174,23 @@ export const receiptSchema = z.object({
   notes: z.string().optional(),
   createdAt: iso,
   updatedAt: iso,
+  paymentNumber: z.string().optional(),
+  paymentDate: iso.optional(),
+  paymentStatus: z.string().optional(),
+  allocatedAmount: money.optional(),
+  unallocatedAmount: money.optional(),
+  externalReference: z.string().optional(),
+  allocations: z
+    .array(
+      z.object({
+        id: z.string(),
+        invoiceId: z.string(),
+        invoiceNumber: z.string().optional(),
+        amount: money,
+        createdAt: iso.optional(),
+      }),
+    )
+    .default([]),
 })
 
 export const noteSchema = z.object({
