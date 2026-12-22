@@ -41,6 +41,7 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useSearchPagination } from '@/hooks/useSearchPagination'
 import { useTranslation } from '@/i18n'
 import { cn } from '@/utils/cn'
+import { todayDateInput } from '@/utils/dates'
 
 const PAGE_SIZE = 20
 
@@ -314,7 +315,7 @@ export function VendorsPage() {
               onClick={() =>
                 exportCsv(
                   query.data?.items ?? [],
-                  `suppliers-${new Date().toISOString().slice(0, 10)}.csv`,
+                  `suppliers-${todayDateInput()}.csv`,
                 )
               }
               disabled={!query.data?.items.length}

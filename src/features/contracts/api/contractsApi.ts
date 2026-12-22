@@ -412,6 +412,7 @@ export const contractsApi = baseApi.injectEndpoints({
       {
         organizationId?: string
         locale?: 'en' | 'ar'
+        timezone?: string
         messages: Array<{ role: 'user' | 'assistant'; content: string }>
         draft?: ContractAiAssistantDraft
       }

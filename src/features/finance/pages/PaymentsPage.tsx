@@ -21,6 +21,7 @@ import type { Payment } from '@/features/finance/schemas/finance.schema'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useSearchPagination } from '@/hooks/useSearchPagination'
 import { useTranslation } from '@/i18n'
+import { todayDateInput } from '@/utils/dates'
 
 const PAGE_SIZE = 20
 
@@ -167,7 +168,7 @@ export function PaymentsPage() {
               type="button"
               variant="outline"
               onClick={() =>
-                exportCsv(query.data?.items ?? [], `payments-${new Date().toISOString().slice(0, 10)}.csv`)
+                exportCsv(query.data?.items ?? [], `payments-${todayDateInput()}.csv`)
               }
               disabled={!query.data?.items.length}
             >

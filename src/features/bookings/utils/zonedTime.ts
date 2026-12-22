@@ -1,8 +1,14 @@
+import { browserTimeZone } from '@/utils/browserTime'
+
+function zoneOrBrowser(timeZone: string): string {
+  return timeZone.trim() || browserTimeZone()
+}
+
 function safeFormatToParts(instant: Date, timeZone: string) {
   if (Number.isNaN(instant.getTime())) return null
   try {
     return new Intl.DateTimeFormat('en-US', {
-      timeZone: timeZone || 'UTC',
+      timeZone: zoneOrBrowser(timeZone),
       hourCycle: 'h23',
       year: 'numeric',
       month: '2-digit',
@@ -14,7 +20,7 @@ function safeFormatToParts(instant: Date, timeZone: string) {
   } catch {
     try {
       return new Intl.DateTimeFormat('en-US', {
-        timeZone: 'UTC',
+        timeZone: browserTimeZone(),
         hourCycle: 'h23',
         year: 'numeric',
         month: '2-digit',
@@ -50,7 +56,7 @@ function zoneOffsetMs(instant: Date, timeZone: string): number {
 
 /**
  * Interprets a date and time as wall-clock time in `timeZone` and returns the UTC instant.
- * Pickup and return fields use the branch timezone, not the browser timezone.
+ * Callers pass the browser timezone so pickup and return match the staff clock.
  */
 export function zonedLocalToUtc(date: string, time: string, timeZone: string): Date {
   if (!date || !time) return new Date(NaN)
@@ -72,7 +78,7 @@ export function partsInZone(iso: string, timeZone: string): { date: string; time
   if (Number.isNaN(date.getTime())) return { date: '', time: '' }
   try {
     const formatted = new Intl.DateTimeFormat('en-CA', {
-      timeZone: timeZone || 'UTC',
+      timeZone: zoneOrBrowser(timeZone),
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
@@ -111,13 +117,13 @@ function formatZoned(
   try {
     return new Intl.DateTimeFormat(locale, {
       ...options,
-      timeZone: timeZone || 'UTC',
+      timeZone: zoneOrBrowser(timeZone),
     }).format(date)
   } catch {
     try {
       return new Intl.DateTimeFormat(locale, {
         ...options,
-        timeZone: 'UTC',
+        timeZone: browserTimeZone(),
       }).format(date)
     } catch {
       return date.toLocaleString(locale)

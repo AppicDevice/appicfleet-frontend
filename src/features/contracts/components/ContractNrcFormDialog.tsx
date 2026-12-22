@@ -28,6 +28,7 @@ import { useOrganizationOptions } from '@/features/organizations/hooks/useOrgani
 import { useGetVehiclesQuery } from '@/features/vehicles/api/vehiclesApi'
 import { useTranslation } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
+import { browserTimeZone } from '@/utils/browserTime'
 
 type Props = {
   open: boolean
@@ -56,7 +57,7 @@ export function ContractNrcFormDialog({ open, contract, onClose, onSubmit }: Pro
 
   const [form, setForm] = useState<NrcFormState>(() =>
     contract
-      ? hydrateNrc(contract.details, contract.startsAt, contract.endsAt, 'UTC', {
+      ? hydrateNrc(contract.details, contract.startsAt, contract.endsAt, browserTimeZone(), {
           staffDriverEmployeeId: contract.staffDriverEmployeeId,
           driverName: contract.driverName,
           vehicleId: contract.currentVehicleId,
@@ -68,8 +69,7 @@ export function ContractNrcFormDialog({ open, contract, onClose, onSubmit }: Pro
   const [formKey, setFormKey] = useState(0)
   const dirty = useRef(false)
 
-  const timeZone =
-    branches.items.find((branch) => branch.id === contract?.branchId)?.timezone || 'UTC'
+  const timeZone = browserTimeZone()
   const period = useMemo(() => {
     const window = nrcWindow(form, timeZone)
     if (!window) return undefined
@@ -254,7 +254,7 @@ export function ContractNrcFormDialog({ open, contract, onClose, onSubmit }: Pro
     <Modal
       open={open}
       size="wide"
-      title={contract ? t('contracts.nrc.editTitle') : t('contracts.nrc.title')}
+      title={contract ? t('contracts.editTitle.non_revenue') : t('contracts.createTitle.non_revenue')}
       description={t('contracts.nrc.description')}
       onClose={onClose}
       footer={
@@ -278,7 +278,7 @@ export function ContractNrcFormDialog({ open, contract, onClose, onSubmit }: Pro
               loading={pending}
               className="min-h-10 min-w-0 flex-1 sm:min-w-[8.25rem]"
             >
-              {contract ? t('common.saveChanges') : t('contracts.form.saveDraft')}
+              {contract ? t('common.saveChanges') : t('contracts.submit.non_revenue')}
             </Button>
           </div>
         </div>

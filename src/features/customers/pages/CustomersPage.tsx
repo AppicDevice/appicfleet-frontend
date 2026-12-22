@@ -36,6 +36,7 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useSearchPagination } from '@/hooks/useSearchPagination'
 import { useTranslation } from '@/i18n'
 import { formatCompactDateTime } from '@/utils/formatDate'
+import { todayDateInput } from '@/utils/dates'
 
 const PAGE_SIZE = 20
 const CREATE_ROLES = ['admin', 'org_admin', 'super_admin', 'manager', 'branch_manager'] as const
@@ -271,7 +272,7 @@ export function CustomersPage() {
               onClick={() =>
                 exportCsv(
                   query.data?.items ?? [],
-                  `customers-${new Date().toISOString().slice(0, 10)}.csv`,
+                  `customers-${todayDateInput()}.csv`,
                   (id) => branches.nameById.get(id) ?? id,
                 )
               }

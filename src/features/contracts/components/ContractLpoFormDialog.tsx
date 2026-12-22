@@ -65,6 +65,7 @@ import {
 } from '@/features/vehicles/api/vehiclesApi'
 import { useTranslation, type MessageKey } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
+import { browserTimeZone } from '@/utils/browserTime'
 import { fileToBase64 } from '@/utils/file'
 
 type Props = {
@@ -145,11 +146,10 @@ export function ContractLpoFormDialog({ open, contract, onClose, onSubmit }: Pro
   const locked = contract?.status === 'active'
   const [form, setForm] = useState<LpoFormState>(() =>
     contract
-      ? hydrateLpo(contract.details, contract.startsAt, contract.endsAt, 'UTC', contract.customerName, contract.notes)
+      ? hydrateLpo(contract.details, contract.startsAt, contract.endsAt, browserTimeZone(), contract.customerName, contract.notes)
       : emptyLpoForm(),
   )
-  const queryTimeZone =
-    branches.items.find((branch) => branch.id === contract?.branchId)?.timezone || 'UTC'
+  const queryTimeZone = browserTimeZone()
   const availabilityWindow = useMemo(() => {
     let start: Date | undefined
     let end: Date | undefined
@@ -201,11 +201,7 @@ export function ContractLpoFormDialog({ open, contract, onClose, onSubmit }: Pro
   const persistedId = useRef(contract?.id)
   const listEnd = useRef<HTMLDivElement>(null)
 
-  const linkedId = primaryVehicleId(form.vehicles)
-  const linkedVehicle = fleet.find((item) => item.id === linkedId)
-  const timeZone =
-    branches.items.find((branch) => branch.id === (linkedVehicle?.branchId || contract?.branchId))?.timezone ||
-    'UTC'
+  const timeZone = browserTimeZone()
   const totals = orderTotals(form.vehicles)
 
   useEffect(() => {
@@ -448,7 +444,7 @@ export function ContractLpoFormDialog({ open, contract, onClose, onSubmit }: Pro
     <Modal
       open={open}
       size="wide"
-      title={contract ? t('contracts.lpo.editTitle') : t('contracts.lpo.title')}
+      title={contract ? t('contracts.editTitle.lpo') : t('contracts.createTitle.lpo')}
       description={t('contracts.lpo.description')}
       onClose={onClose}
       footer={
@@ -472,7 +468,7 @@ export function ContractLpoFormDialog({ open, contract, onClose, onSubmit }: Pro
               loading={pending}
               className="min-h-10 min-w-0 flex-1 sm:min-w-[8.25rem]"
             >
-              {contract ? t('common.saveChanges') : t('contracts.form.saveDraft')}
+              {contract ? t('common.saveChanges') : t('contracts.submit.lpo')}
             </Button>
           </div>
         </div>

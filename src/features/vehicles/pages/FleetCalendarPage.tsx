@@ -20,18 +20,17 @@ import {
 import { useVehicleOptions } from '@/features/vehicles/hooks/useVehicleOptions'
 import type { FleetCalendarEvent } from '@/features/vehicles/schemas/fleetCalendar.schema'
 import {
-  FLEET_DEFAULT_TIMEZONE,
   addZonedDays,
   addZonedMonths,
   eachZonedDay,
   formatZoned,
   getZonedYmd,
-  resolveFleetTimezone,
   startOfZonedDay,
   zonedLocalToUtc,
   startOfZonedMonth,
   startOfZonedWeek,
 } from '@/features/vehicles/utils/fleetTimezone'
+import { browserTimeZone } from '@/utils/browserTime'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
@@ -150,11 +149,10 @@ export function FleetCalendarPage() {
   )
 
   const [branchId, setBranchId] = useState('')
-  const selectedBranch = branches.items.find((branch) => branch.id === branchId)
-  const timeZone = resolveFleetTimezone(selectedBranch?.timezone ?? FLEET_DEFAULT_TIMEZONE)
-  const [anchor, setAnchor] = useState(() => startOfZonedDay(new Date(), FLEET_DEFAULT_TIMEZONE))
+  const timeZone = browserTimeZone()
+  const [anchor, setAnchor] = useState(() => startOfZonedDay(new Date(), timeZone))
   const [mode, setMode] = useState<RangeMode>('month')
-  const [selectedDay, setSelectedDay] = useState(() => startOfZonedDay(new Date(), FLEET_DEFAULT_TIMEZONE))
+  const [selectedDay, setSelectedDay] = useState(() => startOfZonedDay(new Date(), timeZone))
   const [category, setCategory] = useState('')
   const [status, setStatus] = useState('')
   const [searchInput, setSearchInput] = useState('')
@@ -456,7 +454,7 @@ export function FleetCalendarPage() {
           <div className="grid gap-4" style={{ ['--fleet-tl-days' as string]: range.days.length }}>
             <p className="text-muted text-xs">
               {t('vehicles.calendar.details.timezone', {
-                timezone: calendarQuery.data?.timezone || timeZone,
+                timezone: timeZone,
               })}
               {' · '}
               {t('vehicles.calendar.details.turnaround', {
@@ -473,13 +471,13 @@ export function FleetCalendarPage() {
               onSelectVehicle={toggleFocusedVehicle}
               onSelectEvent={(event) => setSelectedId(event.id)}
               locale={locale}
-              timeZone={calendarQuery.data?.timezone || timeZone}
+              timeZone={timeZone}
             />
             <FleetCalendarDaySummary
               day={activeSelectedDay}
               events={visibleEvents}
               locale={locale}
-              timeZone={calendarQuery.data?.timezone || timeZone}
+              timeZone={timeZone}
               onSelectEvent={(event) => setSelectedId(event.id)}
               vehicleScoped={Boolean(focusedVehicleId)}
             />
@@ -493,7 +491,7 @@ export function FleetCalendarPage() {
       <FleetCalendarEventDrawer
         open={Boolean(selectedEvent)}
         event={selectedEvent}
-        timeZone={calendarQuery.data?.timezone || timeZone}
+        timeZone={timeZone}
         onClose={() => setSelectedId(null)}
       />
     </div>

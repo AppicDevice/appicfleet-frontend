@@ -8,6 +8,7 @@ import { useProcurementOptions } from '@/features/procurement/hooks/useProcureme
 import type { ReminderWriteBody } from '@/features/procurement/schemas/procurement.schema'
 import { useGetVehiclesQuery } from '@/features/vehicles/api/vehiclesApi'
 import { useTranslation } from '@/i18n'
+import { todayDateInput } from '@/utils/dates'
 
 type Props = {
   open: boolean
@@ -23,7 +24,7 @@ export function ReminderFormDialog({ open, onClose, onSubmit }: Props) {
   const [vehicleId, setVehicleId] = useState('')
   const [serviceType, setServiceType] = useState('oil_change')
   const [basis, setBasis] = useState('date')
-  const [dueAt, setDueAt] = useState(new Date().toISOString().slice(0, 10))
+  const [dueAt, setDueAt] = useState(todayDateInput())
   const [dueMileage, setDueMileage] = useState('')
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)

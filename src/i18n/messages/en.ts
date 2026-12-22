@@ -2421,7 +2421,7 @@ export const en = {
     confirmRevalidateHint:
       'Confirm rechecks vehicle availability and customer status. An expired hold must be placed again before confirming.',
     form: {
-      description: 'Pickup and return times use the branch timezone ({timezone}).',
+      description: 'Pickup and return times use your browser local time ({timezone}).',
       organization: 'Organization',
       organizationPlaceholder: 'Choose an organization',
       customer: 'Customer',
@@ -2445,7 +2445,7 @@ export const en = {
     },
     calendar: {
       title: 'Booking calendar',
-      description: 'Days are UTC. Each booking shows the pickup time in its branch timezone. A booking that ends when the next one starts does not overlap.',
+      description: 'Days follow your browser local time. Each booking shows the pickup time in that local time. A booking that ends when the next one starts does not overlap.',
       open: 'Calendar',
       list: 'List',
       mode: 'Calendar mode',
@@ -2467,13 +2467,43 @@ export const en = {
     addB2b: 'New B2B Contract',
     edit: 'Edit Contract',
     editB2b: 'Edit B2B Contract',
+    createTitle: {
+      b2c: 'New B2C Contract',
+      b2b: 'New B2B Contract',
+      draft_b2c: 'New Draft B2C Contract',
+      draft_b2b: 'New Draft B2B Contract',
+      lpo: 'New LPO Contract',
+      borrow: 'New Borrow Contract',
+      old_contract: 'New Old Contract',
+      non_revenue: 'New NRC Contract',
+    },
+    editTitle: {
+      b2c: 'Edit B2C Contract',
+      b2b: 'Edit B2B Contract',
+      draft_b2c: 'Edit Draft B2C Contract',
+      draft_b2b: 'Edit Draft B2B Contract',
+      lpo: 'Edit LPO Contract',
+      borrow: 'Edit Borrow Contract',
+      old_contract: 'Edit Old Contract',
+      non_revenue: 'Edit NRC Contract',
+    },
+    submit: {
+      b2c: 'Submit B2C contract',
+      b2b: 'Submit B2B contract',
+      draft_b2c: 'Submit Draft B2C contract',
+      draft_b2b: 'Submit Draft B2B contract',
+      lpo: 'Submit LPO contract',
+      borrow: 'Submit borrow contract',
+      old_contract: 'Submit old contract',
+      non_revenue: 'Submit NRC contract',
+    },
     aiAssistant: {
       open: 'AI assistant',
       title: 'Contract assistant',
       description:
         'I collect the same rental details as the manual form. Totals come from the shared pricing service. Review the summary, then save a draft or submit for review.',
       welcome:
-        'Good day. I will help you prepare a rental contract using the same details as the manual form.\n\nFirst: which contract type do you want?\nB2C, B2B, LPO, Borrow, Old contract, or Non-revenue.\n\nNext we will select the emirate, search for the customer, choose a vehicle, confirm the driver, then dates, rate, discount, VAT, add-ons, and payment.',
+        'Good day. I will help you prepare a rental contract using the same details as the manual form.\n\nFirst: which contract type do you want?\nB2C, B2B, Draft B2C, Draft B2B, LPO, Borrow, Old contract, or Non-revenue.\n\nNext we will select the emirate, search for the customer, choose a vehicle, confirm the driver, then dates, rate, discount, VAT, add-ons, and payment.',
       placeholder: 'Type here',
       example1: 'Ahmed Ali +971501234567 wants plate D 12345 from tomorrow 10:00 for 3 days at 180 AED/day',
       example2: 'Create B2C contract for Sara +971559876543 on plate A 7788 starting today 14:00 ending in 5 days',
@@ -2515,7 +2545,7 @@ export const en = {
       edit: 'Edit',
       editField: 'I want to change the {field}.',
       reviewTitle: 'Final review',
-      ready: 'All required details are ready. Review the summary, then save a draft or submit for review.',
+      ready: 'All required details are ready. Review the summary, then create the contract. B2C and B2B activate immediately. Draft B2C and Draft B2B stay draft until signature.',
       incomplete:
         'Some required details are still missing. Continue selecting in the chat, then save the contract.',
       uploadId: 'Upload ID / passport',
@@ -2538,7 +2568,7 @@ export const en = {
         rejected: 'Discarded extracted document values.',
       },
       next: {
-        type: 'Please choose the contract type (B2C, B2B, LPO, Borrow, Old contract, or Non-revenue).',
+        type: 'Please choose the contract type (B2C, B2B, Draft B2C, Draft B2B, LPO, Borrow, Old contract, or Non-revenue).',
         emirate: 'Please choose the emirate for the tax report.',
         ocr: 'Please confirm the extracted document values before continuing.',
         customer: 'Search for an existing customer, or add a new customer, then confirm.',
@@ -2689,7 +2719,7 @@ export const en = {
       review: 'Review',
     },
     form: {
-      description: 'Pickup and return use the branch timezone ({timezone}). Saving a draft does not allocate the vehicle.',
+      description: 'Pickup and return use your browser local time ({timezone}). Saving a draft does not allocate the vehicle.',
       steps: 'Contract steps',
       type: 'Contract type',
       organization: 'Organization',
@@ -2728,6 +2758,8 @@ export const en = {
       signer: 'Signer',
       notes: 'Notes',
       draftHint: 'Saving stores a draft. It does not reserve the vehicle, issue an invoice, or mark the rental active.',
+      activeCreateHint: 'Submitting activates this contract, creates the invoice, and posts the accounting journal.',
+      signatureCreateHint: 'Submitting keeps this contract as a draft until the customer signature is received. The invoice and journal are posted after activation.',
       activeEditHint: 'Customer, vehicle, rental dates, and terms cannot be changed on an active contract. Use the dedicated contract actions for those changes.',
       back: 'Back',
       next: 'Next',

@@ -8,6 +8,7 @@ import { useGetVendorsQuery } from '@/features/procurement/api/procurementApi'
 import { useProcurementOptions } from '@/features/procurement/hooks/useProcurementOptions'
 import type { LpoWriteBody } from '@/features/procurement/schemas/procurement.schema'
 import { useTranslation } from '@/i18n'
+import { todayDateInput } from '@/utils/dates'
 
 type Props = {
   open: boolean
@@ -21,7 +22,7 @@ export function LpoFormDialog({ open, onClose, onSubmit }: Props) {
   const vendorsQuery = useGetVendorsQuery({ page: 1, pageSize: API_MAX_PAGE_SIZE, status: 'active' })
   const vendorOptions = (vendorsQuery.data?.items ?? []).map((item) => ({ value: item.id, label: `${item.vendorCode} — ${item.name}` }))
   const [vendorId, setVendorId] = useState('')
-  const [orderDate, setOrderDate] = useState(new Date().toISOString().slice(0, 10))
+  const [orderDate, setOrderDate] = useState(todayDateInput())
   const [paymentTerms, setPaymentTerms] = useState('net_30')
   const [description, setDescription] = useState('')
   const [quantity, setQuantity] = useState('1')

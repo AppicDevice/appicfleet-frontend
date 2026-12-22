@@ -30,6 +30,7 @@ import { formatInZone, partsInZone } from '@/features/bookings/utils/zonedTime'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
+import { browserTimeZone } from '@/utils/browserTime'
 
 const CONVERT_ROLES = ['admin', 'org_admin', 'super_admin'] as const
 
@@ -57,7 +58,7 @@ export function BookingDetailsPage() {
 
   const row = booking.data
   useDocumentTitle(row?.bookingNumber ?? t('bookings.title'))
-  const zone = branches.items.find((branch) => branch.id === row?.branchId)?.timezone || 'UTC'
+  const zone = browserTimeZone()
   const staff = hasAnyRole(roles, bookingDirectoryRoles)
   const canHold = can(PERMISSIONS.bookingManageHolds) || staff
   const canConfirm = can(PERMISSIONS.bookingConfirm) || staff

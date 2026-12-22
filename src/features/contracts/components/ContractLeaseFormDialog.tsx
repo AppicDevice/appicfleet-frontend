@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { Input, Select } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
 import { partsInZone, zonedLocalToUtc } from '@/features/bookings/utils/zonedTime'
+import { browserTimeZone } from '@/utils/browserTime'
 import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
 import { CameraIcon, PencilIcon } from '@/components/ui/icons'
 import {
@@ -178,7 +179,7 @@ const DATE_RULES: Partial<Record<TextKey, { rule: 'past' | 'future'; message: Me
   tradeLicenseExpiry: { rule: 'future', message: 'contracts.form.tradeLicenseExpired' },
 }
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => localToday()
 const MS_PER_DAY = 86_400_000
 type CustomerTextKey = Exclude<keyof CustomerFormValues, 'type'>
 
@@ -393,7 +394,7 @@ export function ContractLeaseFormDialog({
     can(PERMISSIONS.contractUpdate) &&
     ['draft', 'active'].includes(savedContract?.status ?? contract?.status ?? '')
 
-  const timeZone = branches.items.find((item) => item.id === branchId)?.timezone || 'UTC'
+  const timeZone = browserTimeZone()
   const needsOrganization = !isEdit && organizations.required && !organizationId
   const pricingOrganizationId = organizationId || contract?.organizationId || user?.organizationId || ''
   const organizationQuery = useGetOrganizationQuery(pricingOrganizationId, {
@@ -448,8 +449,7 @@ export function ContractLeaseFormDialog({
   const contractId = contract?.id
   useEffect(() => {
     if (!open) return
-    const zone =
-      branches.items.find((item) => item.id === (contract?.branchId ?? branchId))?.timezone || 'UTC'
+    const zone = browserTimeZone()
     const next = defaultsFromContract(contract, zone)
     const defaultType = initialType ?? (isB2bVariant ? 'b2b' : 'b2c')
     const nextType = contract ? next.type : defaultType
@@ -1272,8 +1272,8 @@ export function ContractLeaseFormDialog({
       size="wide"
       title={
         isEdit
-          ? t(isB2bVariant ? 'contracts.editB2b' : 'contracts.edit')
-          : t(isB2bVariant ? 'contracts.addB2b' : 'contracts.add')
+          ? t(`contracts.editTitle.${type}` as MessageKey)
+          : t(`contracts.createTitle.${type}` as MessageKey)
       }
       description={t('contracts.form.description', { timezone: timeZone })}
       onClose={onClose}
@@ -2676,14 +2676,20 @@ export function ContractLeaseFormDialog({
           ) : null}
           <div className="border-line bg-surface/95 sticky bottom-0 -mx-5 -mb-4 mt-2 flex flex-wrap items-center justify-between gap-3 border-t p-4 backdrop-blur sm:-mx-6">
             <p className="text-muted text-xs sm:text-sm">
-              {activeEdit ? t('contracts.form.activeEditHint') : t('contracts.form.draftHint')}
+              {activeEdit
+                ? t('contracts.form.activeEditHint')
+                : type === 'draft_b2c' || type === 'draft_b2b'
+                  ? t('contracts.form.signatureCreateHint')
+                  : type === 'b2c' || type === 'b2b'
+                    ? t('contracts.form.activeCreateHint')
+                    : t('contracts.form.draftHint')}
             </p>
             <div className="flex flex-wrap items-center justify-end gap-2">
               <Button type="button" variant="secondary" onClick={onClose}>
                 {t('common.cancel')}
               </Button>
               <Button type="submit" loading={pending}>
-                {isEdit ? t('common.saveChanges') : t('contracts.form.saveDraft')}
+                {isEdit ? t('common.saveChanges') : t(`contracts.submit.${type}` as MessageKey)}
               </Button>
             </div>
           </div>

@@ -13,6 +13,8 @@ import { useGetBookingCalendarQuery } from '@/features/bookings/api/bookingsApi'
 import { useBookingOptions } from '@/features/bookings/hooks/useBookingOptions'
 import type { Booking } from '@/features/bookings/schemas/booking.schema'
 import { formatInZone } from '@/features/bookings/utils/zonedTime'
+import { browserTimeZone } from '@/utils/browserTime'
+import { todayDateInput } from '@/utils/dates'
 import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import { useVehicleOptions } from '@/features/vehicles/hooks/useVehicleOptions'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
@@ -20,10 +22,18 @@ import { useTranslation, type MessageKey } from '@/i18n'
 
 type Mode = 'month' | 'week' | 'day'
 
-const DAY = 24 * 60 * 60 * 1000
+function startOfLocalDay(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate())
+}
 
-function startOfUtcDay(date: Date): Date {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()))
+function addLocalDays(date: Date, days: number): Date {
+  const next = new Date(date)
+  next.setDate(next.getDate() + days)
+  return next
+}
+
+function startOfLocalMonth(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), 1)
 }
 
 export function BookingCalendarPage() {
@@ -36,18 +46,17 @@ export function BookingCalendarPage() {
     organizationId: organizationScope.organizationId,
     enabled: !organizationScope.needsOrganization,
   })
-  const [anchor, setAnchor] = useState(() => startOfUtcDay(new Date()))
+  const [anchor, setAnchor] = useState(() => startOfLocalDay(new Date()))
   const [mode, setMode] = useState<Mode>('week')
   const [branchId, setBranchId] = useState('')
   const [status, setStatus] = useState('')
   const [category, setCategory] = useState('')
 
   const range = useMemo(() => {
-    if (mode === 'day') return { from: anchor, to: new Date(anchor.getTime() + DAY) }
-    if (mode === 'week') return { from: anchor, to: new Date(anchor.getTime() + 7 * DAY) }
-    const monthStart = new Date(Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth(), 1))
-    const monthEnd = new Date(Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth() + 1, 1))
-    return { from: monthStart, to: monthEnd }
+    if (mode === 'day') return { from: anchor, to: addLocalDays(anchor, 1) }
+    if (mode === 'week') return { from: anchor, to: addLocalDays(anchor, 7) }
+    const monthStart = startOfLocalMonth(anchor)
+    return { from: monthStart, to: new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 1) }
   }, [anchor, mode])
 
   const needsOrganization = organizationScope.needsOrganization
@@ -64,17 +73,22 @@ export function BookingCalendarPage() {
   )
 
   const days = useMemo(() => {
-    const count = Math.round((range.to.getTime() - range.from.getTime()) / DAY)
-    return Array.from({ length: count }, (_, index) => new Date(range.from.getTime() + index * DAY))
+    const days: Date[] = []
+    for (let cursor = range.from; cursor < range.to; cursor = addLocalDays(cursor, 1)) {
+      days.push(cursor)
+    }
+    return days
   }, [range])
 
   function shift(direction: -1 | 1) {
-    const step = mode === 'month' ? 32 : mode === 'week' ? 7 : 1
-    const next = new Date(anchor.getTime() + direction * step * DAY)
-    setAnchor(mode === 'month' ? new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth(), 1)) : next)
+    if (mode === 'month') {
+      setAnchor(new Date(anchor.getFullYear(), anchor.getMonth() + direction, 1))
+      return
+    }
+    setAnchor(addLocalDays(anchor, direction * (mode === 'week' ? 7 : 1)))
   }
 
-  const zone = (booking: Booking) => branches.items.find((branch) => branch.id === booking.branchId)?.timezone || 'UTC'
+  const zone = (_booking: Booking) => browserTimeZone()
 
   return (
     <>
@@ -158,7 +172,7 @@ export function BookingCalendarPage() {
               </div>
               <div className={`hidden gap-2 md:grid ${mode === 'day' ? 'md:grid-cols-1' : 'md:grid-cols-7'}`}>
                 {days.map((day) => {
-                  const next = new Date(day.getTime() + DAY)
+                  const next = addLocalDays(day, 1)
                   const items = data.items.filter((booking) => {
                     const start = new Date(booking.startsAt).getTime()
                     return start >= day.getTime() && start < next.getTime()
@@ -166,7 +180,7 @@ export function BookingCalendarPage() {
                   return (
                     <section key={day.toISOString()} className="border-line grid content-start gap-2 rounded-lg border p-2">
                       <h2 className="text-sm font-medium" dir="ltr">
-                        {day.toISOString().slice(0, 10)}
+                        {todayDateInput(day)}
                       </h2>
                       {items.length === 0 ? (
                         <p className="text-muted text-xs">{t('bookings.calendar.none')}</p>

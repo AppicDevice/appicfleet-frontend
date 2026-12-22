@@ -28,6 +28,7 @@ import { formatCompactInZone } from '@/features/bookings/utils/zonedTime'
 import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useSearchPagination } from '@/hooks/useSearchPagination'
+import { browserTimeZone } from '@/utils/browserTime'
 import { useTranslation } from '@/i18n'
 import { formatCompactDateTime } from '@/utils/formatDate'
 
@@ -84,7 +85,7 @@ export function BookingsPage() {
     setPage(1)
   }
 
-  const zoneFor = (id: string) => branches.items.find((branch) => branch.id === id)?.timezone || 'UTC'
+  const zoneFor = (_id: string) => browserTimeZone()
   const detailPath = (id: string) => `${appConfig.routes.bookings}/${encodeURIComponent(id)}`
 
   const columns: DataTableColumn<Booking>[] = [

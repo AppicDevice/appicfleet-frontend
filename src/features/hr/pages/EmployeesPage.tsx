@@ -35,6 +35,7 @@ import type { Employee } from '@/features/hr/schemas/hr.schema'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useSearchPagination } from '@/hooks/useSearchPagination'
 import { useTranslation } from '@/i18n'
+import { todayDateInput } from '@/utils/dates'
 
 const PAGE_SIZE = 20
 
@@ -302,7 +303,7 @@ export function EmployeesPage() {
               onClick={() =>
                 exportCsv(
                   query.data?.items ?? [],
-                  `employees-${new Date().toISOString().slice(0, 10)}.csv`,
+                  `employees-${todayDateInput()}.csv`,
                 )
               }
               disabled={!query.data?.items.length}

@@ -22,6 +22,7 @@ import { useOrganizationScope } from '@/features/organizations/hooks/useOrganiza
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
+import { todayDateInput } from '@/utils/dates'
 
 type AssetRow = {
   id: string
@@ -67,7 +68,7 @@ export function DepreciationPage() {
     residualValue: '0.00',
     usefulLifeMonths: '60',
     method: 'STRAIGHT_LINE',
-    availableForUseDate: new Date().toISOString().slice(0, 10),
+    availableForUseDate: todayDateInput(),
   })
   const canManage = can(PERMISSIONS.accountingManageAssets)
 
@@ -149,7 +150,7 @@ export function DepreciationPage() {
         residualValue: '0.00',
         usefulLifeMonths: '60',
         method: 'STRAIGHT_LINE',
-        availableForUseDate: new Date().toISOString().slice(0, 10),
+        availableForUseDate: todayDateInput(),
       })
       setShowCreateForm(false)
     } catch (err) {

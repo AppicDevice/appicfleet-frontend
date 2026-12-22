@@ -50,7 +50,7 @@ import {
   isNrcFormContractType,
 } from '@/features/contracts/utils/contractTypeGuards'
 import { formatInZone } from '@/features/bookings/utils/zonedTime'
-import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
+import { browserTimeZone } from '@/utils/browserTime'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation, type MessageKey } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
@@ -63,7 +63,6 @@ export function ContractDetailsPage() {
   const { can } = usePermissions()
   const roles = useAppSelector((state) => state.auth.user?.roles)
   const options = useContractOptions()
-  const branches = useBranchOptions()
   const query = useGetContractQuery(contractId, { skip: !contractId })
   const canViewInvoice =
     can(PERMISSIONS.invoiceView) || hasAnyRole(roles, financeDirectoryRoles) || hasAnyRole(roles, contractDirectoryRoles)
@@ -100,7 +99,7 @@ export function ContractDetailsPage() {
   const [openingDocumentId, setOpeningDocumentId] = useState<string>()
   const row = query.data
   useDocumentTitle(row?.contractNumber ?? t('contracts.title'))
-  const zone = branches.items.find((branch) => branch.id === row?.branchId)?.timezone || 'UTC'
+  const zone = browserTimeZone()
   const staff = hasAnyRole(roles, contractDirectoryRoles)
   const canUpdate = can(PERMISSIONS.contractUpdate) || staff
   // Staff fallback matches update — sessions may predate contract.delete.
@@ -244,7 +243,10 @@ export function ContractDetailsPage() {
                         {t('contracts.actions.generatePdf')}
                       </Button>
                     ) : null}
-                    {contract.status === 'draft' && staff ? (
+                    {contract.status === 'draft' &&
+                    staff &&
+                    contract.type !== 'draft_b2c' &&
+                    contract.type !== 'draft_b2b' ? (
                       <Button type="button" loading={state.isLoading} onClick={() => void run('/submit')}>
                         {t('contracts.actions.submit')}
                       </Button>

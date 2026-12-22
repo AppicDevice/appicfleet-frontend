@@ -9,6 +9,7 @@ import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
 import { useLegalEntityOptions } from '@/features/legal-entities/hooks/useLegalEntityOptions'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
+import { todayDateInput } from '@/utils/dates'
 
 type Line = { accountId: string; debit: string; credit: string; description: string }
 
@@ -33,7 +34,7 @@ export function JournalFormPage() {
   const [legalEntityId, setLegalEntityId] = useState('')
   const [branchId, setBranchId] = useState('')
   const [journalType, setJournalType] = useState('general')
-  const [accountingDate, setAccountingDate] = useState(new Date().toISOString().slice(0, 10))
+  const [accountingDate, setAccountingDate] = useState(todayDateInput())
   const [description, setDescription] = useState('')
   const [lines, setLines] = useState<Line[]>([
     { accountId: '', debit: '0.00', credit: '0.00', description: '' },

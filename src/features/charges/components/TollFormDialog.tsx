@@ -10,6 +10,9 @@ import type { TollWriteBody } from '@/features/charges/schemas/charges.schema'
 import { useLegalEntityOptions } from '@/features/legal-entities/hooks/useLegalEntityOptions'
 import { useGetVehiclesQuery } from '@/features/vehicles/api/vehiclesApi'
 import { useTranslation } from '@/i18n'
+import { zonedLocalToUtc } from '@/features/bookings/utils/zonedTime'
+import { browserTimeZone } from '@/utils/browserTime'
+import { todayDateInput } from '@/utils/dates'
 
 type Props = {
   open: boolean
@@ -32,7 +35,7 @@ export function TollFormDialog({ open, onClose, onSubmit }: Props) {
   const [vehicleId, setVehicleId] = useState('')
   const [externalReference, setExternalReference] = useState('')
   const [provider, setProvider] = useState('salik')
-  const [eventDate, setEventDate] = useState(new Date().toISOString().slice(0, 10))
+  const [eventDate, setEventDate] = useState(todayDateInput())
   const [eventTime, setEventTime] = useState('10:30')
   const [amount, setAmount] = useState('6.00')
   const [gate, setGate] = useState('')
@@ -56,7 +59,7 @@ export function TollFormDialog({ open, onClose, onSubmit }: Props) {
         externalReference,
         provider,
         source: 'manual',
-        eventAt: new Date(`${eventDate}T${eventTime}:00.000Z`).toISOString(),
+        eventAt: zonedLocalToUtc(eventDate, eventTime, browserTimeZone()).toISOString(),
         amount,
         gate: gate || undefined,
         location: location || undefined,

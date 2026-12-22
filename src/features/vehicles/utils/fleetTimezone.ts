@@ -1,4 +1,7 @@
-export const FLEET_DEFAULT_TIMEZONE = 'Asia/Dubai'
+import { browserTimeZone } from '@/utils/browserTime'
+
+/** Browser timezone used by the fleet calendar and other operational clocks. */
+export const FLEET_DEFAULT_TIMEZONE = browserTimeZone()
 
 export type ZonedParts = {
   year: number
@@ -12,12 +15,12 @@ export type ZonedParts = {
 
 export function resolveFleetTimezone(branchTimezone?: string | null): string {
   const value = branchTimezone?.trim()
-  if (!value) return FLEET_DEFAULT_TIMEZONE
+  if (!value) return browserTimeZone()
   try {
     Intl.DateTimeFormat('en-US', { timeZone: value }).format(new Date())
     return value
   } catch {
-    return FLEET_DEFAULT_TIMEZONE
+    return browserTimeZone()
   }
 }
 

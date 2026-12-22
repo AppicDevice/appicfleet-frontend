@@ -8,6 +8,7 @@ import { useGetCustomersQuery } from '@/features/customers/api/customersApi'
 import { useFinanceOptions } from '@/features/finance/hooks/useFinanceOptions'
 import type { PaymentWriteBody } from '@/features/finance/schemas/finance.schema'
 import { useTranslation } from '@/i18n'
+import { todayDateInput } from '@/utils/dates'
 
 type Props = {
   open: boolean
@@ -27,7 +28,7 @@ export function PaymentFormDialog({ open, onClose, onSubmit, invoiceId }: Props)
   const [customerId, setCustomerId] = useState('')
   const [amount, setAmount] = useState('100.00')
   const [method, setMethod] = useState('card')
-  const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10))
+  const [paymentDate, setPaymentDate] = useState(todayDateInput())
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')

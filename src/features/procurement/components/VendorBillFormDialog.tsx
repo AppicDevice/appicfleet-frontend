@@ -7,6 +7,7 @@ import { API_MAX_PAGE_SIZE } from '@/config/constants'
 import { useGetLposQuery, useGetVendorsQuery } from '@/features/procurement/api/procurementApi'
 import type { VendorBillWriteBody } from '@/features/procurement/schemas/procurement.schema'
 import { useTranslation } from '@/i18n'
+import { todayDateInput } from '@/utils/dates'
 
 type Props = {
   open: boolean
@@ -29,8 +30,8 @@ export function VendorBillFormDialog({ open, onClose, onSubmit }: Props) {
   const [vendorId, setVendorId] = useState('')
   const [lpoId, setLpoId] = useState('')
   const [vendorInvoiceNumber, setVendorInvoiceNumber] = useState('')
-  const [billDate, setBillDate] = useState(new Date().toISOString().slice(0, 10))
-  const [dueDate, setDueDate] = useState(new Date().toISOString().slice(0, 10))
+  const [billDate, setBillDate] = useState(todayDateInput())
+  const [dueDate, setDueDate] = useState(todayDateInput())
   const [description, setDescription] = useState('')
   const [quantity, setQuantity] = useState('1')
   const [unitPrice, setUnitPrice] = useState('100.00')

@@ -13,6 +13,8 @@ import { useOrganizationScope } from '@/features/organizations/hooks/useOrganiza
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useTranslation, type MessageKey } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
+import { browserTimeZone } from '@/utils/browserTime'
+import { todayDateInput } from '@/utils/dates'
 
 export type BookingFormInitial = {
   customerId?: string
@@ -36,7 +38,7 @@ type Props = {
   onSubmit: (body: BookingWriteBody, hold: boolean) => Promise<void>
 }
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => todayDateInput()
 
 export function BookingFormDialog({ open, title, initial, onClose, onSubmit }: Props) {
   const { t, tm } = useTranslation()
@@ -66,7 +68,7 @@ export function BookingFormDialog({ open, title, initial, onClose, onSubmit }: P
     { skip: !open || debouncedCustomer.trim().length < 2 || Boolean(customerId) },
   )
 
-  const timeZone = branches.items.find((item) => item.id === branchId)?.timezone || 'UTC'
+  const timeZone = browserTimeZone()
   const needsOrganization = organizations.required && !organizationId
 
   const window = useMemo(() => {

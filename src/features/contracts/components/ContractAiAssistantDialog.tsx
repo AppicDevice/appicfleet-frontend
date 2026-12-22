@@ -21,7 +21,9 @@ import { useOrganizationScope } from '@/features/organizations/hooks/useOrganiza
 import { useTranslation } from '@/i18n'
 import type { MessageKey } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
+import { browserTimeZone } from '@/utils/browserTime'
 import { cn } from '@/utils/cn'
+import { formatDateTime } from '@/utils/formatDate'
 
 const CURRENCY = 'AED'
 
@@ -39,7 +41,7 @@ type Props = {
 
 const emptyDraft: ContractAiAssistantDraft = {}
 
-const CONTRACT_TYPES = ['b2c', 'b2b', 'lpo', 'borrow', 'old_contract', 'non_revenue'] as const
+const CONTRACT_TYPES = ['b2c', 'b2b', 'draft_b2c', 'draft_b2b', 'lpo', 'borrow', 'old_contract', 'non_revenue'] as const
 const RENTAL_PERIODS = ['daily', 'weekly', 'monthly', 'yearly'] as const
 const EMIRATES = [
   'Abu Dhabi',
@@ -82,7 +84,7 @@ function ocrFieldMap(fields: readonly ContractOcrField[]): Record<string, string
 }
 
 function isCorporate(type: ContractAiAssistantDraft['type']): boolean {
-  return type === 'b2b' || type === 'lpo'
+  return type === 'b2b' || type === 'draft_b2b' || type === 'lpo'
 }
 
 function requiresPricing(type: ContractAiAssistantDraft['type']): boolean {
@@ -339,9 +341,11 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
             }
           : null,
         draft.startsAt
-          ? { key: 'start', label: t('contracts.aiAssistant.fields.start'), value: draft.startsAt }
+          ? { key: 'start', label: t('contracts.aiAssistant.fields.start'), value: formatDateTime(draft.startsAt, locale) }
           : null,
-        draft.endsAt ? { key: 'end', label: t('contracts.aiAssistant.fields.end'), value: draft.endsAt } : null,
+        draft.endsAt
+          ? { key: 'end', label: t('contracts.aiAssistant.fields.end'), value: formatDateTime(draft.endsAt, locale) }
+          : null,
         draft.rentalPeriod
           ? {
               key: 'rentalPeriod',
@@ -474,6 +478,7 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
     const result = await turn({
       organizationId: organizationScope.organizationId,
       locale: locale === 'ar' ? 'ar' : 'en',
+      timezone: browserTimeZone(),
       messages: history,
       draft: safeDraft,
     }).unwrap()
@@ -1310,7 +1315,8 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
                 <p>{draft.driverName}</p>
                 <p>{[draft.vehiclePlate, draft.vehicleName].filter(Boolean).join(' · ')}</p>
                 <p>
-                  {draft.startsAt} → {draft.endsAt}
+                  {draft.startsAt ? formatDateTime(draft.startsAt, locale) : ''} →{' '}
+                  {draft.endsAt ? formatDateTime(draft.endsAt, locale) : ''}
                 </p>
                 <p>
                   {draft.dailyRate} · {draft.rentalPeriod}

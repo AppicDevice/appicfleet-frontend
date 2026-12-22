@@ -39,6 +39,7 @@ import { useGetAccountsQuery } from '@/features/accounting/api/accountingApi'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
+import { todayDateInput } from '@/utils/dates'
 
 type BankingTab = 'accounts' | 'statements' | 'transfers' | 'cheques'
 
@@ -366,7 +367,7 @@ function StatementsTab({ organizationId, skip }: { organizationId?: string; skip
   >([])
   const [form, setForm] = useState({
     bankAccountId: '',
-    statementDate: new Date().toISOString().slice(0, 10),
+    statementDate: todayDateInput(),
     periodStart: '',
     periodEnd: '',
     openingBalance: '0.00',
@@ -689,7 +690,7 @@ function TransfersTab({ organizationId, skip }: { organizationId?: string; skip:
     fromBankAccountId: '',
     toBankAccountId: '',
     amount: '',
-    transferDate: new Date().toISOString().slice(0, 10),
+    transferDate: todayDateInput(),
     description: '',
   })
   const selectedSource = accounts.data?.items.find((account) => account.id === form.fromBankAccountId)
@@ -832,7 +833,7 @@ function ChequesTab({ organizationId, skip }: { organizationId?: string; skip: b
     chequeNumber: '',
     payee: '',
     amount: '',
-    issueDate: new Date().toISOString().slice(0, 10),
+    issueDate: todayDateInput(),
     memo: '',
   })
   const accountNames = new Map((accounts.data?.items ?? []).map((account) => [account.id, account.name]))

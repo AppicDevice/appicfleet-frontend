@@ -12,7 +12,7 @@ import { appConfig } from '@/config/app.config'
 import { formatInZone } from '@/features/bookings/utils/zonedTime'
 import { hasAnyRole } from '@/features/auth/access'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
-import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
+import { browserTimeZone } from '@/utils/browserTime'
 import {
   useGetInvoiceQuery,
   useInvoiceActionMutation,
@@ -30,7 +30,6 @@ export function InvoiceDetailsPage() {
   const { invoiceId = '' } = useParams()
   const navigate = useNavigate()
   const options = useFinanceOptions()
-  const branches = useBranchOptions()
   const { can } = usePermissions()
   const roles = useAppSelector((state) => state.auth.user?.roles)
   const query = useGetInvoiceQuery(invoiceId, { skip: !invoiceId })
@@ -46,8 +45,7 @@ export function InvoiceDetailsPage() {
   const canPost = can(PERMISSIONS.invoicePost) || hasAnyRole(roles, financeDirectoryRoles)
   const canGenerateEInvoice =
     can(PERMISSIONS.einvoiceGenerate) || hasAnyRole(roles, taxDirectoryRoles) || hasAnyRole(roles, financeDirectoryRoles)
-  const zone =
-    branches.items.find((branch) => branch.id === query.data?.branchId)?.timezone || 'UTC'
+  const zone = browserTimeZone()
 
   async function openCurrentPdf() {
     if (!invoiceId) return

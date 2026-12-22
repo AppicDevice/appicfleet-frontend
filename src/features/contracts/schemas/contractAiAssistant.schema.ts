@@ -22,10 +22,8 @@ const assistantTypeSchema = z.preprocess((value) => {
     .trim()
     .toLowerCase()
     .replace(/[\s-]+/g, '_')
-  if (raw === 'draft_b2c') return 'b2c'
-  if (raw === 'draft_b2b') return 'b2b'
   return raw || undefined
-}, z.enum(['b2c', 'b2b', 'lpo', 'borrow', 'old_contract', 'non_revenue']).optional())
+}, z.enum(['b2c', 'b2b', 'draft_b2c', 'draft_b2b', 'lpo', 'borrow', 'old_contract', 'non_revenue']).optional())
 
 export const contractAiAssistantDraftSchema = z.object({
   type: assistantTypeSchema,

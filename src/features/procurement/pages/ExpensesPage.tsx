@@ -43,6 +43,7 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useSearchPagination } from '@/hooks/useSearchPagination'
 import { useTranslation } from '@/i18n'
 import { cn } from '@/utils/cn'
+import { todayDateInput } from '@/utils/dates'
 
 type RowMenuState = {
   id: string
@@ -372,7 +373,7 @@ export function ExpensesPage() {
               onClick={() =>
                 exportCsv(
                   query.data?.items ?? [],
-                  `expenses-${new Date().toISOString().slice(0, 10)}.csv`,
+                  `expenses-${todayDateInput()}.csv`,
                 )
               }
               disabled={!query.data?.items.length}

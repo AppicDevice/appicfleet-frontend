@@ -25,8 +25,9 @@ import { StatusBadge } from '@/components/ui/StatusBadge'
 import { appConfig } from '@/config/app.config'
 import { hasAnyRole } from '@/features/auth/access'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
-import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
 import { partsInZone } from '@/features/bookings/utils/zonedTime'
+import { browserTimeZone } from '@/utils/browserTime'
+import { todayDateInput } from '@/utils/dates'
 import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import {
@@ -107,10 +108,6 @@ export function ContractsPage() {
   const roles = useAppSelector((state) => state.auth.user?.roles)
   const options = useContractOptions()
   const organizationScope = useOrganizationScope()
-  const branches = useBranchOptions({
-    organizationId: organizationScope.organizationId,
-    enabled: !organizationScope.needsOrganization,
-  })
   const { searchInput, setSearchInput, search, page, setPage } = useSearchPagination()
   const [status, setStatus] = useState('')
   const [type, setType] = useState('')
@@ -215,7 +212,7 @@ export function ContractsPage() {
   const detailPath = (id: string) => `${appConfig.routes.contracts}/${encodeURIComponent(id)}`
   const customerPath = (id: string) => `${appConfig.routes.customers}/${encodeURIComponent(id)}`
   const vehiclePath = (id: string) => `${appConfig.routes.vehicles}/${encodeURIComponent(id)}`
-  const zoneFor = (id: string) => branches.items.find((branch) => branch.id === id)?.timezone || 'UTC'
+  const zoneFor = (_id: string) => browserTimeZone()
   const hasFilters = Boolean(search || status || type || plate)
 
   const cellLink =
@@ -522,7 +519,7 @@ export function ContractsPage() {
               onClick={() =>
                 exportCsv(
                   query.data?.items ?? [],
-                  `contracts-${inTrash ? 'trash-' : ''}${new Date().toISOString().slice(0, 10)}.csv`,
+                  `contracts-${inTrash ? 'trash-' : ''}${todayDateInput()}.csv`,
                   (value) => options.labelOf(options.typeOptions, value),
                   (value) => options.labelOf(options.statusOptions, value),
                 )
