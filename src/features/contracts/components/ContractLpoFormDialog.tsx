@@ -10,6 +10,7 @@ import { API_MAX_PAGE_SIZE } from '@/config/constants'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
 import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
 import {
+  useAbortContractCreateMutation,
   useDeleteContractDocumentMutation,
   useUploadContractDocumentMutation,
 } from '@/features/contracts/api/contractsApi'
@@ -143,6 +144,7 @@ export function ContractLpoFormDialog({ open, contract, onClose, onSubmit }: Pro
   const [loadVehicle] = useLazyGetVehicleQuery()
   const [uploadContractDocument] = useUploadContractDocumentMutation()
   const [deleteContractDocument] = useDeleteContractDocumentMutation()
+  const [abortContractCreate] = useAbortContractCreateMutation()
   const locked = contract?.status === 'active'
   const [form, setForm] = useState<LpoFormState>(() =>
     contract
@@ -430,6 +432,11 @@ export function ContractLpoFormDialog({ open, contract, onClose, onSubmit }: Pro
       }
       onClose()
     } catch (caught) {
+      if (createdHere.current && persistedId.current) {
+        await abortContractCreate({ contractId: persistedId.current }).unwrap().catch(() => undefined)
+        createdHere.current = false
+        persistedId.current = undefined
+      }
       setError(normalizeApiError(caught).message)
     } finally {
       setPending(false)

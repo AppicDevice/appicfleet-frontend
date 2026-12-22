@@ -78,15 +78,42 @@ export const contractsApi = baseApi.injectEndpoints({
       transformResponse: (response: unknown) => parseResource(quoteSchema, response, LOAD_ERROR),
     }),
     createContract: builder.mutation<ContractDetail, ContractWriteBody>({
-      query: (body) => ({ url: API_ENDPOINTS.contracts, method: 'POST', body }),
+      query: (body) => ({
+        url: API_ENDPOINTS.contracts,
+        method: 'POST',
+        body,
+        timeout: appConfig.contractCreateTimeoutMs,
+      }),
       transformResponse: (response: unknown) => parseResource(contractDetailSchema, response, LOAD_ERROR),
-      invalidatesTags: (_result, _error, body) => {
+      invalidatesTags: (_result, error, body) => {
+        if (error) return []
         const touchesCustomers =
           Boolean(body.newCustomer) || body.details?.addDriver === true
         return touchesCustomers
           ? [listTag, customerListTag, invoiceListTag]
           : [listTag, invoiceListTag]
       },
+    }),
+    abortContractCreate: builder.mutation<
+      { aborted: boolean },
+      { organizationId?: string; createKey?: string; contractId?: string }
+    >({
+      query: (body) => ({
+        url: `${API_ENDPOINTS.contracts}/create-abort`,
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (response: unknown) =>
+        parseResource(z.object({ aborted: z.boolean() }), response, LOAD_ERROR),
+      invalidatesTags: [
+        listTag,
+        customerListTag,
+        invoiceListTag,
+        { type: 'Vehicles', id: 'LIST' },
+        { type: 'Vehicles', id: 'STATS' },
+        { type: 'Vehicles', id: 'CALENDAR' },
+        { type: 'Journals', id: 'LIST' },
+      ],
     }),
     updateContract: builder.mutation<ContractDetail, { id: string; body: Partial<ContractWriteBody> }>({
       query: ({ id, body }) => ({ url: url(id), method: 'PATCH', body }),
@@ -326,7 +353,12 @@ export const contractsApi = baseApi.injectEndpoints({
         }
       }
     >({
-      query: ({ id, body }) => ({ url: url(id, '/documents'), method: 'POST', body }),
+      query: ({ id, body }) => ({
+        url: url(id, '/documents'),
+        method: 'POST',
+        body,
+        timeout: appConfig.contractCreateTimeoutMs,
+      }),
       transformResponse: (response: unknown) => parseResource(contractDocumentSchema, response, LOAD_ERROR),
       invalidatesTags: (_result, _error, { id }) => invalidates(id),
     }),
@@ -432,16 +464,19 @@ export const contractsApi = baseApi.injectEndpoints({
         draft: ContractAiAssistantDraft
         signerName?: string
         action?: 'draft' | 'review'
+        createKey?: string
       }
     >({
       query: (body) => ({
         url: `${API_ENDPOINTS.contracts}/ai-assistant/create`,
         method: 'POST',
         body,
+        timeout: appConfig.contractCreateTimeoutMs,
       }),
       transformResponse: (response: unknown) =>
         parseResource(contractAiAssistantCreatedSchema, response, LOAD_ERROR),
-      invalidatesTags: [listTag, invoiceListTag, customerListTag],
+      invalidatesTags: (_result, error) =>
+        error ? [] : [listTag, invoiceListTag, customerListTag],
     }),
   }),
 })
@@ -452,6 +487,7 @@ export const {
   useGetContractQuery,
   useGetContractQuoteQuery,
   useCreateContractMutation,
+  useAbortContractCreateMutation,
   useUpdateContractMutation,
   useConvertBookingToContractMutation,
   useDeleteContractMutation,

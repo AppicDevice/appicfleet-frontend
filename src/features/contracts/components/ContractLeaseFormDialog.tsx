@@ -11,6 +11,7 @@ import { browserTimeZone } from '@/utils/browserTime'
 import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
 import { CameraIcon, PencilIcon } from '@/components/ui/icons'
 import {
+  useAbortContractCreateMutation,
   useDeleteContractDocumentMutation,
   useGetContractQuoteQuery,
   useLazyGetContractDocumentContentQuery,
@@ -380,6 +381,7 @@ export function ContractLeaseFormDialog({
   const [signaturePadOpen, setSignaturePadOpen] = useState(false)
   const [uploadContractDocument] = useUploadContractDocumentMutation()
   const [deleteContractDocument] = useDeleteContractDocumentMutation()
+  const [abortContractCreate] = useAbortContractCreateMutation()
   const canViewSensitive = can(PERMISSIONS.contractViewSensitive)
   const canViewCustomerSensitive = can(PERMISSIONS.customerViewSensitive)
   const resolvedType = contract?.type ?? initialType ?? type
@@ -1020,6 +1022,7 @@ export function ContractLeaseFormDialog({
     setPending(true)
     setError(undefined)
     setErrorFields([])
+    let createdDuringSubmit: string | undefined
     try {
       let newCustomerBody: ContractWriteBody['newCustomer']
       if (!customerId) {
@@ -1212,6 +1215,7 @@ export function ContractLeaseFormDialog({
       const saved = savedContract && savedBody === bodySnapshot
         ? savedContract
         : await onSubmit(body, savedContract?.id ?? contract?.id)
+      if (!contract?.id) createdDuringSubmit = saved.id
       setSavedContract(saved)
       setSavedBody(bodySnapshot)
       if (newCustomerBody) {
@@ -1255,6 +1259,11 @@ export function ContractLeaseFormDialog({
       }
       onClose()
     } catch (caught) {
+      if (createdDuringSubmit) {
+        await abortContractCreate({ contractId: createdDuringSubmit }).unwrap().catch(() => undefined)
+        setSavedContract(undefined)
+        setSavedBody(undefined)
+      }
       const normalized = normalizeApiError(caught)
       const fields = contractFieldErrorsFromApi(normalized)
       setErrorFields(fields)

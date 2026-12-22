@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { SparklesIcon } from '@/components/ui/icons'
 import {
+  useAbortContractCreateMutation,
   useContractAiAssistantCreateMutation,
   useContractAiAssistantTurnMutation,
   useGetContractAiAssistantStatusQuery,
@@ -199,6 +200,7 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
   const statusQuery = useGetContractAiAssistantStatusQuery(undefined, { skip: !open })
   const [turn, turnState] = useContractAiAssistantTurnMutation()
   const [createContract, createState] = useContractAiAssistantCreateMutation()
+  const [abortContractCreate] = useAbortContractCreateMutation()
   const [messages, setMessages] = useState<ChatRow[]>([])
   const [draft, setDraft] = useState<ContractAiAssistantDraft>(emptyDraft)
   const [missingFields, setMissingFields] = useState<string[]>([])
@@ -882,15 +884,23 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
       return
     }
     setError(undefined)
+    const createKey = crypto.randomUUID()
     try {
       const contract = await createContract({
         organizationId: organizationScope.organizationId,
         draft: current,
         action,
+        createKey,
       }).unwrap()
       onCreated(contract.id)
       onClose()
     } catch (caught) {
+      await abortContractCreate({
+        organizationId: organizationScope.organizationId || undefined,
+        createKey,
+      })
+        .unwrap()
+        .catch(() => undefined)
       setError(normalizeApiError(caught).message)
     }
   }

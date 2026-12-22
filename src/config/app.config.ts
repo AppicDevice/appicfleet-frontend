@@ -143,6 +143,8 @@ export const appConfig = {
     performanceAnalytics: '/performance/analytics',
   },
   apiTimeoutMs: 20_000,
+  /** Contract create activates, invoices, and posts journals before the response. */
+  contractCreateTimeoutMs: 90_000,
   /** Licence OCR is capped at two Tesseract passes; keep headroom under one minute. */
   ocrTimeoutMs: 90_000,
   accessTokenRefreshSkewMs: 30_000,

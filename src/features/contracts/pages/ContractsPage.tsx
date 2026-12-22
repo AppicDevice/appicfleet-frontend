@@ -31,6 +31,7 @@ import { todayDateInput } from '@/utils/dates'
 import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import {
+  useAbortContractCreateMutation,
   useCreateContractMutation,
   useGetContractQuery,
   useGetContractStatsQuery,
@@ -133,6 +134,7 @@ export function ContractsPage() {
   )
   const [notice, setNotice] = useState<string>()
   const [createContract] = useCreateContractMutation()
+  const [abortContractCreate] = useAbortContractCreateMutation()
   const [updateContract] = useUpdateContractMutation()
   const staff = hasAnyRole(roles, contractDirectoryRoles)
   const canUpdate = can(PERMISSIONS.contractUpdate) || staff
@@ -433,11 +435,25 @@ export function ContractsPage() {
   ]
 
   async function save(body: ContractWriteBody, contractId?: string) {
-    const saved = contractId
-      ? await updateContract({ id: contractId, body }).unwrap()
-      : await createContract(body).unwrap()
-    setNotice(t('contracts.form.saved'))
-    return saved
+    if (contractId) {
+      const saved = await updateContract({ id: contractId, body }).unwrap()
+      setNotice(t('contracts.form.saved'))
+      return saved
+    }
+    const createKey = body.createKey ?? crypto.randomUUID()
+    try {
+      const saved = await createContract({ ...body, createKey }).unwrap()
+      setNotice(t('contracts.form.saved'))
+      return saved
+    } catch (error) {
+      await abortContractCreate({
+        organizationId: body.organizationId || undefined,
+        createKey,
+      })
+        .unwrap()
+        .catch(() => undefined)
+      throw error
+    }
   }
 
   function switchScope(next: ListScope) {

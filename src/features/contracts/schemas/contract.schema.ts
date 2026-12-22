@@ -308,4 +308,6 @@ export type ContractWriteBody = {
   notes?: string
   /** Emirate, customer ID data, pricing, payments, add-ons ... */
   details?: Record<string, unknown>
+  /** Client create attempt. A failed submit rolls the contract back by this key. */
+  createKey?: string
 }
