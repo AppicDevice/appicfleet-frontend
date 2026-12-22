@@ -150,6 +150,76 @@ export function EmployeeDetailsPage() {
                 <span dir="ltr">{employee.hireDate ?? '—'}</span>
               </p>
               <p>
+                <span className="text-muted text-sm">{t('hr.fields.department')}</span>
+                <br />
+                {employee.departmentId ?? '—'}
+              </p>
+              <p>
+                <span className="text-muted text-sm">{t('hr.fields.position')}</span>
+                <br />
+                {employee.positionId ?? '—'}
+              </p>
+              <p>
+                <span className="text-muted text-sm">{t('hr.fields.manager')}</span>
+                <br />
+                {employee.managerEmployeeId ?? '—'}
+              </p>
+              <p>
+                <span className="text-muted text-sm">{t('hr.fields.costCenter')}</span>
+                <br />
+                {employee.costCenter ?? '—'}
+              </p>
+              <p>
+                <span className="text-muted text-sm">{t('hr.fields.employmentContractNumber')}</span>
+                <br />
+                {employee.employmentContractNumber ?? '—'}
+              </p>
+              <p>
+                <span className="text-muted text-sm">{t('hr.fields.contractExpiryDate')}</span>
+                <br />
+                <span dir="ltr">{employee.contractExpiryDate ?? '—'}</span>
+              </p>
+              <p>
+                <span className="text-muted text-sm">{t('hr.fields.probationEndsAt')}</span>
+                <br />
+                <span dir="ltr">{employee.probationEndsAt?.slice(0, 10) ?? '—'}</span>
+              </p>
+              <p>
+                <span className="text-muted text-sm">{t('hr.fields.basicSalary')}</span>
+                <br />
+                <span dir="ltr">{String(employee.basicSalary ?? '—')}</span>
+              </p>
+              <p>
+                <span className="text-muted text-sm">{t('hr.fields.allowanceAmount')}</span>
+                <br />
+                <span dir="ltr">{String(employee.allowanceAmount ?? '—')}</span>
+              </p>
+              <p>
+                <span className="text-muted text-sm">{t('hr.fields.paymentFrequency')}</span>
+                <br />
+                {employee.paymentFrequency ?? '—'}
+              </p>
+              <p>
+                <span className="text-muted text-sm">{t('hr.fields.commissionPlan')}</span>
+                <br />
+                {employee.commissionPlanId ?? '—'}
+              </p>
+              <p>
+                <span className="text-muted text-sm">{t('hr.fields.leavePolicy')}</span>
+                <br />
+                {employee.leavePolicyId ?? '—'}
+              </p>
+              <p>
+                <span className="text-muted text-sm">{t('hr.fields.passportNumber')}</span>
+                <br />
+                <span dir="ltr">{String(employee.passportNumber ?? '—')}</span>
+              </p>
+              <p>
+                <span className="text-muted text-sm">{t('hr.fields.visaNumber')}</span>
+                <br />
+                <span dir="ltr">{String(employee.visaNumber ?? '—')}</span>
+              </p>
+              <p>
                 <span className="text-muted text-sm">{t('hr.fields.bankName')}</span>
                 <br />
                 <span dir="ltr">{String(employee.bankName ?? '—')}</span>

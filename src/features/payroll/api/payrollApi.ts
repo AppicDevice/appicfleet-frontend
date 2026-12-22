@@ -92,6 +92,14 @@ export const payrollApi = baseApi.injectEndpoints({
       transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
       providesTags: ['PayrollCompensation'],
     }),
+    getCompensationStructures: builder.query<Record<string, unknown>, ListQuery>({
+      query: (query) => ({
+        url: `${API_ENDPOINTS.payroll}/structures`,
+        params: buildListParams(query as never),
+      }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      providesTags: ['PayrollCompensation'],
+    }),
     getCompensationAssignments: builder.query<Record<string, unknown>, ListQuery>({
       query: (query) => ({
         url: `${API_ENDPOINTS.payroll}/assignments`,
@@ -167,6 +175,7 @@ export const {
   useApprovePayrollRunMutation,
   usePayPayrollRunMutation,
   useGetSalaryComponentsQuery,
+  useGetCompensationStructuresQuery,
   useGetCompensationAssignmentsQuery,
   useCreateSalaryComponentMutation,
   useAssignCompensationMutation,

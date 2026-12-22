@@ -11,6 +11,8 @@ export const invoiceSchema = z.object({
   branchId: z.string(),
   customerId: z.string(),
   customerName: z.string().optional(),
+  customerPhone: z.string().optional(),
+  customerTrn: z.string().optional(),
   contractId: z.string().optional(),
   contractNumber: z.string().optional(),
   vehiclePlate: z.string().optional(),

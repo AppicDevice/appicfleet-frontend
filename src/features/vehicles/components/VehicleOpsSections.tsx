@@ -244,6 +244,11 @@ export function VehicleLifecyclePanel({ vehicle }: { vehicle: VehicleDetail }) {
         className="xl:col-span-2"
       >
         <p className="text-muted mb-3 text-sm">{t('vehicles.ops.acquisition.poHint')}</p>
+        <p className="text-muted mb-3 text-sm">
+          {vehicle.ownershipType === 'company' || vehicle.ownershipType === 'financed'
+            ? t('vehicles.ops.acquisition.purchasableHint')
+            : t('vehicles.ops.acquisition.notPurchasableHint')}
+        </p>
         <InfoLine
           label={t('vehicles.ops.acquisition.assetRecognized')}
           value={
@@ -305,19 +310,21 @@ export function VehicleLifecyclePanel({ vehicle }: { vehicle: VehicleDetail }) {
                 setAcquisition((current) => ({ ...current, investorId: event.target.value }))
               }
             />
-            <label className="text-ink flex items-center gap-2 text-sm md:col-span-2">
-              <input
-                type="checkbox"
-                checked={acquisition.recognizeAsset}
-                onChange={(event) =>
-                  setAcquisition((current) => ({
-                    ...current,
-                    recognizeAsset: event.target.checked,
-                  }))
-                }
-              />
-              {t('vehicles.ops.acquisition.recognizeAsset')}
-            </label>
+            {vehicle.ownershipType === 'company' || vehicle.ownershipType === 'financed' ? (
+              <label className="text-ink flex items-center gap-2 text-sm md:col-span-2">
+                <input
+                  type="checkbox"
+                  checked={acquisition.recognizeAsset}
+                  onChange={(event) =>
+                    setAcquisition((current) => ({
+                      ...current,
+                      recognizeAsset: event.target.checked,
+                    }))
+                  }
+                />
+                {t('vehicles.ops.acquisition.recognizeAsset')}
+              </label>
+            ) : null}
             <div className="md:col-span-2">
               <Button type="submit" size="sm" disabled={acquisitionState.isLoading}>
                 {t('vehicles.ops.acquisition.save')}

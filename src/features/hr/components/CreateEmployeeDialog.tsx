@@ -10,11 +10,22 @@ import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
 import {
   useArchiveEmployeeDocumentMutation,
   useCreateEmployeeMutation,
+  useGetDepartmentsQuery,
   useGetEmployeeDocumentsQuery,
+  useGetEmployeesQuery,
+  useGetPositionsQuery,
   usePreviewEmployeeDocumentMutation,
   useUpdateEmployeeMutation,
   useUploadEmployeeDocumentMutation,
 } from '@/features/hr/api/hrApi'
+import { useGetCommissionPlansQuery } from '@/features/hr-finance/api/hrFinanceApi'
+import { asRows, text } from '@/features/hr-finance/hrFinanceShared'
+import { useGetCompensationStructuresQuery } from '@/features/payroll/api/payrollApi'
+import {
+  useGetLeavePoliciesQuery,
+  useGetSchedulesQuery,
+  useGetShiftsQuery,
+} from '@/features/workforce/api/workforceApi'
 import {
   EMPLOYEE_ACCESS_MODULES,
   type EmployeeAccessModuleKey,
@@ -32,6 +43,10 @@ const documentSlots = [
   { key: 'signature', type: 'SIGNATURE' },
   { key: 'licenseImage', type: 'DRIVING_LICENSE' },
   { key: 'passportImage', type: 'PASSPORT' },
+  { key: 'emiratesImage', type: 'EMIRATES_ID' },
+  { key: 'visaImage', type: 'VISA' },
+  { key: 'labourCardImage', type: 'LABOUR_PERMIT' },
+  { key: 'contractImage', type: 'EMPLOYMENT_CONTRACT' },
 ] as const
 
 type DocumentSlotKey = (typeof documentSlots)[number]['key']
@@ -57,7 +72,35 @@ type FormValues = {
   iban: string
   wpsPersonId: string
   labourCardNumber: string
+  labourCardExpiryDate: string
+  passportNumber: string
+  passportExpiryDate: string
+  visaNumber: string
+  visaExpiryDate: string
+  drivingLicenseExpiryDate: string
   jobTitle: string
+  hireDate: string
+  employmentType: string
+  probationStartsAt: string
+  probationEndsAt: string
+  employmentContractNumber: string
+  contractExpiryDate: string
+  employmentStartsAt: string
+  employmentEndsAt: string
+  departmentId: string
+  positionId: string
+  managerEmployeeId: string
+  costCenter: string
+  basicSalary: string
+  allowanceAmount: string
+  compensationStructureId: string
+  paymentFrequency: string
+  compensationEffectiveDate: string
+  workScheduleId: string
+  shiftDefinitionId: string
+  leavePolicyId: string
+  holidayCalendarKey: string
+  commissionPlanId: string
   password: string
   moduleAccess: EmployeeAccessModuleKey[]
 }
@@ -100,7 +143,35 @@ function employeeFormValues(employee?: Employee): FormValues {
     iban: visibleText(employee?.iban),
     wpsPersonId: visibleText(employee?.wpsPersonId),
     labourCardNumber: visibleText(employee?.labourCardNumber),
+    labourCardExpiryDate: dateValue(employee?.labourCardExpiryDate),
+    passportNumber: visibleText(employee?.passportNumber),
+    passportExpiryDate: dateValue(employee?.passportExpiryDate),
+    visaNumber: visibleText(employee?.visaNumber),
+    visaExpiryDate: dateValue(employee?.visaExpiryDate),
+    drivingLicenseExpiryDate: dateValue(employee?.drivingLicenseExpiryDate ?? employee?.dateOfExpiry),
     jobTitle: visibleText(employee?.jobTitle),
+    hireDate: dateValue(employee?.hireDate),
+    employmentType: employee?.employmentType ?? 'full_time',
+    probationStartsAt: dateValue(employee?.probationStartsAt),
+    probationEndsAt: dateValue(employee?.probationEndsAt),
+    employmentContractNumber: employee?.employmentContractNumber ?? '',
+    contractExpiryDate: dateValue(employee?.contractExpiryDate),
+    employmentStartsAt: dateValue(employee?.employmentStartsAt),
+    employmentEndsAt: dateValue(employee?.employmentEndsAt),
+    departmentId: employee?.departmentId ?? '',
+    positionId: employee?.positionId ?? '',
+    managerEmployeeId: employee?.managerEmployeeId ?? '',
+    costCenter: employee?.costCenter ?? '',
+    basicSalary: visibleText(employee?.basicSalary),
+    allowanceAmount: visibleText(employee?.allowanceAmount),
+    compensationStructureId: employee?.compensationStructureId ?? '',
+    paymentFrequency: employee?.paymentFrequency ?? 'monthly',
+    compensationEffectiveDate: dateValue(employee?.compensationEffectiveDate),
+    workScheduleId: employee?.workScheduleId ?? '',
+    shiftDefinitionId: employee?.shiftDefinitionId ?? '',
+    leavePolicyId: employee?.leavePolicyId ?? '',
+    holidayCalendarKey: employee?.holidayCalendarKey ?? 'organization',
+    commissionPlanId: employee?.commissionPlanId ?? '',
     password: '',
     moduleAccess: (employee?.moduleAccess ?? []).filter(
       (key): key is EmployeeAccessModuleKey =>
@@ -277,6 +348,14 @@ export function CreateEmployeeDialog({
   const canAssignAdmin = accessAllOrganizations
   const legalEntities = useLegalEntityOptions()
   const branches = useBranchOptions()
+  const departments = useGetDepartmentsQuery({ page: 1, pageSize: 100 }, { skip: !open })
+  const positions = useGetPositionsQuery({ page: 1, pageSize: 100 }, { skip: !open })
+  const managers = useGetEmployeesQuery({ page: 1, pageSize: 100, status: 'active' }, { skip: !open })
+  const plans = useGetCommissionPlansQuery(undefined, { skip: !open })
+  const structures = useGetCompensationStructuresQuery({ page: 1, pageSize: 100 }, { skip: !open })
+  const schedules = useGetSchedulesQuery({ page: 1, pageSize: 100 }, { skip: !open })
+  const shifts = useGetShiftsQuery({ page: 1, pageSize: 100 }, { skip: !open })
+  const leavePolicies = useGetLeavePoliciesQuery({ page: 1, pageSize: 100 }, { skip: !open })
   const [createEmployee, createState] = useCreateEmployeeMutation()
   const [updateEmployee, updateState] = useUpdateEmployeeMutation()
   const [uploadDocument, uploadState] = useUploadEmployeeDocumentMutation()
@@ -399,8 +478,27 @@ export function CreateEmployeeDialog({
           createLoginAccount: true,
           password: values.password,
           moduleAccess,
-          employmentType: 'full_time',
+          employmentType: values.employmentType || 'full_time',
           jobTitle: values.jobTitle.trim() || undefined,
+          hireDate: dateInstant(values.hireDate),
+          probationStartsAt: dateInstant(values.probationStartsAt),
+          probationEndsAt: dateInstant(values.probationEndsAt),
+          employmentStartsAt: dateInstant(values.employmentStartsAt || values.hireDate),
+          employmentEndsAt: dateInstant(values.employmentEndsAt),
+          departmentId: values.departmentId || undefined,
+          positionId: values.positionId || undefined,
+          managerEmployeeId: values.managerEmployeeId || undefined,
+          costCenter: values.costCenter.trim() || undefined,
+          employmentContractNumber: values.employmentContractNumber.trim() || undefined,
+          contractExpiryDate: dateInstant(values.contractExpiryDate),
+          paymentFrequency: values.paymentFrequency || undefined,
+          compensationStructureId: values.compensationStructureId || undefined,
+          compensationEffectiveDate: dateInstant(values.compensationEffectiveDate),
+          workScheduleId: values.workScheduleId || undefined,
+          shiftDefinitionId: values.shiftDefinitionId || undefined,
+          leavePolicyId: values.leavePolicyId || undefined,
+          holidayCalendarKey: values.holidayCalendarKey || undefined,
+          commissionPlanId: values.commissionPlanId || undefined,
           ...(canSubmitSensitive
             ? {
                 nationality: values.nationality.trim() || undefined,
@@ -412,12 +510,20 @@ export function CreateEmployeeDialog({
                 dateOfBirth: dateInstant(values.dateOfBirth),
                 placeOfIssue: values.placeOfIssue.trim() || undefined,
                 dateOfIssue: dateInstant(values.dateOfIssue),
-                dateOfExpiry: dateInstant(values.dateOfExpiry),
+                dateOfExpiry: dateInstant(values.dateOfExpiry || values.drivingLicenseExpiryDate),
+                drivingLicenseExpiryDate: dateInstant(values.drivingLicenseExpiryDate || values.dateOfExpiry),
                 bankName: values.bankName.trim() || undefined,
                 accountName: values.accountName.trim() || undefined,
                 iban: values.iban.trim() || undefined,
                 wpsPersonId: values.wpsPersonId.trim() || undefined,
                 labourCardNumber: values.labourCardNumber.trim() || undefined,
+                labourCardExpiryDate: dateInstant(values.labourCardExpiryDate),
+                passportNumber: values.passportNumber.trim() || undefined,
+                passportExpiryDate: dateInstant(values.passportExpiryDate),
+                visaNumber: values.visaNumber.trim() || undefined,
+                visaExpiryDate: dateInstant(values.visaExpiryDate),
+                basicSalary: values.basicSalary.trim() || undefined,
+                allowanceAmount: values.allowanceAmount.trim() || undefined,
               }
             : {}),
         }).unwrap()
@@ -435,6 +541,26 @@ export function CreateEmployeeDialog({
             employeeCategory: values.employeeCategory,
             moduleAccess,
             jobTitle: values.jobTitle.trim() || null,
+            employmentType: values.employmentType || 'full_time',
+            hireDate: dateInstant(values.hireDate) ?? null,
+            probationStartsAt: dateInstant(values.probationStartsAt) ?? null,
+            probationEndsAt: dateInstant(values.probationEndsAt) ?? null,
+            employmentStartsAt: dateInstant(values.employmentStartsAt) ?? null,
+            employmentEndsAt: dateInstant(values.employmentEndsAt) ?? null,
+            departmentId: values.departmentId || null,
+            positionId: values.positionId || null,
+            managerEmployeeId: values.managerEmployeeId || null,
+            costCenter: values.costCenter.trim() || null,
+            employmentContractNumber: values.employmentContractNumber.trim() || null,
+            contractExpiryDate: dateInstant(values.contractExpiryDate) ?? null,
+            paymentFrequency: values.paymentFrequency || null,
+            compensationStructureId: values.compensationStructureId || null,
+            compensationEffectiveDate: dateInstant(values.compensationEffectiveDate) ?? null,
+            workScheduleId: values.workScheduleId || null,
+            shiftDefinitionId: values.shiftDefinitionId || null,
+            leavePolicyId: values.leavePolicyId || null,
+            holidayCalendarKey: values.holidayCalendarKey || null,
+            commissionPlanId: values.commissionPlanId || null,
             ...(values.password ? { password: values.password } : {}),
             ...(canSubmitSensitive
               ? {
@@ -447,12 +573,21 @@ export function CreateEmployeeDialog({
                   dateOfBirth: dateInstant(values.dateOfBirth) ?? null,
                   placeOfIssue: values.placeOfIssue.trim() || null,
                   dateOfIssue: dateInstant(values.dateOfIssue) ?? null,
-                  dateOfExpiry: dateInstant(values.dateOfExpiry) ?? null,
+                  dateOfExpiry: dateInstant(values.dateOfExpiry || values.drivingLicenseExpiryDate) ?? null,
+                  drivingLicenseExpiryDate:
+                    dateInstant(values.drivingLicenseExpiryDate || values.dateOfExpiry) ?? null,
                   bankName: values.bankName.trim() || null,
                   accountName: values.accountName.trim() || null,
                   iban: values.iban.trim() || null,
                   wpsPersonId: values.wpsPersonId.trim() || null,
                   labourCardNumber: values.labourCardNumber.trim() || null,
+                  labourCardExpiryDate: dateInstant(values.labourCardExpiryDate) ?? null,
+                  passportNumber: values.passportNumber.trim() || null,
+                  passportExpiryDate: dateInstant(values.passportExpiryDate) ?? null,
+                  visaNumber: values.visaNumber.trim() || null,
+                  visaExpiryDate: dateInstant(values.visaExpiryDate) ?? null,
+                  basicSalary: values.basicSalary.trim() || null,
+                  allowanceAmount: values.allowanceAmount.trim() || null,
                 }
               : {}),
           },
@@ -630,6 +765,154 @@ export function CreateEmployeeDialog({
               ]}
               {...register('branchId', { required: !currentEmployee })}
             />
+            <Select
+              label={t('hr.fields.department')}
+              options={[
+                { value: '', label: t('common.none') },
+                ...(departments.data?.items ?? []).map((row) => ({ value: row.id, label: row.name })),
+              ]}
+              {...register('departmentId')}
+            />
+            <Select
+              label={t('hr.fields.position')}
+              options={[
+                { value: '', label: t('common.none') },
+                ...(positions.data?.items ?? []).map((row) => ({ value: row.id, label: row.name })),
+              ]}
+              {...register('positionId')}
+            />
+            <Select
+              label={t('hr.fields.manager')}
+              options={[
+                { value: '', label: t('common.none') },
+                ...(managers.data?.items ?? [])
+                  .filter((row) => row.id !== currentEmployee?.id)
+                  .map((row) => ({
+                    value: row.id,
+                    label: [row.firstName, row.lastName].filter(Boolean).join(' ') || row.employeeNumber,
+                  })),
+              ]}
+              {...register('managerEmployeeId')}
+            />
+            <Input label={t('hr.fields.costCenter')} {...register('costCenter')} />
+          </div>
+        </section>
+
+        <section className="grid gap-3">
+          <h3 className="text-ink text-sm font-semibold">{t('hr.employees.sections.employment')}</h3>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Input label={t('hr.fields.hireDate')} type="date" {...register('hireDate')} />
+            <Select
+              label={t('hr.fields.employmentType')}
+              options={[
+                { value: 'full_time', label: t('hr.employees.employmentTypes.fullTime') },
+                { value: 'part_time', label: t('hr.employees.employmentTypes.partTime') },
+                { value: 'contract', label: t('hr.employees.employmentTypes.contract') },
+                { value: 'temporary', label: t('hr.employees.employmentTypes.temporary') },
+                { value: 'intern', label: t('hr.employees.employmentTypes.intern') },
+              ]}
+              {...register('employmentType')}
+            />
+            <Input label={t('hr.fields.probationStartsAt')} type="date" {...register('probationStartsAt')} />
+            <Input label={t('hr.fields.probationEndsAt')} type="date" {...register('probationEndsAt')} />
+            <Input label={t('hr.fields.employmentContractNumber')} {...register('employmentContractNumber')} />
+            <Input label={t('hr.fields.contractExpiryDate')} type="date" {...register('contractExpiryDate')} />
+            <Input label={t('hr.fields.employmentStartsAt')} type="date" {...register('employmentStartsAt')} />
+            <Input label={t('hr.fields.employmentEndsAt')} type="date" {...register('employmentEndsAt')} />
+          </div>
+        </section>
+
+        <section className="grid gap-3">
+          <h3 className="text-ink text-sm font-semibold">{t('hr.employees.sections.compensation')}</h3>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Input label={t('hr.fields.basicSalary')} numeric="decimal" disabled={sensitiveDisabled} {...register('basicSalary')} />
+            <Input label={t('hr.fields.allowanceAmount')} numeric="decimal" disabled={sensitiveDisabled} {...register('allowanceAmount')} />
+            <Select
+              label={t('hr.fields.salaryStructure')}
+              options={[
+                { value: '', label: t('common.none') },
+                ...asRows(structures.data).map((row) => ({
+                  value: String(row.id),
+                  label: text(row.name ?? row.code),
+                })),
+              ]}
+              {...register('compensationStructureId')}
+            />
+            <Select
+              label={t('hr.fields.paymentFrequency')}
+              options={[
+                { value: 'monthly', label: t('hr.employees.paymentFrequencies.monthly') },
+                { value: 'weekly', label: t('hr.employees.paymentFrequencies.weekly') },
+                { value: 'biweekly', label: t('hr.employees.paymentFrequencies.biweekly') },
+                { value: 'other', label: t('hr.employees.paymentFrequencies.other') },
+              ]}
+              {...register('paymentFrequency')}
+            />
+            <Input
+              label={t('hr.fields.compensationEffectiveDate')}
+              type="date"
+              {...register('compensationEffectiveDate')}
+            />
+            <Select
+              label={t('hr.fields.commissionPlan')}
+              options={[
+                { value: '', label: t('common.none') },
+                ...asRows(plans.data)
+                  .filter((row) => String(row.status).toLowerCase() === 'active')
+                  .map((row) => ({
+                    value: String(row.id),
+                    label: `${text(row.code)} — ${text(row.name)}`,
+                  })),
+              ]}
+              {...register('commissionPlanId')}
+            />
+          </div>
+        </section>
+
+        <section className="grid gap-3">
+          <h3 className="text-ink text-sm font-semibold">{t('hr.employees.sections.policies')}</h3>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Select
+              label={t('hr.fields.attendancePolicy')}
+              options={[
+                { value: '', label: t('common.none') },
+                ...asRows(schedules.data).map((row) => ({
+                  value: String(row.id),
+                  label: text(row.name ?? row.code),
+                })),
+              ]}
+              {...register('workScheduleId')}
+            />
+            <Select
+              label={t('hr.fields.shift')}
+              options={[
+                { value: '', label: t('common.none') },
+                ...asRows(shifts.data).map((row) => ({
+                  value: String(row.id),
+                  label: text(row.name ?? row.code),
+                })),
+              ]}
+              {...register('shiftDefinitionId')}
+            />
+            <Select
+              label={t('hr.fields.leavePolicy')}
+              options={[
+                { value: '', label: t('common.none') },
+                ...asRows(leavePolicies.data).map((row) => ({
+                  value: String(row.id),
+                  label: text(row.name),
+                })),
+              ]}
+              {...register('leavePolicyId')}
+            />
+            <Select
+              label={t('hr.fields.holidayCalendar')}
+              options={[
+                { value: 'organization', label: t('hr.employees.holidayCalendars.organization') },
+                { value: 'branch', label: t('hr.employees.holidayCalendars.branch') },
+              ]}
+              {...register('holidayCalendarKey')}
+            />
           </div>
         </section>
 
@@ -686,11 +969,17 @@ export function CreateEmployeeDialog({
             <Input label={t('hr.fields.placeOfIssue')} disabled={sensitiveDisabled} {...register('placeOfIssue')} />
             <Input label={t('hr.fields.dateOfIssue')} type="date" disabled={sensitiveDisabled} {...register('dateOfIssue')} />
             <Input label={t('hr.fields.dateOfExpiry')} type="date" disabled={sensitiveDisabled} {...register('dateOfExpiry')} />
+            <Input label={t('hr.fields.drivingLicenseExpiryDate')} type="date" disabled={sensitiveDisabled} {...register('drivingLicenseExpiryDate')} />
+            <Input label={t('hr.fields.passportNumber')} disabled={sensitiveDisabled} {...register('passportNumber')} />
+            <Input label={t('hr.fields.passportExpiryDate')} type="date" disabled={sensitiveDisabled} {...register('passportExpiryDate')} />
+            <Input label={t('hr.fields.visaNumber')} disabled={sensitiveDisabled} {...register('visaNumber')} />
+            <Input label={t('hr.fields.visaExpiryDate')} type="date" disabled={sensitiveDisabled} {...register('visaExpiryDate')} />
             <Input label={t('hr.fields.bankName')} disabled={sensitiveDisabled} {...register('bankName')} />
             <Input label={t('hr.fields.accountName')} disabled={sensitiveDisabled} {...register('accountName')} />
             <Input label={t('hr.fields.iban')} disabled={sensitiveDisabled} {...register('iban')} />
             <Input label={t('hr.fields.wpsPersonId')} disabled={sensitiveDisabled} {...register('wpsPersonId')} />
             <Input label={t('hr.fields.labourCardNumber')} disabled={sensitiveDisabled} {...register('labourCardNumber')} />
+            <Input label={t('hr.fields.labourCardExpiryDate')} type="date" disabled={sensitiveDisabled} {...register('labourCardExpiryDate')} />
             <Input label={t('hr.fields.jobTitle')} {...register('jobTitle')} />
           </div>
           {!canViewSensitive || !canEditSensitive ? (
@@ -850,7 +1139,15 @@ export function CreateEmployeeDialog({
                         ? t('hr.fields.signature')
                         : slot.key === 'licenseImage'
                           ? t('hr.fields.licenseImage')
-                          : t('hr.fields.passportImage')}
+                          : slot.key === 'passportImage'
+                            ? t('hr.fields.passportImage')
+                            : slot.key === 'emiratesImage'
+                              ? t('hr.fields.emiratesImage')
+                              : slot.key === 'visaImage'
+                                ? t('hr.fields.visaImage')
+                                : slot.key === 'labourCardImage'
+                                  ? t('hr.fields.labourCardImage')
+                                  : t('hr.fields.contractImage')}
                     </span>
                     {currentFile ? (
                       <SelectedImagePreview

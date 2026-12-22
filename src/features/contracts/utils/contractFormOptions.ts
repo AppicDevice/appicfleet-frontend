@@ -65,6 +65,8 @@ export function getContractFormOptions(t: Translator) {
       { value: 'daily', label: t('contracts.form.periodDaily') },
       { value: 'weekly', label: t('contracts.form.periodWeekly') },
       { value: 'monthly', label: t('contracts.form.periodMonthly') },
+      { value: 'yearly', label: t('contracts.form.periodYearly') },
+      { value: 'custom', label: t('contracts.form.periodCustom') },
     ],
     advanceTypeOptions: [
       { value: 'full', label: t('contracts.form.advanceFull') },

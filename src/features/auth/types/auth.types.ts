@@ -21,6 +21,7 @@ const organizationSummarySchema = z.object({
   id: z.string(),
   name: z.string(),
   code: z.string(),
+  applyProratedRental: z.boolean().optional(),
 })
 
 const branchSummarySchema = z.object({

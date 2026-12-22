@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { PERMISSIONS } from '@/app/router/access'
 import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
@@ -12,6 +12,7 @@ import { useGetEmployeesQuery } from '@/features/hr/api/hrApi'
 import {
   useApproveSettlementMutation,
   useCreateSettlementMutation,
+  useGetSettlementPreviewQuery,
   useGetSettlementsQuery,
   usePostSettlementMutation,
 } from '@/features/hr-finance/api/hrFinanceApi'
@@ -55,14 +56,40 @@ export function SettlementsPage() {
   const [approveSettlement] = useApproveSettlementMutation()
   const [postSettlement] = usePostSettlementMutation()
   const employeeRows = employees.data?.items ?? []
+  const preview = useGetSettlementPreviewQuery(
+    {
+      employeeId: form.employeeId,
+      payrollAlreadySettled: form.payrollAlreadySettled,
+      organizationId: organizationScope.organizationId,
+    },
+    { skip: !open || !form.employeeId },
+  )
 
-  const moneyField = (key: keyof typeof EMPTY, label: string) => (
+  useEffect(() => {
+    if (!preview.data) return
+    setForm((current) => ({
+      ...current,
+      outstandingSalary: String(preview.data?.outstandingSalary ?? current.outstandingSalary),
+      eligibleCommission: String(preview.data?.eligibleCommission ?? current.eligibleCommission),
+      approvedReimbursements: String(
+        preview.data?.approvedReimbursements ?? current.approvedReimbursements,
+      ),
+      leaveEncashment: String(preview.data?.leaveEncashment ?? current.leaveEncashment),
+      outstandingAdvances: String(preview.data?.outstandingAdvances ?? current.outstandingAdvances),
+      authorizedRecoveries: String(
+        preview.data?.authorizedRecoveries ?? current.authorizedRecoveries,
+      ),
+    }))
+  }, [preview.data])
+
+  const moneyField = (key: keyof typeof EMPTY, label: string, readOnly = false) => (
     <Input
       label={label}
       numeric="decimal"
       value={String(form[key])}
       onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
       required
+      readOnly={readOnly}
     />
   )
 
@@ -201,13 +228,13 @@ export function SettlementsPage() {
             onChange={(e) => setForm((f) => ({ ...f, lastWorkingDate: e.target.value }))}
             required
           />
-          {moneyField('outstandingSalary', t('hrFinance.fields.outstandingSalary'))}
-          {moneyField('eligibleCommission', t('hrFinance.fields.eligibleCommission'))}
-          {moneyField('approvedReimbursements', t('hrFinance.fields.approvedReimbursements'))}
-          {moneyField('leaveEncashment', t('hrFinance.fields.leaveEncashment'))}
+          {moneyField('outstandingSalary', t('hrFinance.fields.outstandingSalary'), true)}
+          {moneyField('eligibleCommission', t('hrFinance.fields.eligibleCommission'), true)}
+          {moneyField('approvedReimbursements', t('hrFinance.fields.approvedReimbursements'), true)}
+          {moneyField('leaveEncashment', t('hrFinance.fields.leaveEncashment'), true)}
           {moneyField('gratuityAmount', t('hrFinance.fields.gratuityAmount'))}
-          {moneyField('outstandingAdvances', t('hrFinance.fields.outstandingAdvances'))}
-          {moneyField('authorizedRecoveries', t('hrFinance.fields.authorizedRecoveries'))}
+          {moneyField('outstandingAdvances', t('hrFinance.fields.outstandingAdvances'), true)}
+          {moneyField('authorizedRecoveries', t('hrFinance.fields.authorizedRecoveries'), true)}
           <label className="text-ink flex items-center gap-2 text-sm">
             <input type="checkbox" checked={form.assetClearance} onChange={(e) => setForm((f) => ({ ...f, assetClearance: e.target.checked }))} />
             {t('hrFinance.fields.assetClearance')}
@@ -221,6 +248,11 @@ export function SettlementsPage() {
             {t('hrFinance.fields.payrollAlreadySettled')}
           </label>
           <p className="text-muted text-sm sm:col-span-2">{t('hrFinance.settlements.manualNotice')}</p>
+          {preview.error ? (
+            <div className="sm:col-span-2">
+              <Alert tone="danger">{tm(normalizeApiError(preview.error).message)}</Alert>
+            </div>
+          ) : null}
           {error ? (
             <div className="sm:col-span-2">
               <Alert tone="danger">{tm(error)}</Alert>

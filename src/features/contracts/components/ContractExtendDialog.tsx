@@ -48,7 +48,7 @@ function detailFlag(details: Record<string, unknown> | undefined, key: string): 
 
 function resolvePeriod(details: Record<string, unknown> | undefined): RentalPeriod {
   const raw = detailText(details, 'rentalPeriod').toLowerCase()
-  if (raw === 'weekly' || raw === 'monthly') return raw
+  if (raw === 'weekly' || raw === 'monthly' || raw === 'yearly' || raw === 'custom') return raw
   return 'daily'
 }
 
@@ -108,9 +108,10 @@ export function ContractExtendDialog({
     }
     const days = Math.max(1, Math.ceil((ends.getTime() - starts.getTime()) / (24 * 60 * 60 * 1000)))
     const rate = toNumber(unitAmount)
-    const rentalAmount = extensionRentalAmount(rate, days, rentalPeriod)
+    const customPeriodDays = Number.parseInt(String(contract.details?.customPeriodDays ?? '1'), 10) || 1
+    const rentalAmount = extensionRentalAmount(rate, days, rentalPeriod, customPeriodDays)
     const dailyRate =
-      rentalPeriod === 'daily' ? rate : rate > 0 ? rate / periodDayBasis(rentalPeriod) : 0
+      rentalPeriod === 'daily' ? rate : rate > 0 ? rate / periodDayBasis(rentalPeriod, customPeriodDays) : 0
     const periodAddons = extensionAddonsTotalFromDetails(contract.details, days, rentalPeriod, {
       babySeats: contractAddons.babySeats,
       insurance: contractAddons.insurance,
@@ -178,7 +179,11 @@ export function ContractExtendDialog({
       ? t('contracts.form.periodWeekly')
       : rentalPeriod === 'monthly'
         ? t('contracts.form.periodMonthly')
-        : t('contracts.form.periodDaily')
+        : rentalPeriod === 'yearly'
+          ? t('contracts.form.periodYearly')
+          : rentalPeriod === 'custom'
+            ? t('contracts.form.periodCustom')
+            : t('contracts.form.periodDaily')
 
   return (
     <Modal open={open} title={t('contracts.extend.title')} onClose={onClose} size="wide">

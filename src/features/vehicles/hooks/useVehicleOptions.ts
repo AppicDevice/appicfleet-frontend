@@ -22,17 +22,14 @@ export function useVehicleOptions() {
 
   /** Full set for filters / badges (legacy investor & borrowed still display). */
   const ownershipOptions: readonly Option[] = [
-    { value: 'company', label: t('vehicles.ownershipType.own') },
-    { value: 'investor', label: t('vehicles.ownershipType.investor') },
-    { value: 'borrowed', label: t('vehicles.ownershipType.borrowed') },
+    { value: 'company', label: t('vehicles.ownershipType.company') },
+    { value: 'financed', label: t('vehicles.ownershipType.financed') },
     { value: 'leased', label: t('vehicles.ownershipType.leased') },
+    { value: 'borrowed', label: t('vehicles.ownershipType.borrowed') },
+    { value: 'investor', label: t('vehicles.ownershipType.investor') },
   ]
 
-  /** Add / edit form: only Own and Leased. */
-  const formOwnershipOptions: readonly Option[] = [
-    { value: 'company', label: t('vehicles.ownershipType.own') },
-    { value: 'leased', label: t('vehicles.ownershipType.leased') },
-  ]
+  const formOwnershipOptions: readonly Option[] = ownershipOptions
 
   const complianceOptions: readonly StatusOption[] = [
     { value: 'valid', label: t('vehicles.compliance.valid'), tone: 'success' },

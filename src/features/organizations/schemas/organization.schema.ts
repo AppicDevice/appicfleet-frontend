@@ -16,6 +16,7 @@ export const organizationFormSchema = z.object({
   name: entityNameSchema,
   code: businessCodeSchema,
   status: entityStatusSchema,
+  applyProratedRental: z.enum(['yes', 'no']),
   termsAndConditions: z.string().optional(),
 })
 
@@ -24,6 +25,7 @@ export const organizationResponseSchema = z.object({
   name: z.string(),
   code: z.string(),
   status: z.string(),
+  applyProratedRental: z.boolean().optional(),
   pdfBranding: organizationPdfBrandingSchema.optional(),
   createdAt: z.string(),
   updatedAt: z.string().optional(),
@@ -43,13 +45,18 @@ export type OrganizationBrandingImageUpload = {
 export type OrganizationUpdateBody = {
   name: string
   status?: (typeof entityStatuses)[number]
+  applyProratedRental?: boolean
   pdfBranding?: {
     letterheadImage?: OrganizationBrandingImageUpload | null
     termsAndConditions?: string | null
   }
 }
 
-export type OrganizationCreateBody = OrganizationFormValues & {
+export type OrganizationCreateBody = {
+  name: string
+  code: string
+  status: OrganizationFormValues['status']
+  applyProratedRental?: boolean
   pdfBranding?: {
     letterheadImage?: OrganizationBrandingImageUpload | null
     termsAndConditions?: string | null

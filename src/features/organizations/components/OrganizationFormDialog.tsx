@@ -36,6 +36,7 @@ function toDefaults(organization?: Organization): OrganizationFormValues {
     name: organization?.name ?? '',
     code: organization?.code ?? '',
     status: organization?.status === 'inactive' ? 'inactive' : 'active',
+    applyProratedRental: organization?.applyProratedRental === true ? 'yes' : 'no',
     termsAndConditions: organization?.pdfBranding?.termsAndConditions ?? '',
   }
 }
@@ -172,6 +173,10 @@ export function OrganizationFormDialog({
     { value: 'active', label: t('status.active') },
     { value: 'inactive', label: t('status.inactive') },
   ]
+  const prorateOptions = [
+    { value: 'no', label: t('common.no') },
+    { value: 'yes', label: t('common.yes') },
+  ]
 
   async function pickLetterhead(file: File) {
     const mimeType = file.type === 'application/pdf' ? 'application/pdf' : file.name.toLowerCase().endsWith('.pdf')
@@ -211,6 +216,7 @@ export function OrganizationFormDialog({
           id: organization.id,
           body: {
             name: values.name.trim(),
+            applyProratedRental: values.applyProratedRental === 'yes',
             ...(accessAllOrganizations ? { status: values.status } : {}),
             ...(pdfBranding ? { pdfBranding } : {}),
           },
@@ -227,6 +233,7 @@ export function OrganizationFormDialog({
           name: values.name.trim(),
           code: values.code,
           status: values.status,
+          applyProratedRental: values.applyProratedRental === 'yes',
           ...(createBranding ? { pdfBranding: createBranding } : {}),
         }).unwrap()
       }
@@ -291,6 +298,20 @@ export function OrganizationFormDialog({
               <p className="text-muted text-sm">{t('organizations.form.statusLocked')}</p>
             ) : null}
           </div>
+        </section>
+
+        <section className="border-line bg-surface/60 grid gap-4 rounded-2xl border p-4">
+          <div>
+            <h3 className="text-ink text-sm font-semibold">{t('organizations.sections.rentalBilling')}</h3>
+            <p className="text-muted mt-1 text-sm">{t('organizations.sections.rentalBillingHint')}</p>
+          </div>
+          <Select
+            label={t('organizations.form.applyProratedRental')}
+            hint={t('organizations.form.applyProratedRentalHint')}
+            options={prorateOptions}
+            error={tm(errors.applyProratedRental?.message)}
+            {...form.register('applyProratedRental')}
+          />
         </section>
 
         <section className="border-line bg-surface/60 grid gap-4 rounded-2xl border p-4">

@@ -4,9 +4,10 @@ import { cn } from '@/utils/cn'
 
 const TONE: Record<string, string> = {
   company: 'bg-[#e8f0fe] text-[#1a56db]',
+  financed: 'bg-[#fff4e5] text-[#c2410c]',
   investor: 'bg-[#f3e8ff] text-[#7c3aed]',
   borrowed: 'bg-[#f3e8ff] text-[#7c3aed]',
-  leased: 'bg-[#fff4e5] text-[#c2410c]',
+  leased: 'bg-[#ecfdf3] text-[#027a48]',
 }
 
 /** Compact ownership chip matching the Vehicle Register reference. */
@@ -15,13 +16,15 @@ export function VehicleOwnershipBadge({ ownershipType }: { ownershipType: string
   const labelKey =
     ownershipType === 'company'
       ? 'vehicles.ownershipBadge.owned'
-      : ownershipType === 'leased'
+      : ownershipType === 'financed'
         ? 'vehicles.ownershipBadge.finance'
-        : ownershipType === 'borrowed'
-          ? 'vehicles.ownershipBadge.borrowed'
-          : ownershipType === 'investor'
-            ? 'vehicles.ownershipBadge.investor'
-            : `vehicles.ownershipType.${ownershipType}`
+        : ownershipType === 'leased'
+          ? 'vehicles.ownershipBadge.leased'
+          : ownershipType === 'borrowed'
+            ? 'vehicles.ownershipBadge.borrowed'
+            : ownershipType === 'investor'
+              ? 'vehicles.ownershipBadge.investor'
+              : `vehicles.ownershipType.${ownershipType}`
 
   return (
     <span

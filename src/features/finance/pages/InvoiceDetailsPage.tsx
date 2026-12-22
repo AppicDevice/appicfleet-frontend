@@ -207,7 +207,11 @@ export function InvoiceDetailsPage() {
                 {t('finance.accountingLink.openJournal')}
               </Link>
             ) : (
-              <p className="text-muted text-sm">{t('finance.accountingLink.notLinked')}</p>
+              <p className="text-muted text-sm">
+                {invoice.status === 'posted'
+                  ? t('finance.accountingLink.postedWithoutJournal')
+                  : t('finance.accountingLink.notLinked')}
+              </p>
             )}
           </section>
           <section className="space-y-2">

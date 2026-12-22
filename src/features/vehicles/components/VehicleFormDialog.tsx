@@ -59,22 +59,46 @@ const DEFAULT_VALUES: VehicleFormValues = {
   ownershipType: 'company',
   investorName: '',
   investorReference: '',
+  investmentAgreement: '',
+  ownershipPercentage: '',
+  revenueSharePercent: '',
+  profitDistribution: '',
+  settlementNotes: '',
   lenderName: '',
+  borrowingAgreement: '',
+  borrowStartsOn: '',
   expectedReturnOn: '',
+  agreedCharges: '',
+  chargesCurrency: 'AED',
+  returnConditions: '',
   lessorName: '',
+  leaseAgreement: '',
   leaseStartsOn: '',
   leaseEndsOn: '',
   leaseAmount: '',
   leaseCurrency: 'AED',
+  securityDeposit: '',
+  paymentFrequency: 'monthly',
   financingCompany: '',
   purchasePrice: '',
   downPayment: '',
   financedAmount: '',
   interestRate: '',
+  financingStartsOn: '',
+  financingEndsOn: '',
+  installmentAmount: '',
   numberOfInstallments: '',
-  monthlyInstallment: '',
-  firstPaymentDate: '',
-  lastPaymentDate: '',
+  repaymentSchedule: '',
+  outstandingBalance: '',
+  installmentPrincipal: '',
+  installmentInterest: '',
+  financingCurrency: 'AED',
+  supplierName: '',
+  acquisitionExpenses: '',
+  depreciationMethod: '',
+  usefulLifeMonths: '',
+  residualValue: '',
+  decliningRatePercent: '',
   registrationExpiresOn: '',
   insuranceExpiresOn: '',
   inspectionExpiresOn: '',
@@ -87,7 +111,7 @@ const DEFAULT_VALUES: VehicleFormValues = {
   weeklyRent: '',
   monthlyRent: '',
   dailyKmLimit: '250',
-  vehicleCost: '0',
+  vehicleCost: '',
   purchasingDate: '',
   featureOnWebsite: false,
   photoName: '',
@@ -134,28 +158,62 @@ function toDefaults(vehicle?: VehicleDetail): VehicleFormValues {
     notes: vehicle.notes ?? '',
     ownershipType: asEnum<OwnershipType>(
       vehicle.ownershipType,
-      ['company', 'investor', 'borrowed', 'leased'],
+      ['company', 'financed', 'leased', 'borrowed', 'investor'],
       'company',
     ),
     investorName: ownership?.investorName ?? '',
     investorReference: ownership?.investorReference ?? '',
+    investmentAgreement: ownership?.investmentAgreement ?? '',
+    ownershipPercentage: ownership?.ownershipPercentage ?? '',
+    revenueSharePercent: ownership?.revenueSharePercent ?? '',
+    profitDistribution: ownership?.profitDistribution ?? '',
+    settlementNotes: ownership?.settlementNotes ?? '',
     lenderName: ownership?.lenderName ?? '',
+    borrowingAgreement: ownership?.borrowingAgreement ?? '',
+    borrowStartsOn: ownership?.borrowStartsOn ?? '',
     expectedReturnOn: ownership?.expectedReturnOn ?? '',
+    agreedCharges: ownership?.agreedCharges ?? '',
+    chargesCurrency: ownership?.chargesCurrency ?? 'AED',
+    returnConditions: ownership?.returnConditions ?? '',
     lessorName: ownership?.lessorName ?? '',
+    leaseAgreement: ownership?.leaseAgreement ?? '',
     leaseStartsOn: ownership?.leaseStartsOn ?? '',
     leaseEndsOn: ownership?.leaseEndsOn ?? '',
     leaseAmount: ownership?.leaseAmount ?? '',
     leaseCurrency: ownership?.leaseCurrency ?? 'AED',
-    financingCompany: ownership?.lessorName ?? '',
+    securityDeposit: ownership?.securityDeposit ?? '',
+    paymentFrequency: asEnum(
+      ownership?.paymentFrequency ?? 'monthly',
+      ['weekly', 'monthly', 'quarterly', 'yearly'],
+      'monthly',
+    ),
+    financingCompany: ownership?.financerName ?? ownership?.lessorName ?? '',
     purchasePrice: ownership?.purchasePrice ?? '',
     downPayment: ownership?.downPayment ?? '',
     financedAmount: ownership?.financedAmount ?? '',
     interestRate: ownership?.interestRate ?? '',
+    financingStartsOn: ownership?.financingStartsOn ?? ownership?.leaseStartsOn ?? '',
+    financingEndsOn: ownership?.financingEndsOn ?? ownership?.leaseEndsOn ?? '',
+    installmentAmount: ownership?.installmentAmount ?? ownership?.leaseAmount ?? '',
     numberOfInstallments:
       ownership?.numberOfInstallments != null ? String(ownership.numberOfInstallments) : '',
-    monthlyInstallment: ownership?.leaseAmount ?? '',
-    firstPaymentDate: ownership?.leaseStartsOn ?? '',
-    lastPaymentDate: ownership?.leaseEndsOn ?? '',
+    repaymentSchedule: ownership?.repaymentSchedule ?? '',
+    outstandingBalance: ownership?.outstandingBalance ?? '',
+    installmentPrincipal: ownership?.installmentPrincipal ?? '',
+    installmentInterest: ownership?.installmentInterest ?? '',
+    financingCurrency: ownership?.financingCurrency ?? 'AED',
+    supplierName: ownership?.supplierName ?? '',
+    acquisitionExpenses: ownership?.acquisitionExpenses ?? '',
+    depreciationMethod: asEnum(
+      ownership?.depreciationMethod ?? '',
+      ['straight_line', 'declining_balance', ''],
+      '',
+    ),
+    usefulLifeMonths:
+      ownership?.usefulLifeMonths != null ? String(ownership.usefulLifeMonths) : '',
+    residualValue: ownership?.residualValue ?? '',
+    decliningRatePercent: ownership?.decliningRatePercent ?? '',
+    vehicleCost: ownership?.purchasePrice ?? '',
     registrationExpiresOn: vehicle.compliance?.registration?.expiresOn ?? '',
     insuranceExpiresOn: vehicle.compliance?.insurance?.expiresOn ?? '',
     inspectionExpiresOn: vehicle.compliance?.inspection?.expiresOn ?? '',
@@ -286,13 +344,14 @@ export function VehicleFormDialog({
       form.setValue('financedAmount', defaults.financedAmount, { shouldDirty: false })
       form.setValue('interestRate', defaults.interestRate, { shouldDirty: false })
       form.setValue('numberOfInstallments', defaults.numberOfInstallments, { shouldDirty: false })
-      form.setValue('monthlyInstallment', defaults.monthlyInstallment, { shouldDirty: false })
+      form.setValue('installmentAmount', defaults.installmentAmount, { shouldDirty: false })
       form.setValue('leaseAmount', defaults.leaseAmount, { shouldDirty: false })
       form.setValue('leaseCurrency', defaults.leaseCurrency, { shouldDirty: false })
-      form.setValue('firstPaymentDate', defaults.firstPaymentDate, { shouldDirty: false })
-      form.setValue('lastPaymentDate', defaults.lastPaymentDate, { shouldDirty: false })
+      form.setValue('financingStartsOn', defaults.financingStartsOn, { shouldDirty: false })
+      form.setValue('financingEndsOn', defaults.financingEndsOn, { shouldDirty: false })
       form.setValue('leaseStartsOn', defaults.leaseStartsOn, { shouldDirty: false })
       form.setValue('leaseEndsOn', defaults.leaseEndsOn, { shouldDirty: false })
+      form.setValue('vehicleCost', defaults.vehicleCost, { shouldDirty: false })
     }
   }, [open, vehicle, form])
 
@@ -722,36 +781,9 @@ export function VehicleFormDialog({
               error={tm(errors.dailyKmLimit?.message)}
               {...form.register('dailyKmLimit')}
             />
-            <Input
-              label={t('vehicles.form.vehicleCost')}
-              dir="ltr"
-              inputMode="decimal"
-              error={tm(errors.vehicleCost?.message)}
-              {...form.register('vehicleCost')}
-            />
-            <Input
-              label={t('vehicles.form.purchasingDate')}
-              type="date"
-              dir="ltr"
-              error={tm(errors.purchasingDate?.message)}
-              {...form.register('purchasingDate')}
-            />
             <Select
               label={t('vehicles.form.ownershipType')}
-              options={
-                // Keep a legacy investor/borrowed value visible when editing an older vehicle.
-                vehicle &&
-                (vehicle.ownershipType === 'investor' || vehicle.ownershipType === 'borrowed') &&
-                !options.formOwnershipOptions.some((option) => option.value === vehicle.ownershipType)
-                  ? [
-                      ...options.formOwnershipOptions,
-                      {
-                        value: vehicle.ownershipType,
-                        label: options.labelOf(options.ownershipOptions, vehicle.ownershipType),
-                      },
-                    ]
-                  : options.formOwnershipOptions
-              }
+              options={options.formOwnershipOptions}
               error={tm(errors.ownershipType?.message)}
               {...form.register('ownershipType')}
             />
@@ -788,41 +820,69 @@ export function VehicleFormDialog({
           </div>
         </div>
 
-        {ownershipType === 'investor' ? (
-          <div className="grid gap-4 sm:grid-cols-2">
+        {ownershipType === 'company' ? (
+          <div className="border-line grid gap-4 rounded-xl border p-4 sm:grid-cols-2">
             <Input
-              label={t('vehicles.form.investorName')}
-              required
-              error={tm(errors.investorName?.message)}
-              {...form.register('investorName')}
-            />
-            <Input
-              label={t('vehicles.form.investorReference')}
+              label={t('vehicles.form.purchasePrice')}
               dir="ltr"
-              error={tm(errors.investorReference?.message)}
-              {...form.register('investorReference')}
-            />
-          </div>
-        ) : null}
-        {ownershipType === 'borrowed' ? (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Input
-              label={t('vehicles.form.lenderName')}
-              required
-              error={tm(errors.lenderName?.message)}
-              {...form.register('lenderName')}
+              inputMode="decimal"
+              error={tm(errors.vehicleCost?.message)}
+              {...form.register('vehicleCost')}
             />
             <Input
-              label={t('vehicles.form.expectedReturnOn')}
+              label={t('vehicles.form.purchasingDate')}
               type="date"
               dir="ltr"
-              error={tm(errors.expectedReturnOn?.message)}
-              {...form.register('expectedReturnOn')}
+              error={tm(errors.purchasingDate?.message)}
+              {...form.register('purchasingDate')}
+            />
+            <Input
+              label={t('vehicles.form.supplierName')}
+              error={tm(errors.supplierName?.message)}
+              {...form.register('supplierName')}
+            />
+            <Input
+              label={t('vehicles.form.acquisitionExpenses')}
+              dir="ltr"
+              inputMode="decimal"
+              error={tm(errors.acquisitionExpenses?.message)}
+              {...form.register('acquisitionExpenses')}
+            />
+            <Select
+              label={t('vehicles.form.depreciationMethod')}
+              options={[
+                { value: '', label: t('common.notSet') },
+                { value: 'straight_line', label: t('vehicles.form.depreciationStraightLine') },
+                { value: 'declining_balance', label: t('vehicles.form.depreciationDeclining') },
+              ]}
+              error={tm(errors.depreciationMethod?.message)}
+              {...form.register('depreciationMethod')}
+            />
+            <Input
+              label={t('vehicles.form.usefulLifeMonths')}
+              dir="ltr"
+              inputMode="numeric"
+              error={tm(errors.usefulLifeMonths?.message)}
+              {...form.register('usefulLifeMonths')}
+            />
+            <Input
+              label={t('vehicles.form.residualValue')}
+              dir="ltr"
+              inputMode="decimal"
+              error={tm(errors.residualValue?.message)}
+              {...form.register('residualValue')}
+            />
+            <Input
+              label={t('vehicles.form.decliningRatePercent')}
+              dir="ltr"
+              inputMode="decimal"
+              error={tm(errors.decliningRatePercent?.message)}
+              {...form.register('decliningRatePercent')}
             />
           </div>
         ) : null}
-        {ownershipType === 'leased' ? (
-          <div className="border-line grid gap-4 rounded-xl border p-4">
+        {ownershipType === 'financed' ? (
+          <div className="border-line grid gap-4 rounded-xl border p-4 sm:grid-cols-2">
             <Input
               label={t('vehicles.form.financingCompany')}
               required
@@ -858,6 +918,27 @@ export function VehicleFormDialog({
               {...form.register('interestRate')}
             />
             <Input
+              label={t('vehicles.form.financingStartsOn')}
+              type="date"
+              dir="ltr"
+              error={tm(errors.financingStartsOn?.message)}
+              {...form.register('financingStartsOn')}
+            />
+            <Input
+              label={t('vehicles.form.financingEndsOn')}
+              type="date"
+              dir="ltr"
+              error={tm(errors.financingEndsOn?.message)}
+              {...form.register('financingEndsOn')}
+            />
+            <Input
+              label={t('vehicles.form.installmentAmount')}
+              dir="ltr"
+              inputMode="decimal"
+              error={tm(errors.installmentAmount?.message)}
+              {...form.register('installmentAmount')}
+            />
+            <Input
               label={t('vehicles.form.numberOfInstallments')}
               dir="ltr"
               inputMode="numeric"
@@ -865,26 +946,170 @@ export function VehicleFormDialog({
               {...form.register('numberOfInstallments')}
             />
             <Input
-              label={t('vehicles.form.monthlyInstallment')}
+              label={t('vehicles.form.outstandingBalance')}
               dir="ltr"
               inputMode="decimal"
-              error={tm(errors.monthlyInstallment?.message)}
-              {...form.register('monthlyInstallment')}
+              error={tm(errors.outstandingBalance?.message)}
+              {...form.register('outstandingBalance')}
             />
             <Input
-              label={t('vehicles.form.firstPaymentDate')}
-              type="date"
+              label={t('vehicles.form.installmentPrincipal')}
               dir="ltr"
-              error={tm(errors.firstPaymentDate?.message)}
-              {...form.register('firstPaymentDate')}
+              inputMode="decimal"
+              error={tm(errors.installmentPrincipal?.message)}
+              {...form.register('installmentPrincipal')}
             />
             <Input
-              label={t('vehicles.form.lastPaymentDate')}
+              label={t('vehicles.form.installmentInterest')}
+              dir="ltr"
+              inputMode="decimal"
+              error={tm(errors.installmentInterest?.message)}
+              {...form.register('installmentInterest')}
+            />
+            <Input
+              label={t('vehicles.form.repaymentSchedule')}
+              error={tm(errors.repaymentSchedule?.message)}
+              {...form.register('repaymentSchedule')}
+            />
+          </div>
+        ) : null}
+        {ownershipType === 'leased' ? (
+          <div className="border-line grid gap-4 rounded-xl border p-4 sm:grid-cols-2">
+            <Input
+              label={t('vehicles.form.lessorName')}
+              required
+              error={tm(errors.lessorName?.message)}
+              {...form.register('lessorName')}
+            />
+            <Input
+              label={t('vehicles.form.leaseAgreement')}
+              error={tm(errors.leaseAgreement?.message)}
+              {...form.register('leaseAgreement')}
+            />
+            <Input
+              label={t('vehicles.form.leaseAmount')}
+              dir="ltr"
+              inputMode="decimal"
+              error={tm(errors.leaseAmount?.message)}
+              {...form.register('leaseAmount')}
+            />
+            <Input
+              label={t('vehicles.form.securityDeposit')}
+              dir="ltr"
+              inputMode="decimal"
+              error={tm(errors.securityDeposit?.message)}
+              {...form.register('securityDeposit')}
+            />
+            <Input
+              label={t('vehicles.form.leaseStartsOn')}
               type="date"
               dir="ltr"
-              hint={t('vehicles.form.lastPaymentDateHint')}
-              error={tm(errors.lastPaymentDate?.message)}
-              {...form.register('lastPaymentDate')}
+              error={tm(errors.leaseStartsOn?.message)}
+              {...form.register('leaseStartsOn')}
+            />
+            <Input
+              label={t('vehicles.form.leaseEndsOn')}
+              type="date"
+              dir="ltr"
+              error={tm(errors.leaseEndsOn?.message)}
+              {...form.register('leaseEndsOn')}
+            />
+            <Select
+              label={t('vehicles.form.paymentFrequency')}
+              options={[
+                { value: 'weekly', label: t('vehicles.form.frequencyWeekly') },
+                { value: 'monthly', label: t('vehicles.form.frequencyMonthly') },
+                { value: 'quarterly', label: t('vehicles.form.frequencyQuarterly') },
+                { value: 'yearly', label: t('vehicles.form.frequencyYearly') },
+              ]}
+              error={tm(errors.paymentFrequency?.message)}
+              {...form.register('paymentFrequency')}
+            />
+          </div>
+        ) : null}
+        {ownershipType === 'borrowed' ? (
+          <div className="border-line grid gap-4 rounded-xl border p-4 sm:grid-cols-2">
+            <Input
+              label={t('vehicles.form.lenderName')}
+              required
+              error={tm(errors.lenderName?.message)}
+              {...form.register('lenderName')}
+            />
+            <Input
+              label={t('vehicles.form.borrowingAgreement')}
+              error={tm(errors.borrowingAgreement?.message)}
+              {...form.register('borrowingAgreement')}
+            />
+            <Input
+              label={t('vehicles.form.borrowStartsOn')}
+              type="date"
+              dir="ltr"
+              error={tm(errors.borrowStartsOn?.message)}
+              {...form.register('borrowStartsOn')}
+            />
+            <Input
+              label={t('vehicles.form.expectedReturnOn')}
+              type="date"
+              dir="ltr"
+              error={tm(errors.expectedReturnOn?.message)}
+              {...form.register('expectedReturnOn')}
+            />
+            <Input
+              label={t('vehicles.form.agreedCharges')}
+              dir="ltr"
+              inputMode="decimal"
+              error={tm(errors.agreedCharges?.message)}
+              {...form.register('agreedCharges')}
+            />
+            <Input
+              label={t('vehicles.form.returnConditions')}
+              error={tm(errors.returnConditions?.message)}
+              {...form.register('returnConditions')}
+            />
+          </div>
+        ) : null}
+        {ownershipType === 'investor' ? (
+          <div className="border-line grid gap-4 rounded-xl border p-4 sm:grid-cols-2">
+            <Input
+              label={t('vehicles.form.investorName')}
+              required
+              error={tm(errors.investorName?.message)}
+              {...form.register('investorName')}
+            />
+            <Input
+              label={t('vehicles.form.investorReference')}
+              dir="ltr"
+              error={tm(errors.investorReference?.message)}
+              {...form.register('investorReference')}
+            />
+            <Input
+              label={t('vehicles.form.investmentAgreement')}
+              error={tm(errors.investmentAgreement?.message)}
+              {...form.register('investmentAgreement')}
+            />
+            <Input
+              label={t('vehicles.form.ownershipPercentage')}
+              dir="ltr"
+              inputMode="decimal"
+              error={tm(errors.ownershipPercentage?.message)}
+              {...form.register('ownershipPercentage')}
+            />
+            <Input
+              label={t('vehicles.form.revenueSharePercent')}
+              dir="ltr"
+              inputMode="decimal"
+              error={tm(errors.revenueSharePercent?.message)}
+              {...form.register('revenueSharePercent')}
+            />
+            <Input
+              label={t('vehicles.form.profitDistribution')}
+              error={tm(errors.profitDistribution?.message)}
+              {...form.register('profitDistribution')}
+            />
+            <Input
+              label={t('vehicles.form.settlementNotes')}
+              error={tm(errors.settlementNotes?.message)}
+              {...form.register('settlementNotes')}
             />
           </div>
         ) : null}

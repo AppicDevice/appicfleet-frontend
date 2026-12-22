@@ -37,6 +37,7 @@ import { ContractNrcSummary } from '@/features/contracts/components/ContractNrcS
 import { ContractHistoryPanels } from '@/features/contracts/components/ContractHistoryPanels'
 import { ContractExtendDialog } from '@/features/contracts/components/ContractExtendDialog'
 import { ContractReplaceVehicleDialog } from '@/features/contracts/components/ContractReplaceVehicleDialog'
+import { ContractRestoreOriginalDialog } from '@/features/contracts/components/ContractRestoreOriginalDialog'
 import { ContractUpdateDialog } from '@/features/contracts/components/ContractUpdateDialog'
 import { API_MAX_PAGE_SIZE } from '@/config/constants'
 import { useContractOptions } from '@/features/contracts/hooks/useContractOptions'
@@ -83,7 +84,7 @@ export function ContractDetailsPage() {
   const [updatingContract, setUpdatingContract] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [restoreOpen, setRestoreOpen] = useState(false)
-  const [dialog, setDialog] = useState<'cancel' | 'extend' | 'replace' | 'handover' | 'return' | 'amend' | 'terms' | null>(null)
+  const [dialog, setDialog] = useState<'cancel' | 'extend' | 'replace' | 'restoreOriginal' | 'handover' | 'return' | 'amend' | 'terms' | null>(null)
   const [signaturePadOpen, setSignaturePadOpen] = useState(false)
   const [signatureBusy, setSignatureBusy] = useState(false)
   const [generatingDocs, setGeneratingDocs] = useState(false)
@@ -182,7 +183,14 @@ export function ContractDetailsPage() {
       emptyTitle={t('contracts.emptyTitle')}
       emptyDescription={t('contracts.emptyDescription')}
     >
-      {(contract) => (
+      {(contract) => {
+        const liveCustody = [...contract.assignments]
+          .reverse()
+          .find((assignment) => assignment.status === 'active' && assignment.assignmentType !== 'hold')
+        const openTemporary = [...contract.replacements]
+          .reverse()
+          .find((event) => event.replacementKind === 'temporary' && event.status !== 'restored')
+        return (
         <section className="grid gap-6">
           <PageHeader
             title={contract.contractNumber}
@@ -236,7 +244,17 @@ export function ContractDetailsPage() {
                         {t('contracts.actions.generatePdf')}
                       </Button>
                     ) : null}
-                    {contract.status === 'approved' && staff ? (
+                    {contract.status === 'draft' && staff ? (
+                      <Button type="button" loading={state.isLoading} onClick={() => void run('/submit')}>
+                        {t('contracts.actions.submit')}
+                      </Button>
+                    ) : null}
+                    {contract.status === 'pending_approval' && can(PERMISSIONS.contractApprove) ? (
+                      <Button type="button" loading={state.isLoading} onClick={() => void run('/approve')}>
+                        {t('contracts.actions.approve')}
+                      </Button>
+                    ) : null}
+                    {(contract.status === 'approved' || contract.status === 'reserved') && staff ? (
                       <Button type="button" loading={state.isLoading} onClick={() => void run('/activate')}>
                         {t('contracts.actions.activate')}
                       </Button>
@@ -268,7 +286,12 @@ export function ContractDetailsPage() {
                         {t('contracts.actions.replace')}
                       </Button>
                     ) : null}
-                    {((contract.status === 'approved' && !contract.handover) ||
+                    {contract.status === 'active' && staff && openTemporary ? (
+                      <Button type="button" variant="secondary" onClick={() => setDialog('restoreOriginal')}>
+                        {t('contracts.actions.restoreOriginal')}
+                      </Button>
+                    ) : null}
+                    {(((contract.status === 'approved' || contract.status === 'reserved') && !contract.handover) ||
                       ((contract.status === 'active' || contract.status === 'suspended') &&
                         !contract.handover)) &&
                     staff ? (
@@ -303,7 +326,7 @@ export function ContractDetailsPage() {
                         {t('contracts.actions.finalStatement')}
                       </Button>
                     ) : null}
-                    {['draft', 'pending_approval', 'approved'].includes(contract.status) && staff ? (
+                    {['draft', 'pending_approval', 'approved', 'reserved'].includes(contract.status) && staff ? (
                       <Button type="button" variant="danger" onClick={() => setDialog('cancel')}>
                         {t('contracts.actions.cancel')}
                       </Button>
@@ -314,13 +337,13 @@ export function ContractDetailsPage() {
                       ((isLeaseFormContractType(contract.type) ||
                         isLpoFormContractType(contract.type) ||
                         isNrcFormContractType(contract.type)) &&
-                        ((contract.status === 'draft' && canUpdate && can(PERMISSIONS.contractActivate)) ||
+                        ((contract.status === 'draft' && canUpdate) ||
                           (contract.status === 'active' && canUpdate)))) ? (
                       <Menu label={t('common.actions')} variant="secondary">
                         {(isLeaseFormContractType(contract.type) ||
                           isLpoFormContractType(contract.type) ||
                           isNrcFormContractType(contract.type)) &&
-                        ((contract.status === 'draft' && canUpdate && can(PERMISSIONS.contractActivate)) ||
+                        ((contract.status === 'draft' && canUpdate) ||
                           (contract.status === 'active' && canUpdate)) ? (
                           <MenuItem onSelect={() => setEditing(true)}>{t('common.edit')}</MenuItem>
                         ) : null}
@@ -376,7 +399,11 @@ export function ContractDetailsPage() {
               <Item label={t('common.status')}><StatusBadge value={contract.status} options={options.statusOptions} /></Item>
               <Item label={t('contracts.columns.type')}>{options.labelOf(options.typeOptions, contract.type)}</Item>
               <Item label={t('contracts.columns.customer')}>
-                <Link className="text-brand font-medium hover:underline" to={`${appConfig.routes.customers}/${encodeURIComponent(contract.customerId)}`}>{contract.customerName}</Link>
+                {contract.customerId ? (
+                  <Link className="text-brand font-medium hover:underline" to={`${appConfig.routes.customers}/${encodeURIComponent(contract.customerId)}`}>{contract.customerName}</Link>
+                ) : (
+                  <span>{contract.customerName || t('common.notSet')}</span>
+                )}
               </Item>
               <Item label={t('contracts.columns.vehicle')}>
                 {contract.currentVehicleId ? (
@@ -438,16 +465,13 @@ export function ContractDetailsPage() {
           <Section title={t('contracts.sections.assignments')}>
             <ul className="grid gap-2">
               {contract.assignments.map((assignment) => {
-                const isActiveVehicle =
-                  assignment.status === 'active' ||
-                  assignment.vehicleId === contract.currentVehicleId
+                const isLiveCustody =
+                  assignment.status === 'active' && assignment.assignmentType !== 'hold'
                 return (
                   <li
                     key={assignment.id}
                     className={`rounded-md border px-3 py-2 text-sm ${
-                      isActiveVehicle && assignment.status === 'active'
-                        ? 'border-brand/40 bg-brand/5'
-                        : 'border-line'
+                      isLiveCustody ? 'border-brand/40 bg-brand/5' : 'border-line'
                     }`}
                   >
                     <Link
@@ -457,7 +481,7 @@ export function ContractDetailsPage() {
                     >
                       {assignment.vehiclePlate ?? assignment.vehicleId}
                     </Link>
-                    {assignment.vehicleId === contract.currentVehicleId ? (
+                    {assignment.vehicleId === contract.currentVehicleId && isLiveCustody ? (
                       <span className="text-brand ms-2 text-xs font-medium">
                         {t('contracts.columns.vehicle')}
                       </span>
@@ -466,7 +490,21 @@ export function ContractDetailsPage() {
                       {formatInZone(assignment.startsAt, zone, locale)} –{' '}
                       {formatInZone(assignment.endsAt, zone, locale)}
                     </span>
+                    <span className="ms-2">{assignment.assignmentType ?? t('contracts.assignmentHistory.contract')}</span>
                     <span className="ms-2">{assignment.status}</span>
+                    {assignment.kmOut != null || assignment.kmIn != null ? (
+                      <span className="text-muted ms-2" dir="ltr">
+                        {t('contracts.assignmentHistory.km')}: {assignment.kmOut ?? '—'} / {assignment.kmIn ?? '—'}
+                      </span>
+                    ) : null}
+                    {assignment.fuelOut != null || assignment.fuelIn != null ? (
+                      <span className="text-muted ms-2" dir="ltr">
+                        {t('contracts.assignmentHistory.fuel')}: {assignment.fuelOut ?? '—'} / {assignment.fuelIn ?? '—'}
+                      </span>
+                    ) : null}
+                    {assignment.damageNotes ? (
+                      <p className="text-muted mt-1">{assignment.damageNotes}</p>
+                    ) : null}
                   </li>
                 )
               })}
@@ -477,6 +515,8 @@ export function ContractDetailsPage() {
               {contract.charges.map((charge) => (
                 <li key={charge.id} dir="ltr">
                   {charge.kind} {charge.totalAmount} {charge.currency}
+                  {charge.sourceId ? ` · ${charge.sourceId}` : ''}
+                  {charge.billingStatus ? ` · ${t('contracts.billingStatus')}: ${charge.billingStatus}` : ''}
                   {charge.supersededBy ? ` (${t('contracts.superseded')})` : ''}
                 </li>
               ))}
@@ -802,26 +842,40 @@ export function ContractDetailsPage() {
             currentVehicleId={contract.currentVehicleId}
             currentPlate={contract.currentPlate}
             currentVehicleName={contract.currentVehicleName}
-            handoverMileageKm={contract.handover?.mileageKm}
-            handoverFuelPercent={contract.handover?.fuelPercent}
+            handoverMileageKm={liveCustody?.kmOut ?? contract.handover?.mileageKm}
+            handoverFuelPercent={liveCustody?.fuelOut ?? contract.handover?.fuelPercent}
             currency={String(contract.currency || 'AED')}
             contractNumber={contract.contractNumber}
             contractStartsAt={contract.startsAt}
             contractEndsAt={contract.endsAt}
             contractDetails={contract.details as Record<string, unknown> | undefined}
-            availableTo={
-              contract.assignments.find((assignment) => assignment.status === 'active')?.endsAt ??
-              contract.endsAt
-            }
+            availableTo={liveCustody?.endsAt ?? contract.endsAt}
             onClose={() => setDialog(null)}
             onSubmit={(body) => {
-              const open = contract.assignments.find((assignment) => assignment.status === 'active')
+              const open = liveCustody
               const start = open ? new Date(open.startsAt).getTime() : Date.now()
               const end = open ? new Date(open.endsAt).getTime() : Date.now() + 3_600_000
               const occurredAt = new Date(
                 Math.min(end - 60_000, Math.max(start + 60_000, Date.now())),
               ).toISOString()
               void run('/replace-vehicle', { ...body, occurredAt })
+            }}
+          />
+
+          <ContractRestoreOriginalDialog
+            open={dialog === 'restoreOriginal'}
+            loading={state.isLoading}
+            originalPlate={openTemporary?.previousPlate}
+            replacementPlate={openTemporary?.replacementPlate ?? contract.currentPlate}
+            replacementKmOut={liveCustody?.kmOut}
+            onClose={() => setDialog(null)}
+            onSubmit={(body) => {
+              const start = liveCustody ? new Date(liveCustody.startsAt).getTime() : Date.now()
+              const end = liveCustody ? new Date(liveCustody.endsAt).getTime() : Date.now() + 3_600_000
+              const occurredAt = new Date(
+                Math.min(end - 60_000, Math.max(start + 60_000, Date.now())),
+              ).toISOString()
+              void run('/restore-original-vehicle', { ...body, occurredAt })
             }}
           />
 
@@ -838,7 +892,7 @@ export function ContractDetailsPage() {
           />
 
           <Modal
-            open={dialog !== null && dialog !== 'replace' && dialog !== 'extend'}
+            open={dialog !== null && dialog !== 'replace' && dialog !== 'extend' && dialog !== 'restoreOriginal'}
             title={t('contracts.actions.more')}
             onClose={() => setDialog(null)}
           >
@@ -972,7 +1026,8 @@ export function ContractDetailsPage() {
             }}
           />
         </section>
-      )}
+        )
+      }}
     </QueryState>
   )
 }

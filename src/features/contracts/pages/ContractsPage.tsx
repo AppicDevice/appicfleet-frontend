@@ -139,11 +139,9 @@ export function ContractsPage() {
   const [updateContract] = useUpdateContractMutation()
   const staff = hasAnyRole(roles, contractDirectoryRoles)
   const canUpdate = can(PERMISSIONS.contractUpdate) || staff
-  const canActivate = can(PERMISSIONS.contractActivate)
   // Staff fallback matches update/create — sessions may predate contract.delete.
   const canDelete = can(PERMISSIONS.contractDelete) || staff
-  const canCreate =
-    (can(PERMISSIONS.contractCreate) || staff) && canActivate && listScope === 'active'
+  const canCreate = (can(PERMISSIONS.contractCreate) || staff) && listScope === 'active'
   const inTrash = listScope === 'trash'
 
   useEffect(() => {
@@ -348,7 +346,7 @@ export function ContractsPage() {
           (isLeaseFormContractType(row.type) ||
             isLpoFormContractType(row.type) ||
             isNrcFormContractType(row.type)) &&
-          ((row.status === 'draft' && canUpdate && canActivate) ||
+          ((row.status === 'draft' && canUpdate) ||
             (row.status === 'active' && canUpdate))
         const canTrashRow = !inTrash && canDelete
         const canRestoreRow = inTrash && canDelete

@@ -1,18 +1,21 @@
-import { format, isSameDay } from 'date-fns'
-import { arSA, enUS } from 'date-fns/locale'
 import { ChevronIcon } from '@/components/ui/icons'
 import type { FleetCalendarEvent } from '@/features/vehicles/schemas/fleetCalendar.schema'
+import {
+  addZonedDays,
+  formatZoned,
+  formatZonedTime,
+  isSameZonedDay,
+  startOfZonedDay,
+} from '@/features/vehicles/utils/fleetTimezone'
 import { useTranslation } from '@/i18n'
 import { cn } from '@/utils/cn'
 
-function overlapsDay(event: FleetCalendarEvent, day: Date): boolean {
+function overlapsDay(event: FleetCalendarEvent, day: Date, timeZone: string): boolean {
   const start = new Date(event.startsAt).getTime()
   const end = new Date(event.endsAt).getTime()
-  const dayStart = new Date(day)
-  dayStart.setHours(0, 0, 0, 0)
-  const dayEnd = new Date(day)
-  dayEnd.setHours(23, 59, 59, 999)
-  return start <= dayEnd.getTime() && end >= dayStart.getTime()
+  const dayStart = startOfZonedDay(day, timeZone).getTime()
+  const dayEnd = addZonedDays(day, 1, timeZone).getTime()
+  return start < dayEnd && end > dayStart
 }
 
 function kindDot(kind: FleetCalendarEvent['kind']): string {
@@ -23,30 +26,33 @@ function kindDot(kind: FleetCalendarEvent['kind']): string {
 }
 
 function kindLabel(
-  kind: FleetCalendarEvent['kind'],
+  event: FleetCalendarEvent,
   t: (key: string) => string,
 ): string {
-  if (kind === 'available') return t('vehicles.calendar.legend.reserved')
-  if (kind === 'in_use') return t('vehicles.calendar.daySummary.contract')
-  return t(`vehicles.calendar.legend.${kind}` as 'vehicles.calendar.legend.maintenance')
+  if (event.assignmentType === 'replacement') return t('vehicles.calendar.details.replacement')
+  if (event.overdue) return t('vehicles.calendar.details.overdue')
+  if (event.kind === 'available') return t('vehicles.calendar.legend.reserved')
+  if (event.kind === 'in_use') return t('vehicles.calendar.daySummary.contract')
+  return t(`vehicles.calendar.legend.${event.kind}` as 'vehicles.calendar.legend.maintenance')
 }
 
 export function FleetCalendarDaySummary({
   day,
   events,
   locale,
+  timeZone,
   onSelectEvent,
   vehicleScoped = false,
 }: {
   day: Date
   events: FleetCalendarEvent[]
   locale: string
+  timeZone: string
   onSelectEvent: (event: FleetCalendarEvent) => void
   vehicleScoped?: boolean
 }) {
   const { t } = useTranslation()
-  const dfLocale = locale.startsWith('ar') ? arSA : enUS
-  const dayEvents = events.filter((event) => overlapsDay(event, day))
+  const dayEvents = events.filter((event) => overlapsDay(event, day, timeZone))
 
   const contracts = dayEvents.filter((e) => e.kind === 'in_use').length
   const maintenance = dayEvents.filter((e) => e.kind === 'maintenance').length
@@ -74,7 +80,12 @@ export function FleetCalendarDaySummary({
       <div className="grid gap-2.5">
         <div>
           <h3 className="text-ink font-semibold">
-            {format(day, 'EEE, dd MMM yyyy', { locale: dfLocale })}
+            {formatZoned(day, timeZone, locale, {
+              weekday: 'short',
+              day: '2-digit',
+              month: 'short',
+              year: 'numeric',
+            })}
           </h3>
           <p className="text-muted mt-0.5">
             {t('vehicles.calendar.daySummary.totalEvents', {
@@ -107,7 +118,11 @@ export function FleetCalendarDaySummary({
               ? 'vehicles.calendar.daySummary.eventsOnVehicle'
               : 'vehicles.calendar.daySummary.eventsOn',
             {
-              date: format(day, 'dd MMM yyyy', { locale: dfLocale }),
+              date: formatZoned(day, timeZone, locale, {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+              }),
             },
           )}
         </h4>
@@ -127,17 +142,17 @@ export function FleetCalendarDaySummary({
                   <span className={cn('size-2 shrink-0 rounded-full', kindDot(event.kind))} />
                   <span className="min-w-0 flex-1">
                     <span className="text-muted block text-[0.6rem] font-medium tabular-nums">
-                      {format(new Date(event.startsAt), 'HH:mm')} –{' '}
-                      {format(new Date(event.endsAt), 'HH:mm')}
-                      {isSameDay(new Date(event.startsAt), new Date(event.endsAt))
+                      {formatZonedTime(event.startsAt, timeZone, locale)} –{' '}
+                      {formatZonedTime(event.endsAt, timeZone, locale)}
+                      {isSameZonedDay(new Date(event.startsAt), new Date(event.endsAt), timeZone)
                         ? ''
-                        : ` · ${format(new Date(event.endsAt), 'dd MMM')}`}
+                        : ` · ${formatZoned(event.endsAt, timeZone, locale, { day: '2-digit', month: 'short' })}`}
                     </span>
                     <span className="text-ink block truncate text-[0.75rem] font-semibold">
                       {event.vehicleName}
                       <span className="text-muted font-medium">
                         {' '}
-                        · {kindLabel(event.kind, t)}
+                        · {kindLabel(event, t)}
                         {event.contractNumber ? ` #${event.contractNumber}` : ''}
                       </span>
                     </span>

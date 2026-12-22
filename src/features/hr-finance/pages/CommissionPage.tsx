@@ -75,6 +75,35 @@ export function CommissionPage() {
           ratePercent: form.ratePercent || undefined,
           fixedAmount: form.fixedAmount || undefined,
           targetAmount: form.targetAmount || undefined,
+          tierMode: form.basis === 'tier' ? form.tierMode || 'whole_amount' : undefined,
+          tiers:
+            form.basis === 'tier'
+              ? [
+                  {
+                    fromAmount: form.tier1From || '0.00',
+                    toAmount: form.tier1To || undefined,
+                    ratePercent: form.tier1Rate || form.ratePercent || '0.00',
+                  },
+                  ...(form.tier2From
+                    ? [
+                        {
+                          fromAmount: form.tier2From,
+                          toAmount: form.tier2To || undefined,
+                          ratePercent: form.tier2Rate || '0.00',
+                        },
+                      ]
+                    : []),
+                  ...(form.tier3From
+                    ? [
+                        {
+                          fromAmount: form.tier3From,
+                          toAmount: form.tier3To || undefined,
+                          ratePercent: form.tier3Rate || '0.00',
+                        },
+                      ]
+                    : []),
+                ]
+              : undefined,
           organizationId: organizationScope.organizationId,
         }).unwrap()
       }
@@ -250,6 +279,29 @@ export function CommissionPage() {
               <Input label={t('hrFinance.fields.ratePercent')} numeric="decimal" value={form.ratePercent ?? ''} onChange={(e) => setForm((f) => ({ ...f, ratePercent: e.target.value }))} />
               <Input label={t('hrFinance.fields.fixedAmount')} numeric="decimal" value={form.fixedAmount ?? ''} onChange={(e) => setForm((f) => ({ ...f, fixedAmount: e.target.value }))} />
               <Input label={t('hrFinance.fields.targetAmount')} numeric="decimal" value={form.targetAmount ?? ''} onChange={(e) => setForm((f) => ({ ...f, targetAmount: e.target.value }))} />
+              {form.basis === 'tier' ? (
+                <>
+                  <Select
+                    label={t('hrFinance.fields.tierMode')}
+                    value={form.tierMode ?? 'whole_amount'}
+                    onChange={(e) => setForm((f) => ({ ...f, tierMode: e.target.value }))}
+                    options={[
+                      { value: 'whole_amount', label: t('hrFinance.commission.tierModes.whole') },
+                      { value: 'incremental', label: t('hrFinance.commission.tierModes.incremental') },
+                    ]}
+                  />
+                  <p className="text-muted text-xs">{t('hrFinance.commission.tierHint')}</p>
+                  <Input label={t('hrFinance.fields.tierFrom')} numeric="decimal" value={form.tier1From ?? '0.00'} onChange={(e) => setForm((f) => ({ ...f, tier1From: e.target.value }))} />
+                  <Input label={t('hrFinance.fields.tierTo')} numeric="decimal" value={form.tier1To ?? ''} onChange={(e) => setForm((f) => ({ ...f, tier1To: e.target.value }))} />
+                  <Input label={t('hrFinance.fields.tierRate')} numeric="decimal" value={form.tier1Rate ?? ''} onChange={(e) => setForm((f) => ({ ...f, tier1Rate: e.target.value }))} />
+                  <Input label={t('hrFinance.fields.tierFrom')} numeric="decimal" value={form.tier2From ?? ''} onChange={(e) => setForm((f) => ({ ...f, tier2From: e.target.value }))} />
+                  <Input label={t('hrFinance.fields.tierTo')} numeric="decimal" value={form.tier2To ?? ''} onChange={(e) => setForm((f) => ({ ...f, tier2To: e.target.value }))} />
+                  <Input label={t('hrFinance.fields.tierRate')} numeric="decimal" value={form.tier2Rate ?? ''} onChange={(e) => setForm((f) => ({ ...f, tier2Rate: e.target.value }))} />
+                  <Input label={t('hrFinance.fields.tierFrom')} numeric="decimal" value={form.tier3From ?? ''} onChange={(e) => setForm((f) => ({ ...f, tier3From: e.target.value }))} />
+                  <Input label={t('hrFinance.fields.tierTo')} numeric="decimal" value={form.tier3To ?? ''} onChange={(e) => setForm((f) => ({ ...f, tier3To: e.target.value }))} />
+                  <Input label={t('hrFinance.fields.tierRate')} numeric="decimal" value={form.tier3Rate ?? ''} onChange={(e) => setForm((f) => ({ ...f, tier3Rate: e.target.value }))} />
+                </>
+              ) : null}
             </>
           ) : null}
           {modal === 'assign' || modal === 'attribute' || modal === 'manual' ? (

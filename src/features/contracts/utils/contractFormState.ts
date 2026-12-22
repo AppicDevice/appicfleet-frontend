@@ -100,8 +100,10 @@ export type ContractDetails = {
     recurring: boolean
     autoRentalUpdate: boolean
     rentalPeriod: string
+    customPeriodDays: string
     dailyRate: string
     amountOverride: string
+    applyProratedRental: boolean
     addVat: boolean
     amountContainsVat: boolean
   
@@ -201,8 +203,10 @@ export type ContractDetails = {
     recurring: false,
     autoRentalUpdate: false,
     rentalPeriod: 'daily',
+    customPeriodDays: '30',
     dailyRate: '',
     amountOverride: '',
+    applyProratedRental: false,
     addVat: true,
     amountContainsVat: false,
     advanceMethod: 'Cash',

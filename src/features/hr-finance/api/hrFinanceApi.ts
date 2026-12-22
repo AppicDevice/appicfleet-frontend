@@ -95,6 +95,17 @@ export const hrFinanceApi = baseApi.injectEndpoints({
       transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
       invalidatesTags: ['HrFinance'],
     }),
+    getSettlementPreview: builder.query<
+      Record<string, unknown>,
+      { employeeId: string; payrollAlreadySettled?: boolean; organizationId?: string }
+    >({
+      query: (query) => ({
+        url: `${base}/settlements/preview`,
+        params: buildListParams(query as never),
+      }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      providesTags: ['HrFinance'],
+    }),
     getSettlements: builder.query<Record<string, unknown>, ListQuery>({
       query: (query) => ({ url: `${base}/settlements`, params: buildListParams(query as never) }),
       transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
@@ -177,6 +188,7 @@ export const {
   useGetEncashmentsQuery,
   useCreateEncashmentMutation,
   useApproveEncashmentMutation,
+  useGetSettlementPreviewQuery,
   useGetSettlementsQuery,
   useCreateSettlementMutation,
   useApproveSettlementMutation,

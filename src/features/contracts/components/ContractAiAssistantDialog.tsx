@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { PERMISSIONS } from '@/app/router/access'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
@@ -9,69 +10,20 @@ import {
   useGetContractAiAssistantStatusQuery,
 } from '@/features/contracts/api/contractsApi'
 import { ContractDocumentOcrDialog } from '@/features/contracts/components/ContractDocumentOcrDialog'
-import type { ContractAiAssistantDraft } from '@/features/contracts/schemas/contractAiAssistant.schema'
-import type { ContractOcrField } from '@/features/contracts/utils/contractOcrApply'
-import {
-  computeContractTotals,
-  money,
-  periodUnits,
-  toNumber,
-  type RentalPeriod,
-} from '@/features/contracts/utils/contractPricing'
+import type {
+  ContractAiAssistantDraft,
+  ContractAiAssistantTurnResult,
+} from '@/features/contracts/schemas/contractAiAssistant.schema'
+import type { ContractOcrField, ContractOcrKind } from '@/features/contracts/utils/contractOcrApply'
+import { money } from '@/features/contracts/utils/contractPricing'
+import { usePermissions } from '@/features/auth/hooks/usePermissions'
 import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import { useTranslation } from '@/i18n'
 import type { MessageKey } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
 import { cn } from '@/utils/cn'
 
-const MS_PER_DAY = 86_400_000
 const CURRENCY = 'AED'
-
-function vatFlags(mode: ContractAiAssistantDraft['vatMode']): {
-  addVat: boolean
-  amountContainsVat: boolean
-} {
-  if (mode === 'add') return { addVat: true, amountContainsVat: false }
-  if (mode === 'included') return { addVat: true, amountContainsVat: true }
-  return { addVat: false, amountContainsVat: false }
-}
-
-function draftPricingPreview(draft: ContractAiAssistantDraft) {
-  const rate = toNumber(draft.dailyRate ?? '')
-  const startMs = draft.startsAt ? Date.parse(draft.startsAt) : Number.NaN
-  const endMs = draft.endsAt ? Date.parse(draft.endsAt) : Number.NaN
-  if (!(rate > 0) || !Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
-    return null
-  }
-  const days = Math.max(1, Math.ceil((endMs - startMs) / MS_PER_DAY))
-  const period = (draft.rentalPeriod ?? 'daily') as RentalPeriod
-  const units = periodUnits(days, period)
-  const flags = vatFlags(draft.vatMode)
-  const extrasTotal = (draft.selectedAddons ?? []).reduce((sum, row) => {
-    const qty = Math.max(1, toNumber(row.qty ?? '') || 1)
-    return sum + toNumber(row.fee ?? '') * qty
-  }, 0)
-  const pricing = computeContractTotals({
-    rate,
-    units,
-    amountOverride: '',
-    extrasTotal,
-    addVat: flags.addVat,
-    amountContainsVat: flags.amountContainsVat,
-  })
-  return {
-    days,
-    units,
-    period,
-    baseRental: pricing.baseRental,
-    rentalAmount: pricing.rentalAmount,
-    net: pricing.net,
-    vat: pricing.vat,
-    extrasTotal,
-    amountContainsVat: flags.amountContainsVat,
-    grandTotal: pricing.total,
-  }
-}
 
 type ChatRow = {
   id: string
@@ -87,19 +39,8 @@ type Props = {
 
 const emptyDraft: ContractAiAssistantDraft = {}
 
-const CONTRACT_TYPES = [
-  'b2c',
-  'b2b',
-  'lpo',
-  'borrow',
-  'old_contract',
-  'draft_b2c',
-  'draft_b2b',
-  'non_revenue',
-] as const
-
-const RENTAL_PERIODS = ['daily', 'weekly', 'monthly'] as const
-
+const CONTRACT_TYPES = ['b2c', 'b2b', 'lpo', 'borrow', 'old_contract', 'non_revenue'] as const
+const RENTAL_PERIODS = ['daily', 'weekly', 'monthly', 'yearly'] as const
 const EMIRATES = [
   'Abu Dhabi',
   'Ajman',
@@ -109,8 +50,18 @@ const EMIRATES = [
   'Sharjah',
   'Umm Al Quwain',
 ] as const
-
 const VAT_MODES = ['none', 'add', 'included'] as const
+const PAYMENT_METHODS = [
+  'Cash',
+  'Online Transfer',
+  'Cheque',
+  'Banker Draft',
+  'Bank Deposit',
+  'Pre Auth',
+  'POS',
+  'Crypto',
+] as const
+const ADVANCE_TYPES = ['full', 'custom', 'none'] as const
 
 const EMIRATE_I18N: Record<(typeof EMIRATES)[number], MessageKey> = {
   'Abu Dhabi': 'contracts.form.emirates.abuDhabi',
@@ -130,26 +81,54 @@ function ocrFieldMap(fields: readonly ContractOcrField[]): Record<string, string
   return map
 }
 
+function isCorporate(type: ContractAiAssistantDraft['type']): boolean {
+  return type === 'b2b' || type === 'lpo'
+}
+
+function requiresPricing(type: ContractAiAssistantDraft['type']): boolean {
+  return type !== 'non_revenue' && type !== 'borrow'
+}
+
 function computeMissing(draft: ContractAiAssistantDraft): string[] {
   const missing: string[] = []
   if (!draft.type) missing.push('type')
   if (!draft.emirate?.trim()) missing.push('emirate')
-  const hasCustomer =
-    Boolean(draft.customerId) || (Boolean(draft.customerName) && Boolean(draft.customerPhone))
-  if (!hasCustomer) missing.push('customer')
+  if (draft.ocrPending) missing.push('ocr')
+  const existingReady = Boolean(draft.customerId) && draft.customerVerified === true
+  const newReady =
+    Boolean(draft.createNewCustomer) &&
+    draft.customerVerified === true &&
+    Boolean(draft.customerName?.trim()) &&
+    Boolean(draft.customerPhone?.trim()) &&
+    (!isCorporate(draft.type) || Boolean(draft.companyName?.trim() || draft.customerName?.trim()))
+  if (!existingReady && !newReady) missing.push('customer')
   if (draft.createNewVehicle) {
-    if (!draft.vehiclePlate?.trim() || !draft.vehicleMake?.trim() || !draft.vehicleModel?.trim()) {
+    if (
+      !draft.vehiclePlate?.trim() ||
+      !draft.vehicleMake?.trim() ||
+      !draft.vehicleModel?.trim() ||
+      !draft.vehicleYear?.trim() ||
+      !draft.vehicleCategory?.trim() ||
+      !draft.vehicleTransmission ||
+      !draft.vehicleFuelType ||
+      !draft.vehicleSeatingCapacity?.trim()
+    ) {
       missing.push('vehicle')
     }
-  } else if (!draft.vehicleId) {
+  } else if (!draft.vehicleId || draft.vehicleVerified !== true) {
     missing.push('vehicle')
   }
+  if (draft.driverConfirmed !== true || !draft.driverName?.trim()) missing.push('driver')
   if (!draft.startsAt) missing.push('startsAt')
   if (!draft.endsAt) missing.push('endsAt')
-  if (!draft.rentalPeriod) missing.push('rentalPeriod')
-  if (!draft.dailyRate?.trim()) missing.push('rate')
-  if (!draft.vatMode) missing.push('vat')
+  if (requiresPricing(draft.type)) {
+    if (!draft.rentalPeriod) missing.push('rentalPeriod')
+    if (!draft.dailyRate?.trim()) missing.push('rate')
+    if (draft.discountConfirmed !== true) missing.push('discount')
+    if (!draft.vatMode) missing.push('vat')
+  }
   if (draft.wantAddons === undefined || !draft.addonsConfirmed) missing.push('addons')
+  if (draft.paymentConfirmed !== true) missing.push('payment')
   return missing
 }
 
@@ -157,14 +136,18 @@ function nextMissingPrompt(missing: string[], t: (key: MessageKey) => string): s
   const first = missing[0]
   if (first === 'type') return t('contracts.aiAssistant.next.type')
   if (first === 'emirate') return t('contracts.aiAssistant.next.emirate')
+  if (first === 'ocr') return t('contracts.aiAssistant.next.ocr')
   if (first === 'customer') return t('contracts.aiAssistant.next.customer')
   if (first === 'vehicle') return t('contracts.aiAssistant.next.vehicle')
+  if (first === 'driver') return t('contracts.aiAssistant.next.driver')
   if (first === 'startsAt') return t('contracts.aiAssistant.next.start')
   if (first === 'endsAt') return t('contracts.aiAssistant.next.end')
   if (first === 'rentalPeriod') return t('contracts.aiAssistant.next.rentalPeriod')
   if (first === 'rate') return t('contracts.aiAssistant.next.rate')
+  if (first === 'discount') return t('contracts.aiAssistant.next.discount')
   if (first === 'vat') return t('contracts.aiAssistant.next.vat')
   if (first === 'addons') return t('contracts.aiAssistant.next.addons')
+  if (first === 'payment') return t('contracts.aiAssistant.next.payment')
   return t('contracts.aiAssistant.next.generic')
 }
 
@@ -197,8 +180,19 @@ function ChoiceChip({
   )
 }
 
+function sanitizeDraftForApi(input: ContractAiAssistantDraft): ContractAiAssistantDraft {
+  const objectId = /^[a-f\d]{24}$/i
+  const next = { ...input }
+  if (next.customerId && !objectId.test(next.customerId)) next.customerId = undefined
+  if (next.vehicleId && !objectId.test(next.vehicleId)) next.vehicleId = undefined
+  if (next.createNewCustomer) next.customerId = undefined
+  if (next.createNewVehicle) next.vehicleId = undefined
+  return next
+}
+
 export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
   const { t, locale, tm } = useTranslation()
+  const { can } = usePermissions()
   const organizationScope = useOrganizationScope()
   const statusQuery = useGetContractAiAssistantStatusQuery(undefined, { skip: !open })
   const [turn, turnState] = useContractAiAssistantTurnMutation()
@@ -207,14 +201,18 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
   const [draft, setDraft] = useState<ContractAiAssistantDraft>(emptyDraft)
   const [missingFields, setMissingFields] = useState<string[]>([])
   const [readyToCreate, setReadyToCreate] = useState(false)
+  const [pricing, setPricing] = useState<ContractAiAssistantTurnResult['pricing']>(null)
+  const [customerVerification, setCustomerVerification] =
+    useState<ContractAiAssistantTurnResult['customerVerification']>(null)
   const [suggestions, setSuggestions] = useState<{
     customers: Array<{ id: string; label: string }>
     vehicles: Array<{ id: string; label: string }>
     addons: Array<{ id: string; label: string; fee?: string; category?: string }>
   }>({ customers: [], vehicles: [], addons: [] })
   const [input, setInput] = useState('')
+  const [customerSearch, setCustomerSearch] = useState('')
   const [error, setError] = useState<string>()
-  const [ocrOpen, setOcrOpen] = useState(false)
+  const [ocrKind, setOcrKind] = useState<ContractOcrKind | null>(null)
   const scrollerRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const wasOpenRef = useRef(false)
@@ -224,7 +222,7 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
   useEffect(() => {
     if (!open) {
       wasOpenRef.current = false
-      setOcrOpen(false)
+      setOcrKind(null)
       return
     }
     if (wasOpenRef.current) return
@@ -239,9 +237,11 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
     setDraft(emptyDraft)
     setMissingFields(['type'])
     setReadyToCreate(false)
-    // type is first; emirate follows once type is chosen
+    setPricing(null)
+    setCustomerVerification(null)
     setSuggestions({ customers: [], vehicles: [], addons: [] })
     setInput('')
+    setCustomerSearch('')
     setError(undefined)
     const timer = window.setTimeout(() => inputRef.current?.focus(), 80)
     return () => window.clearTimeout(timer)
@@ -261,18 +261,21 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
     () => new Set((draft.selectedAddons ?? []).map((row) => row.code.toUpperCase())),
     [draft.selectedAddons],
   )
+  const canReview = can(PERMISSIONS.contractUpdate)
 
   const draftRows = useMemo(
     () =>
       [
         draft.type
           ? {
+              key: 'type',
               label: t('contracts.aiAssistant.fields.type'),
               value: t(`contracts.type.${draft.type}` as MessageKey),
             }
           : null,
         draft.emirate
           ? {
+              key: 'emirate',
               label: t('contracts.aiAssistant.fields.emirate'),
               value: (EMIRATES as readonly string[]).includes(draft.emirate)
                 ? t(EMIRATE_I18N[draft.emirate as (typeof EMIRATES)[number]])
@@ -281,15 +284,25 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
           : null,
         draft.customerName || draft.customerId
           ? {
+              key: 'customer',
               label: t('contracts.aiAssistant.fields.customer'),
-              value: draft.customerName || draft.customerId || '',
+              value: [
+                draft.companyName || draft.customerName || draft.customerId,
+                draft.customerVerified ? t('contracts.aiAssistant.verified') : t('contracts.aiAssistant.unverified'),
+              ]
+                .filter(Boolean)
+                .join(' · '),
             }
           : null,
         draft.customerPhone
-          ? { label: t('contracts.aiAssistant.fields.phone'), value: draft.customerPhone }
+          ? { key: 'phone', label: t('contracts.aiAssistant.fields.phone'), value: draft.customerPhone }
+          : null,
+        draft.driverName
+          ? { key: 'driver', label: t('contracts.aiAssistant.fields.driver'), value: draft.driverName }
           : null,
         draft.identityNumber
           ? {
+              key: 'identity',
               label: t('contracts.aiAssistant.fields.identity'),
               value: [
                 draft.identityDocumentType === 'passport'
@@ -303,11 +316,15 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
                 .join(' · '),
             }
           : null,
+        draft.licenseNumber
+          ? { key: 'license', label: t('contracts.aiAssistant.fields.license'), value: draft.licenseNumber }
+          : null,
         draft.nationality
-          ? { label: t('contracts.aiAssistant.fields.nationality'), value: draft.nationality }
+          ? { key: 'nationality', label: t('contracts.aiAssistant.fields.nationality'), value: draft.nationality }
           : null,
         draft.vehiclePlate || draft.vehicleName || draft.vehicleId || draft.createNewVehicle
           ? {
+              key: 'vehicle',
               label: t('contracts.aiAssistant.fields.vehicle'),
               value: draft.createNewVehicle
                 ? [
@@ -318,23 +335,23 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
                   ]
                     .filter(Boolean)
                     .join(' · ')
-                : [draft.vehiclePlate, draft.vehicleName].filter(Boolean).join(' · ') ||
-                  draft.vehicleId ||
-                  '',
+                : [draft.vehiclePlate, draft.vehicleName].filter(Boolean).join(' · ') || draft.vehicleId || '',
             }
           : null,
         draft.startsAt
-          ? { label: t('contracts.aiAssistant.fields.start'), value: draft.startsAt }
+          ? { key: 'start', label: t('contracts.aiAssistant.fields.start'), value: draft.startsAt }
           : null,
-        draft.endsAt ? { label: t('contracts.aiAssistant.fields.end'), value: draft.endsAt } : null,
+        draft.endsAt ? { key: 'end', label: t('contracts.aiAssistant.fields.end'), value: draft.endsAt } : null,
         draft.rentalPeriod
           ? {
+              key: 'rentalPeriod',
               label: t('contracts.aiAssistant.fields.rentalPeriod'),
               value: t(`contracts.aiAssistant.period.${draft.rentalPeriod}` as MessageKey),
             }
           : null,
         draft.dailyRate
           ? {
+              key: 'rate',
               label: t('contracts.aiAssistant.fields.rate'),
               value: `${draft.dailyRate} AED${
                 draft.rentalPeriod
@@ -343,14 +360,23 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
               }`,
             }
           : null,
+        draft.discountConfirmed
+          ? {
+              key: 'discount',
+              label: t('contracts.aiAssistant.fields.discount'),
+              value: `${draft.discount ?? '0.00'} AED`,
+            }
+          : null,
         draft.vatMode
           ? {
+              key: 'vat',
               label: t('contracts.aiAssistant.fields.vat'),
               value: t(`contracts.aiAssistant.vat.${draft.vatMode}` as MessageKey),
             }
           : null,
         draft.addonsConfirmed
           ? {
+              key: 'addons',
               label: t('contracts.aiAssistant.fields.addons'),
               value:
                 draft.wantAddons && (draft.selectedAddons?.length ?? 0) > 0
@@ -360,18 +386,80 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
                   : t('contracts.aiAssistant.noAddons'),
             }
           : null,
-      ].filter(Boolean) as Array<{ label: string; value: string }>,
+        draft.paymentConfirmed
+          ? {
+              key: 'payment',
+              label: t('contracts.aiAssistant.fields.payment'),
+              value: [
+                draft.advanceMethod,
+                draft.advanceType,
+                draft.advanceAmount,
+                draft.depositMethod,
+                draft.depositAmount,
+              ]
+                .filter(Boolean)
+                .join(' · '),
+            }
+          : null,
+      ].filter(Boolean) as Array<{ key: string; label: string; value: string }>,
     [draft, t],
   )
 
-  const pricingPreview = useMemo(() => draftPricingPreview(draft), [draft])
-
-  const unitLabel = useMemo(() => {
-    if (!pricingPreview) return ''
-    if (pricingPreview.period === 'weekly') return t('contracts.form.weeks')
-    if (pricingPreview.period === 'monthly') return t('contracts.form.months')
-    return t('contracts.form.daysUnit')
-  }, [pricingPreview, t])
+  function applyTurnResult(result: ContractAiAssistantTurnResult, fallback: ContractAiAssistantDraft) {
+    const merged = sanitizeDraftForApi({ ...fallback, ...(result.draft ?? {}) })
+    if (!merged.rentalPeriod && fallback.rentalPeriod) merged.rentalPeriod = fallback.rentalPeriod
+    if (!merged.dailyRate && fallback.dailyRate) merged.dailyRate = fallback.dailyRate
+    if (merged.wantAddons === undefined && fallback.wantAddons !== undefined) {
+      merged.wantAddons = fallback.wantAddons
+    }
+    if (merged.addonsConfirmed === undefined && fallback.addonsConfirmed !== undefined) {
+      merged.addonsConfirmed = fallback.addonsConfirmed
+    }
+    if (!merged.selectedAddons?.length && fallback.selectedAddons?.length) {
+      merged.selectedAddons = fallback.selectedAddons
+    }
+    if (merged.createNewCustomer === undefined && fallback.createNewCustomer !== undefined) {
+      merged.createNewCustomer = fallback.createNewCustomer
+    }
+    if (merged.createNewVehicle === undefined && fallback.createNewVehicle !== undefined) {
+      merged.createNewVehicle = fallback.createNewVehicle
+    }
+    if (!merged.vehicleMake && fallback.vehicleMake) merged.vehicleMake = fallback.vehicleMake
+    if (!merged.vehicleModel && fallback.vehicleModel) merged.vehicleModel = fallback.vehicleModel
+    if (!merged.vehicleYear && fallback.vehicleYear) merged.vehicleYear = fallback.vehicleYear
+    if (!merged.emirate && fallback.emirate) merged.emirate = fallback.emirate
+    if (!merged.vatMode && fallback.vatMode) merged.vatMode = fallback.vatMode
+    if (fallback.customerVerified && fallback.customerId === merged.customerId) {
+      merged.customerVerified = true
+    }
+    if (fallback.vehicleVerified && fallback.vehicleId === merged.vehicleId) {
+      merged.vehicleVerified = true
+    }
+    if (fallback.ocrConfirmed && !merged.ocrPending) merged.ocrConfirmed = true
+    const missing = result.missingFields?.length ? result.missingFields : computeMissing(merged)
+    setDraft(merged)
+    setMissingFields(missing)
+    setReadyToCreate(missing.length === 0 && (Boolean(merged.vehicleId) || Boolean(merged.createNewVehicle)))
+    setPricing(result.pricing ?? null)
+    setCustomerVerification(result.customerVerification ?? null)
+    setSuggestions({
+      customers:
+        missing[0] === 'customer' && !merged.createNewCustomer ? (result.suggestions?.customers ?? []) : [],
+      vehicles:
+        missing[0] === 'vehicle' && !merged.createNewVehicle && !merged.vehicleId
+          ? (result.suggestions?.vehicles ?? [])
+          : [],
+      addons: missing[0] === 'addons' ? (result.suggestions?.addons ?? []) : [],
+    })
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `assistant-${Date.now()}`,
+        role: 'assistant',
+        content: result.reply,
+      },
+    ])
+  }
 
   async function runTurn(content: string, nextDraft?: ContractAiAssistantDraft) {
     const activeDraft = nextDraft ?? draftRef.current
@@ -389,57 +477,7 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
       messages: history,
       draft: safeDraft,
     }).unwrap()
-    const merged = sanitizeDraftForApi({ ...safeDraft, ...(result.draft ?? {}) })
-    // Preserve critical selections if the model omits them.
-    if (!merged.rentalPeriod && activeDraft.rentalPeriod) merged.rentalPeriod = activeDraft.rentalPeriod
-    if (!merged.dailyRate && activeDraft.dailyRate) merged.dailyRate = activeDraft.dailyRate
-    if (merged.wantAddons === undefined && activeDraft.wantAddons !== undefined) {
-      merged.wantAddons = activeDraft.wantAddons
-    }
-    if (merged.addonsConfirmed === undefined && activeDraft.addonsConfirmed !== undefined) {
-      merged.addonsConfirmed = activeDraft.addonsConfirmed
-    }
-    if (!merged.selectedAddons?.length && activeDraft.selectedAddons?.length) {
-      merged.selectedAddons = activeDraft.selectedAddons
-    }
-    if (merged.createNewCustomer === undefined && activeDraft.createNewCustomer !== undefined) {
-      merged.createNewCustomer = activeDraft.createNewCustomer
-    }
-    if (merged.createNewVehicle === undefined && activeDraft.createNewVehicle !== undefined) {
-      merged.createNewVehicle = activeDraft.createNewVehicle
-    }
-    if (!merged.vehicleMake && activeDraft.vehicleMake) merged.vehicleMake = activeDraft.vehicleMake
-    if (!merged.vehicleModel && activeDraft.vehicleModel) merged.vehicleModel = activeDraft.vehicleModel
-    if (!merged.vehicleYear && activeDraft.vehicleYear) merged.vehicleYear = activeDraft.vehicleYear
-    if (!merged.emirate && activeDraft.emirate) merged.emirate = activeDraft.emirate
-    if (!merged.vatMode && activeDraft.vatMode) merged.vatMode = activeDraft.vatMode
-    const missing = result.missingFields?.length
-      ? result.missingFields
-      : computeMissing(merged)
-    const ready =
-      missing.length === 0 && (Boolean(merged.vehicleId) || Boolean(merged.createNewVehicle))
-    setDraft(merged)
-    setMissingFields(missing)
-    setReadyToCreate(ready)
-    setSuggestions({
-      customers:
-        missing[0] === 'customer' && !merged.createNewCustomer
-          ? (result.suggestions?.customers ?? [])
-          : [],
-      vehicles:
-        missing[0] === 'vehicle' && !merged.createNewVehicle && !merged.vehicleId
-          ? (result.suggestions?.vehicles ?? [])
-          : [],
-      addons: missing[0] === 'addons' ? (result.suggestions?.addons ?? []) : [],
-    })
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: `assistant-${Date.now()}`,
-        role: 'assistant',
-        content: result.reply,
-      },
-    ])
+    applyTurnResult(result, safeDraft)
   }
 
   async function sendMessage(raw: string) {
@@ -461,11 +499,19 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
         : t('contracts.aiAssistant.useVehicle', { label })
     const nextDraft =
       kind === 'customer'
-        ? { ...draftRef.current, customerId: id, createNewCustomer: false }
+        ? {
+            ...draftRef.current,
+            customerId: id,
+            createNewCustomer: false,
+            customerVerified: false,
+            customerName: label.split(' · ')[0] || draftRef.current.customerName,
+            customerPhone: label.split(' · ')[1] || draftRef.current.customerPhone,
+          }
         : {
             ...draftRef.current,
             vehicleId: id,
             createNewVehicle: false,
+            vehicleVerified: true,
             vehiclePlate: label.split(' · ')[0] || draftRef.current.vehiclePlate,
             vehicleName: label,
           }
@@ -478,11 +524,23 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
     }
   }
 
+  async function confirmCustomer() {
+    const nextDraft = { ...draftRef.current, customerVerified: true }
+    setDraft(nextDraft)
+    setError(undefined)
+    try {
+      await runTurn(t('contracts.aiAssistant.confirmCustomer'), nextDraft)
+    } catch (caught) {
+      setError(normalizeApiError(caught).message)
+    }
+  }
+
   async function startNewCustomer() {
     const nextDraft: ContractAiAssistantDraft = {
       ...draftRef.current,
       createNewCustomer: true,
       customerId: undefined,
+      customerVerified: false,
     }
     setDraft(nextDraft)
     setSuggestions((prev) => ({ ...prev, customers: [] }))
@@ -499,11 +557,16 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
       ...draftRef.current,
       createNewVehicle: true,
       vehicleId: undefined,
+      vehicleVerified: false,
       vehiclePlate: undefined,
       vehicleName: undefined,
       vehicleMake: undefined,
       vehicleModel: undefined,
       vehicleYear: undefined,
+      vehicleCategory: undefined,
+      vehicleTransmission: undefined,
+      vehicleFuelType: undefined,
+      vehicleSeatingCapacity: undefined,
     }
     setDraft(nextDraft)
     setSuggestions((prev) => ({ ...prev, vehicles: [] }))
@@ -516,48 +579,101 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
   }
 
   async function chooseType(type: (typeof CONTRACT_TYPES)[number]) {
-    const label = t(`contracts.type.${type}` as MessageKey)
     const nextDraft = { ...draftRef.current, type }
     setDraft(nextDraft)
     setError(undefined)
     try {
-      await runTurn(label, nextDraft)
+      await runTurn(t(`contracts.type.${type}` as MessageKey), nextDraft)
     } catch (caught) {
       setError(normalizeApiError(caught).message)
     }
   }
 
   async function choosePeriod(period: (typeof RENTAL_PERIODS)[number]) {
-    const label = t(`contracts.aiAssistant.period.${period}` as MessageKey)
     const nextDraft = { ...draftRef.current, rentalPeriod: period }
     setDraft(nextDraft)
     setError(undefined)
     try {
-      await runTurn(label, nextDraft)
+      await runTurn(t(`contracts.aiAssistant.period.${period}` as MessageKey), nextDraft)
     } catch (caught) {
       setError(normalizeApiError(caught).message)
     }
   }
 
   async function chooseEmirate(emirate: (typeof EMIRATES)[number]) {
-    const label = t(EMIRATE_I18N[emirate])
     const nextDraft = { ...draftRef.current, emirate }
     setDraft(nextDraft)
     setError(undefined)
     try {
-      await runTurn(label, nextDraft)
+      await runTurn(t(EMIRATE_I18N[emirate]), nextDraft)
     } catch (caught) {
       setError(normalizeApiError(caught).message)
     }
   }
 
   async function chooseVat(vatMode: (typeof VAT_MODES)[number]) {
-    const label = t(`contracts.aiAssistant.vat.${vatMode}` as MessageKey)
     const nextDraft = { ...draftRef.current, vatMode }
     setDraft(nextDraft)
     setError(undefined)
     try {
-      await runTurn(label, nextDraft)
+      await runTurn(t(`contracts.aiAssistant.vat.${vatMode}` as MessageKey), nextDraft)
+    } catch (caught) {
+      setError(normalizeApiError(caught).message)
+    }
+  }
+
+  async function chooseDriver(hirerActingAsDriver: boolean) {
+    const nextDraft: ContractAiAssistantDraft = hirerActingAsDriver
+      ? {
+          ...draftRef.current,
+          hirerActingAsDriver: true,
+          driverName: draftRef.current.customerName,
+          driverPhone: draftRef.current.customerPhone,
+          driverConfirmed: Boolean(draftRef.current.customerName),
+        }
+      : {
+          ...draftRef.current,
+          hirerActingAsDriver: false,
+          driverConfirmed: false,
+        }
+    setDraft(nextDraft)
+    setError(undefined)
+    try {
+      await runTurn(
+        hirerActingAsDriver
+          ? t('contracts.aiAssistant.hirerIsDriver')
+          : t('contracts.aiAssistant.otherDriver'),
+        nextDraft,
+      )
+    } catch (caught) {
+      setError(normalizeApiError(caught).message)
+    }
+  }
+
+  async function confirmNoDiscount() {
+    const nextDraft = { ...draftRef.current, discount: '0.00', discountConfirmed: true }
+    setDraft(nextDraft)
+    setError(undefined)
+    try {
+      await runTurn(t('contracts.aiAssistant.noDiscount'), nextDraft)
+    } catch (caught) {
+      setError(normalizeApiError(caught).message)
+    }
+  }
+
+  async function choosePayment(method: (typeof PAYMENT_METHODS)[number], advanceType: (typeof ADVANCE_TYPES)[number]) {
+    const nextDraft: ContractAiAssistantDraft = {
+      ...draftRef.current,
+      advanceMethod: method,
+      advanceType,
+      depositMethod: draftRef.current.depositMethod ?? method,
+      depositAmount: draftRef.current.depositAmount ?? '0.00',
+      paymentConfirmed: true,
+    }
+    setDraft(nextDraft)
+    setError(undefined)
+    try {
+      await runTurn(`${method} · ${advanceType}`, nextDraft)
     } catch (caught) {
       setError(normalizeApiError(caught).message)
     }
@@ -601,82 +717,79 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
         }
     setDraft(nextDraft)
     setError(undefined)
-    const prompt = none
-      ? t('contracts.aiAssistant.noAddons')
-      : t('contracts.aiAssistant.confirmAddons')
     try {
-      await runTurn(prompt, nextDraft)
+      await runTurn(
+        none ? t('contracts.aiAssistant.noAddons') : t('contracts.aiAssistant.confirmAddons'),
+        nextDraft,
+      )
     } catch (caught) {
       setError(normalizeApiError(caught).message)
     }
   }
 
-  function applyIdentityOcr(result: {
-    detectedType: string
-    fields: ContractOcrField[]
-  }) {
+  function applyIdentityOcr(result: { kind: ContractOcrKind; detectedType: string; fields: ContractOcrField[] }) {
     const values = ocrFieldMap(result.fields)
+    const kind = result.kind
     const docType =
       result.detectedType === 'passport' || result.detectedType === 'emirates_id'
         ? result.detectedType
-        : 'emirates_id'
+        : kind === 'license'
+          ? undefined
+          : 'emirates_id'
+    const pending = {
+      kind,
+      detectedType: result.detectedType,
+      fullName: values.fullName,
+      identityDocumentType: docType,
+      identityNumber: kind === 'identity' ? values.documentNumber : undefined,
+      nationality: values.nationality,
+      dateOfBirth: values.dateOfBirth,
+      identityIssuedOn: kind === 'identity' ? values.issueDate : undefined,
+      identityExpiresOn: kind === 'identity' ? values.expiryDate : undefined,
+      identityIssuePlace: values.issuePlace,
+      licenseNumber: kind === 'license' ? values.documentNumber : undefined,
+      licenseIssuedOn: kind === 'license' ? values.issueDate : undefined,
+      licenseExpiresOn: kind === 'license' ? values.expiryDate : undefined,
+    }
     const nextDraft: ContractAiAssistantDraft = {
       ...draftRef.current,
-      createNewCustomer: draftRef.current.customerId ? draftRef.current.createNewCustomer : true,
-      customerName: values.fullName || draftRef.current.customerName,
-      driverName: values.fullName || draftRef.current.driverName,
-      identityDocumentType: docType,
-      identityNumber: values.documentNumber || draftRef.current.identityNumber,
-      nationality: values.nationality || draftRef.current.nationality,
-      dateOfBirth: values.dateOfBirth || draftRef.current.dateOfBirth,
-      identityIssuedOn: values.issueDate || draftRef.current.identityIssuedOn,
-      identityExpiresOn: values.expiryDate || draftRef.current.identityExpiresOn,
-      identityIssuePlace: values.issuePlace || draftRef.current.identityIssuePlace,
+      ocrPending: pending,
+      ocrConfirmed: false,
     }
     setDraft(nextDraft)
-    setOcrOpen(false)
+    setOcrKind(null)
     setError(undefined)
-
-    const lines: string[] = [t('contracts.aiAssistant.ocr.intro')]
-    if (values.fullName) {
-      lines.push(`• ${t('contracts.aiAssistant.fields.customer')}: ${values.fullName}`)
-    }
-    if (values.documentNumber) {
-      lines.push(
-        `• ${t('contracts.aiAssistant.fields.identity')}: ${
-          docType === 'passport'
-            ? t('contracts.aiAssistant.doc.passport')
-            : t('contracts.aiAssistant.doc.emiratesId')
-        } · ${values.documentNumber}`,
-      )
-    }
-    if (values.nationality) {
-      lines.push(`• ${t('contracts.aiAssistant.fields.nationality')}: ${values.nationality}`)
-    }
-    if (values.dateOfBirth) {
-      lines.push(`• ${t('contracts.aiAssistant.fields.dob')}: ${values.dateOfBirth}`)
-    }
-    lines.push('')
-    lines.push(t('contracts.aiAssistant.ocr.confirm'))
-
     const missing = computeMissing(nextDraft)
-    if (!nextDraft.customerPhone && nextDraft.customerName && !nextDraft.customerId) {
-      lines.push(t('contracts.aiAssistant.next.phone'))
-    } else {
-      lines.push(nextMissingPrompt(missing, t))
-    }
-
     setMissingFields(missing)
     setReadyToCreate(false)
+
+    const lines: string[] = [t('contracts.aiAssistant.ocr.intro')]
+    if (pending.fullName) lines.push(`• ${t('contracts.aiAssistant.fields.customer')}: ${pending.fullName}`)
+    if (pending.identityNumber) {
+      lines.push(`• ${t('contracts.aiAssistant.fields.identity')}: ${pending.identityNumber}`)
+    }
+    if (pending.licenseNumber) {
+      lines.push(`• ${t('contracts.aiAssistant.fields.license')}: ${pending.licenseNumber}`)
+    }
+    if (pending.nationality) {
+      lines.push(`• ${t('contracts.aiAssistant.fields.nationality')}: ${pending.nationality}`)
+    }
+    if (pending.dateOfBirth) lines.push(`• ${t('contracts.aiAssistant.fields.dob')}: ${pending.dateOfBirth}`)
+    lines.push('')
+    lines.push(t('contracts.aiAssistant.ocr.confirm'))
+    lines.push(nextMissingPrompt(missing, t))
+
     setMessages((prev) => [
       ...prev,
       {
         id: `user-ocr-${Date.now()}`,
         role: 'user',
         content:
-          docType === 'passport'
-            ? t('contracts.aiAssistant.ocr.uploadedPassport')
-            : t('contracts.aiAssistant.ocr.uploadedEmiratesId'),
+          kind === 'license'
+            ? t('contracts.aiAssistant.ocr.uploadedLicense')
+            : docType === 'passport'
+              ? t('contracts.aiAssistant.ocr.uploadedPassport')
+              : t('contracts.aiAssistant.ocr.uploadedEmiratesId'),
       },
       {
         id: `assistant-ocr-${Date.now()}`,
@@ -686,20 +799,74 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
     ])
   }
 
-  function sanitizeDraftForApi(input: ContractAiAssistantDraft): ContractAiAssistantDraft {
-    const objectId = /^[a-f\d]{24}$/i
-    const next = { ...input }
-    if (next.customerId && !objectId.test(next.customerId)) next.customerId = undefined
-    if (next.vehicleId && !objectId.test(next.vehicleId)) next.vehicleId = undefined
-    if (!next.customerId && next.customerName && next.customerPhone) {
-      next.createNewCustomer = true
+  async function confirmOcr(accept: boolean) {
+    const current = draftRef.current
+    const pending = current.ocrPending
+    if (!pending) return
+    const nextDraft: ContractAiAssistantDraft = accept
+      ? {
+          ...current,
+          ocrPending: undefined,
+          ocrConfirmed: true,
+          createNewCustomer: current.customerId ? current.createNewCustomer : true,
+          customerName: pending.fullName || current.customerName,
+          identityDocumentType: pending.identityDocumentType || current.identityDocumentType,
+          identityNumber: pending.identityNumber || current.identityNumber,
+          nationality: pending.nationality || current.nationality,
+          dateOfBirth: pending.dateOfBirth || current.dateOfBirth,
+          identityIssuedOn: pending.identityIssuedOn || current.identityIssuedOn,
+          identityExpiresOn: pending.identityExpiresOn || current.identityExpiresOn,
+          identityIssuePlace: pending.identityIssuePlace || current.identityIssuePlace,
+          licenseNumber: pending.licenseNumber || current.licenseNumber,
+          licenseIssuedOn: pending.licenseIssuedOn || current.licenseIssuedOn,
+          licenseExpiresOn: pending.licenseExpiresOn || current.licenseExpiresOn,
+        }
+      : { ...current, ocrPending: undefined }
+    setDraft(nextDraft)
+    setError(undefined)
+    try {
+      await runTurn(
+        accept ? t('contracts.aiAssistant.ocr.confirmed') : t('contracts.aiAssistant.ocr.rejected'),
+        nextDraft,
+      )
+    } catch (caught) {
+      setError(normalizeApiError(caught).message)
     }
-    if (next.createNewCustomer) next.customerId = undefined
-    if (next.createNewVehicle) next.vehicleId = undefined
-    return next
   }
 
-  async function createFromDraft() {
+  async function editCapturedField(key: string) {
+    const current = { ...draftRef.current }
+    if (key === 'type') current.type = undefined
+    if (key === 'emirate') current.emirate = undefined
+    if (key === 'customer' || key === 'phone') {
+      current.customerVerified = false
+      current.customerId = undefined
+    }
+    if (key === 'driver') current.driverConfirmed = false
+    if (key === 'vehicle') {
+      current.vehicleVerified = false
+      current.vehicleId = undefined
+    }
+    if (key === 'start') current.startsAt = undefined
+    if (key === 'end') current.endsAt = undefined
+    if (key === 'rentalPeriod') current.rentalPeriod = undefined
+    if (key === 'rate') current.dailyRate = undefined
+    if (key === 'discount') current.discountConfirmed = false
+    if (key === 'vat') current.vatMode = undefined
+    if (key === 'addons') current.addonsConfirmed = false
+    if (key === 'payment') current.paymentConfirmed = false
+    setDraft(current)
+    setReadyToCreate(false)
+    setMissingFields(computeMissing(current))
+    setError(undefined)
+    try {
+      await runTurn(t('contracts.aiAssistant.editField', { field: key }), current)
+    } catch (caught) {
+      setError(normalizeApiError(caught).message)
+    }
+  }
+
+  async function createFromDraft(action: 'draft' | 'review') {
     if (busy) return
     const current = sanitizeDraftForApi(draftRef.current)
     const missing = computeMissing(current)
@@ -714,6 +881,7 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
       const contract = await createContract({
         organizationId: organizationScope.organizationId,
         draft: current,
+        action,
       }).unwrap()
       onCreated(contract.id)
       onClose()
@@ -739,30 +907,33 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
             </Button>
             <Button
               type="button"
-              onClick={() => void createFromDraft()}
+              variant="secondary"
+              onClick={() => void createFromDraft('draft')}
               disabled={!readyToCreate || busy}
+            >
+              {createState.isLoading ? t('contracts.aiAssistant.creating') : t('contracts.aiAssistant.saveDraft')}
+            </Button>
+            <Button
+              type="button"
+              onClick={() => void createFromDraft('review')}
+              disabled={!readyToCreate || busy || !canReview}
             >
               {createState.isLoading
                 ? t('contracts.aiAssistant.creating')
-                : t('contracts.aiAssistant.create')}
+                : t('contracts.aiAssistant.reviewActivate')}
             </Button>
           </div>
         }
       >
         <div className="grid min-h-[28rem] gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(16rem,0.9fr)]">
           <div className="border-line flex min-h-0 flex-col overflow-hidden rounded-2xl border">
-            <div
-              ref={scrollerRef}
-              className="bg-control/30 min-h-0 flex-1 space-y-3 overflow-y-auto p-4"
-            >
+            <div ref={scrollerRef} className="bg-control/30 min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
               {messages.map((row) => (
                 <div
                   key={row.id}
                   className={cn(
                     'max-w-[92%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap',
-                    row.role === 'user'
-                      ? 'bg-brand text-white ms-auto'
-                      : 'border-line bg-surface text-ink border',
+                    row.role === 'user' ? 'bg-brand text-white ms-auto' : 'border-line bg-surface text-ink border',
                   )}
                 >
                   {row.content}
@@ -771,9 +942,7 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
 
               {showChatChoices && nextMissing === 'type' ? (
                 <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
-                  <p className="text-muted text-xs font-medium">
-                    {t('contracts.aiAssistant.fields.type')}
-                  </p>
+                  <p className="text-muted text-xs font-medium">{t('contracts.aiAssistant.fields.type')}</p>
                   <div className="flex flex-wrap gap-1.5">
                     {CONTRACT_TYPES.map((type) => (
                       <ChoiceChip
@@ -789,9 +958,7 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
 
               {showChatChoices && nextMissing === 'emirate' ? (
                 <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
-                  <p className="text-muted text-xs font-medium">
-                    {t('contracts.aiAssistant.fields.emirate')}
-                  </p>
+                  <p className="text-muted text-xs font-medium">{t('contracts.aiAssistant.fields.emirate')}</p>
                   <div className="flex flex-wrap gap-1.5">
                     {EMIRATES.map((emirate) => (
                       <ChoiceChip
@@ -805,34 +972,88 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
                 </div>
               ) : null}
 
+              {showChatChoices && nextMissing === 'ocr' && draft.ocrPending ? (
+                <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
+                  <p className="text-muted text-xs font-medium">{t('contracts.aiAssistant.ocr.pendingTitle')}</p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" size="sm" disabled={busy} onClick={() => void confirmOcr(true)}>
+                      {t('contracts.aiAssistant.ocr.accept')}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() => void confirmOcr(false)}
+                    >
+                      {t('contracts.aiAssistant.ocr.reject')}
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+
               {showChatChoices && nextMissing === 'customer' && !draft.createNewCustomer ? (
                 <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
-                  <p className="text-muted text-xs font-medium">
-                    {t('contracts.aiAssistant.customerMatches')}
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {suggestions.customers.map((item) => (
-                      <ChoiceChip
-                        key={item.id}
-                        label={item.label}
-                        disabled={busy}
-                        onClick={() => void applySuggestion('customer', item.id, item.label)}
-                      />
-                    ))}
-                    <ChoiceChip
-                      label={t('contracts.aiAssistant.addNewCustomer')}
+                  <p className="text-muted text-xs font-medium">{t('contracts.aiAssistant.customerSearch')}</p>
+                  <form
+                    className="flex gap-2"
+                    onSubmit={(event) => {
+                      event.preventDefault()
+                      void sendMessage(customerSearch)
+                    }}
+                  >
+                    <input
+                      value={customerSearch}
+                      onChange={(event) => setCustomerSearch(event.target.value)}
+                      placeholder={t('contracts.aiAssistant.customerSearchPlaceholder')}
                       disabled={busy}
-                      onClick={() => void startNewCustomer()}
+                      className="border-line bg-surface text-ink placeholder:text-muted h-9 min-w-0 flex-1 rounded-xl border px-3 text-sm outline-none"
                     />
-                  </div>
+                    <Button type="submit" size="sm" disabled={busy || customerSearch.trim().length < 2}>
+                      {t('common.search')}
+                    </Button>
+                  </form>
+                  {suggestions.customers.length ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {suggestions.customers.map((item) => (
+                        <ChoiceChip
+                          key={item.id}
+                          label={item.label}
+                          disabled={busy}
+                          onClick={() => void applySuggestion('customer', item.id, item.label)}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-muted text-xs">{t('contracts.aiAssistant.customerSearchHint')}</p>
+                  )}
+                  <ChoiceChip
+                    label={t('contracts.aiAssistant.addNewCustomer')}
+                    disabled={busy}
+                    onClick={() => void startNewCustomer()}
+                  />
+                </div>
+              ) : null}
+
+              {showChatChoices &&
+              nextMissing === 'customer' &&
+              (draft.customerId || (draft.createNewCustomer && draft.customerName && draft.customerPhone)) &&
+              !draft.customerVerified ? (
+                <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
+                  <p className="text-sm">
+                    {customerVerification
+                      ? `${customerVerification.displayName} · ${customerVerification.phone ?? ''} · ${customerVerification.status}`
+                      : [draft.companyName, draft.customerName, draft.customerPhone].filter(Boolean).join(' · ')}
+                  </p>
+                  <Button type="button" size="sm" disabled={busy} onClick={() => void confirmCustomer()}>
+                    {t('contracts.aiAssistant.confirmCustomer')}
+                  </Button>
                 </div>
               ) : null}
 
               {showChatChoices && nextMissing === 'vehicle' && !draft.createNewVehicle ? (
                 <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
-                  <p className="text-muted text-xs font-medium">
-                    {t('contracts.aiAssistant.vehicleMatches')}
-                  </p>
+                  <p className="text-muted text-xs font-medium">{t('contracts.aiAssistant.vehicleMatches')}</p>
                   <div className="flex flex-wrap gap-1.5">
                     {suggestions.vehicles.map((item) => (
                       <ChoiceChip
@@ -842,10 +1063,30 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
                         onClick={() => void applySuggestion('vehicle', item.id, item.label)}
                       />
                     ))}
+                    {draft.type !== 'borrow' ? (
+                      <ChoiceChip
+                        label={t('contracts.aiAssistant.addNewVehicle')}
+                        disabled={busy}
+                        onClick={() => void startNewVehicle()}
+                      />
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+
+              {showChatChoices && nextMissing === 'driver' ? (
+                <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
+                  <p className="text-muted text-xs font-medium">{t('contracts.aiAssistant.fields.driver')}</p>
+                  <div className="flex flex-wrap gap-1.5">
                     <ChoiceChip
-                      label={t('contracts.aiAssistant.addNewVehicle')}
+                      label={t('contracts.aiAssistant.hirerIsDriver')}
                       disabled={busy}
-                      onClick={() => void startNewVehicle()}
+                      onClick={() => void chooseDriver(true)}
+                    />
+                    <ChoiceChip
+                      label={t('contracts.aiAssistant.otherDriver')}
+                      disabled={busy}
+                      onClick={() => void chooseDriver(false)}
                     />
                   </div>
                 </div>
@@ -853,9 +1094,7 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
 
               {showChatChoices && nextMissing === 'rentalPeriod' ? (
                 <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
-                  <p className="text-muted text-xs font-medium">
-                    {t('contracts.aiAssistant.fields.rentalPeriod')}
-                  </p>
+                  <p className="text-muted text-xs font-medium">{t('contracts.aiAssistant.fields.rentalPeriod')}</p>
                   <div className="flex flex-wrap gap-1.5">
                     {RENTAL_PERIODS.map((period) => (
                       <ChoiceChip
@@ -869,11 +1108,19 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
                 </div>
               ) : null}
 
+              {showChatChoices && nextMissing === 'discount' ? (
+                <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
+                  <ChoiceChip
+                    label={t('contracts.aiAssistant.noDiscount')}
+                    disabled={busy}
+                    onClick={() => void confirmNoDiscount()}
+                  />
+                </div>
+              ) : null}
+
               {showChatChoices && nextMissing === 'vat' ? (
                 <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
-                  <p className="text-muted text-xs font-medium">
-                    {t('contracts.aiAssistant.fields.vat')}
-                  </p>
+                  <p className="text-muted text-xs font-medium">{t('contracts.aiAssistant.fields.vat')}</p>
                   <div className="flex flex-wrap gap-1.5">
                     {VAT_MODES.map((mode) => (
                       <ChoiceChip
@@ -889,9 +1136,7 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
 
               {showChatChoices && nextMissing === 'addons' ? (
                 <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
-                  <p className="text-muted text-xs font-medium">
-                    {t('contracts.aiAssistant.addonMatches')}
-                  </p>
+                  <p className="text-muted text-xs font-medium">{t('contracts.aiAssistant.addonMatches')}</p>
                   {suggestions.addons.length ? (
                     <div className="flex flex-wrap gap-1.5">
                       {suggestions.addons.map((item) => (
@@ -906,52 +1151,53 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
                     </div>
                   ) : null}
                   <div className="flex flex-wrap gap-2 pt-1">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      disabled={busy}
-                      onClick={() => void confirmAddons(true)}
-                    >
+                    <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => void confirmAddons(true)}>
                       {t('contracts.aiAssistant.noAddons')}
                     </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => void confirmAddons(false)}
-                    >
+                    <Button type="button" size="sm" disabled={busy} onClick={() => void confirmAddons(false)}>
                       {t('contracts.aiAssistant.confirmAddons')}
                     </Button>
                   </div>
                 </div>
               ) : null}
 
-              {turnState.isLoading ? (
-                <p className="text-muted text-sm">{t('contracts.aiAssistant.thinking')}</p>
+              {showChatChoices && nextMissing === 'payment' ? (
+                <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
+                  <p className="text-muted text-xs font-medium">{t('contracts.aiAssistant.fields.payment')}</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {PAYMENT_METHODS.map((method) => (
+                      <ChoiceChip
+                        key={method}
+                        label={method}
+                        disabled={busy}
+                        onClick={() => void choosePayment(method, 'full')}
+                      />
+                    ))}
+                    <ChoiceChip
+                      label={t('contracts.aiAssistant.noAdvance')}
+                      disabled={busy}
+                      onClick={() => void choosePayment('Cash', 'none')}
+                    />
+                  </div>
+                </div>
               ) : null}
+
+              {turnState.isLoading ? <p className="text-muted text-sm">{t('contracts.aiAssistant.thinking')}</p> : null}
             </div>
             <div className="border-line space-y-2 border-t p-3">
-              {statusPending ? (
-                <Alert tone="info">{t('contracts.aiAssistant.checking')}</Alert>
-              ) : null}
+              {statusPending ? <Alert tone="info">{t('contracts.aiAssistant.checking')}</Alert> : null}
               {!statusPending && statusQuery.isSuccess && !openaiReady ? (
                 <Alert tone="warning">{t('contracts.aiAssistant.notConfigured')}</Alert>
               ) : null}
               {error ? <Alert tone="danger">{tm(error)}</Alert> : null}
               <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => setOcrOpen(true)}
-                >
+                <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => setOcrKind('identity')}>
                   {t('contracts.aiAssistant.uploadId')}
                 </Button>
-                <p className="text-muted self-center text-xs">
-                  {t('contracts.aiAssistant.uploadHint')}
-                </p>
+                <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => setOcrKind('license')}>
+                  {t('contracts.aiAssistant.uploadLicense')}
+                </Button>
+                <p className="text-muted self-center text-xs">{t('contracts.aiAssistant.uploadHint')}</p>
               </div>
               <form
                 className="flex gap-2"
@@ -984,8 +1230,18 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
             {draftRows.length ? (
               <dl className="grid gap-2 text-sm">
                 {draftRows.map((row) => (
-                  <div key={row.label} className="grid gap-0.5">
-                    <dt className="text-muted text-xs font-medium">{row.label}</dt>
+                  <div key={row.key} className="grid gap-0.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <dt className="text-muted text-xs font-medium">{row.label}</dt>
+                      <button
+                        type="button"
+                        className="text-brand text-xs"
+                        disabled={busy}
+                        onClick={() => void editCapturedField(row.key)}
+                      >
+                        {t('contracts.aiAssistant.edit')}
+                      </button>
+                    </div>
                     <dd className="font-medium break-words" dir="ltr">
                       {row.value}
                     </dd>
@@ -995,73 +1251,85 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
             ) : (
               <p className="text-muted text-sm">{t('contracts.aiAssistant.draftEmpty')}</p>
             )}
-            {pricingPreview ? (
-              <div
-                className="border-line bg-canvas grid gap-2 rounded-xl border p-3 text-sm"
-                aria-live="polite"
-              >
-                <p className="text-xs font-semibold tracking-wide uppercase">
-                  {t('contracts.aiAssistant.pricing.title')}
-                </p>
+            {pricing ? (
+              <div className="border-line bg-canvas grid gap-2 rounded-xl border p-3 text-sm" aria-live="polite">
+                <p className="text-xs font-semibold tracking-wide uppercase">{t('contracts.aiAssistant.pricing.title')}</p>
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-muted">
                     {t('contracts.aiAssistant.pricing.rental', {
-                      units: String(pricingPreview.units),
-                      unit: unitLabel.toLowerCase(),
+                      units: String(pricing.rentalUnits),
+                      unit: pricing.billingFrequency,
                     })}
                   </span>
                   <span className="font-medium tabular-nums" dir="ltr">
-                    {money(pricingPreview.rentalAmount)} {CURRENCY}
+                    {money(Number(pricing.rentalAmount))} {CURRENCY}
                   </span>
                 </div>
-                {pricingPreview.extrasTotal > 0 ? (
+                {Number(pricing.extrasTotal) > 0 ? (
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-muted">{t('contracts.aiAssistant.pricing.addons')}</span>
                     <span className="font-medium tabular-nums" dir="ltr">
-                      {money(pricingPreview.extrasTotal)} {CURRENCY}
+                      {money(Number(pricing.extrasTotal))} {CURRENCY}
                     </span>
                   </div>
                 ) : null}
-                {pricingPreview.amountContainsVat ? (
+                {Number(pricing.discount) > 0 ? (
                   <div className="flex items-center justify-between gap-3">
-                    <span className="text-muted">{t('contracts.aiAssistant.pricing.net')}</span>
+                    <span className="text-muted">{t('contracts.aiAssistant.fields.discount')}</span>
                     <span className="font-medium tabular-nums" dir="ltr">
-                      {money(pricingPreview.net)} {CURRENCY}
+                      {money(Number(pricing.discount))} {CURRENCY}
                     </span>
                   </div>
                 ) : null}
-                {pricingPreview.vat > 0 ? (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-muted">{t('contracts.aiAssistant.pricing.net')}</span>
+                  <span className="font-medium tabular-nums" dir="ltr">
+                    {money(Number(pricing.netAmount))} {CURRENCY}
+                  </span>
+                </div>
+                {Number(pricing.vatAmount) > 0 ? (
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-muted">{t('contracts.aiAssistant.pricing.vat')}</span>
                     <span className="font-medium tabular-nums" dir="ltr">
-                      {money(pricingPreview.vat)} {CURRENCY}
+                      {money(Number(pricing.vatAmount))} {CURRENCY}
                     </span>
                   </div>
                 ) : null}
                 <div className="border-line flex items-center justify-between gap-3 border-t pt-2">
                   <span className="font-semibold">{t('contracts.aiAssistant.pricing.total')}</span>
                   <span className="text-brand font-semibold tabular-nums" dir="ltr">
-                    {money(pricingPreview.grandTotal)} {CURRENCY}
+                    {money(Number(pricing.grandTotal))} {CURRENCY}
                   </span>
                 </div>
               </div>
             ) : null}
-            {missingFields.length ? (
-              <p className="text-muted text-xs">
-                {t('contracts.aiAssistant.missing', { fields: missingFields.join(', ') })}
-              </p>
-            ) : null}
             {readyToCreate ? (
-              <Alert tone="success">{t('contracts.aiAssistant.ready')}</Alert>
+              <div className="border-line grid gap-1 rounded-xl border p-3 text-sm">
+                <p className="text-xs font-semibold tracking-wide uppercase">{t('contracts.aiAssistant.reviewTitle')}</p>
+                <p>{draft.customerName}</p>
+                <p>{draft.driverName}</p>
+                <p>{[draft.vehiclePlate, draft.vehicleName].filter(Boolean).join(' · ')}</p>
+                <p>
+                  {draft.startsAt} → {draft.endsAt}
+                </p>
+                <p>
+                  {draft.dailyRate} · {draft.rentalPeriod}
+                </p>
+                <p>{draft.paymentConfirmed ? draft.advanceMethod : null}</p>
+              </div>
             ) : null}
+            {missingFields.length ? (
+              <p className="text-muted text-xs">{t('contracts.aiAssistant.missing', { fields: missingFields.join(', ') })}</p>
+            ) : null}
+            {readyToCreate ? <Alert tone="success">{t('contracts.aiAssistant.ready')}</Alert> : null}
           </aside>
         </div>
       </Modal>
 
       <ContractDocumentOcrDialog
-        open={ocrOpen}
-        kind="identity"
-        onClose={() => setOcrOpen(false)}
+        open={ocrKind != null}
+        kind={ocrKind ?? 'identity'}
+        onClose={() => setOcrKind(null)}
         onApply={(result) => {
           applyIdentityOcr(result)
         }}

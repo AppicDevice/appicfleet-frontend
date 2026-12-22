@@ -17,8 +17,14 @@ export const vehicleStatuses = [
 ] as const
 export type VehicleStatus = (typeof vehicleStatuses)[number]
 
-export const ownershipTypes = ['company', 'investor', 'borrowed', 'leased'] as const
+export const ownershipTypes = ['company', 'financed', 'leased', 'borrowed', 'investor'] as const
 export type OwnershipType = (typeof ownershipTypes)[number]
+
+export const paymentFrequencies = ['weekly', 'monthly', 'quarterly', 'yearly'] as const
+export type PaymentFrequency = (typeof paymentFrequencies)[number]
+
+export const depreciationMethods = ['straight_line', 'declining_balance'] as const
+export type DepreciationMethod = (typeof depreciationMethods)[number]
 
 export const vehicleTransmissions = ['automatic', 'manual'] as const
 export type VehicleTransmission = (typeof vehicleTransmissions)[number]
@@ -84,20 +90,49 @@ export const vehicleStatsSchema = z.object({
 export type VehicleStats = z.infer<typeof vehicleStatsSchema>
 
 const ownershipSchema = z.object({
+  purchasePrice: z.string().nullish(),
+  purchaseDate: z.string().nullish(),
+  supplierName: z.string().nullish(),
+  acquisitionExpenses: z.string().nullish(),
+  depreciationMethod: z.string().nullish(),
+  usefulLifeMonths: z.number().int().nullish(),
+  residualValue: z.string().nullish(),
+  decliningRatePercent: z.string().nullish(),
+  downPayment: z.string().nullish(),
+  financedAmount: z.string().nullish(),
+  financerName: z.string().nullish(),
+  interestRate: z.string().nullish(),
+  financingStartsOn: z.string().nullish(),
+  financingEndsOn: z.string().nullish(),
+  installmentAmount: z.string().nullish(),
+  numberOfInstallments: z.number().int().nullish(),
+  repaymentSchedule: z.string().nullish(),
+  outstandingBalance: z.string().nullish(),
+  installmentPrincipal: z.string().nullish(),
+  installmentInterest: z.string().nullish(),
+  financingCurrency: z.string().nullish(),
   investorName: z.string().nullish(),
   investorReference: z.string().nullish(),
+  investmentAgreement: z.string().nullish(),
+  ownershipPercentage: z.string().nullish(),
+  revenueSharePercent: z.string().nullish(),
+  profitDistribution: z.string().nullish(),
+  settlementNotes: z.string().nullish(),
   lenderName: z.string().nullish(),
+  borrowingAgreement: z.string().nullish(),
+  borrowStartsOn: z.string().nullish(),
   expectedReturnOn: z.string().nullish(),
+  agreedCharges: z.string().nullish(),
+  chargesCurrency: z.string().nullish(),
+  returnConditions: z.string().nullish(),
   lessorName: z.string().nullish(),
+  leaseAgreement: z.string().nullish(),
   leaseStartsOn: z.string().nullish(),
   leaseEndsOn: z.string().nullish(),
   leaseAmount: z.string().nullish(),
   leaseCurrency: z.string().nullish(),
-  purchasePrice: z.string().nullish(),
-  downPayment: z.string().nullish(),
-  financedAmount: z.string().nullish(),
-  interestRate: z.string().nullish(),
-  numberOfInstallments: z.number().int().nullish(),
+  securityDeposit: z.string().nullish(),
+  paymentFrequency: z.string().nullish(),
 })
 
 const complianceItemSchema = z.object({
@@ -142,6 +177,16 @@ export const vehicleDetailSchema = vehicleListItemSchema
       })
       .optional(),
     purchasedOn: z.string().nullish(),
+    ownershipLinks: z
+      .object({
+        financeAgreementType: z.string(),
+        financingId: z.string().nullish(),
+        investorInterestId: z.string().nullish(),
+        fixedAssetId: z.string().nullish(),
+        depreciable: z.boolean(),
+        purchasable: z.boolean(),
+      })
+      .nullish(),
     salikTagNumber: z.string().nullish(),
     mulkiyaNumber: z.string().nullish(),
     latitude: z.string().nullish(),
@@ -300,6 +345,14 @@ const optionalCurrency = z
   .trim()
   .refine((value) => value === '' || /^[A-Za-z]{3}$/.test(value), 'validation.currencyCode')
 
+const optionalPercent = z
+  .string()
+  .trim()
+  .refine(
+    (value) => value === '' || (/^\d{1,3}(\.\d{1,4})?$/.test(value) && Number(value) <= 100),
+    'vehicles.validation.interestRate',
+  )
+
 function integerInRange(min: number, max: number, requiredKey = 'validation.required') {
   return z
     .string()
@@ -354,25 +407,34 @@ const vehicleFormObjectSchema = z.object({
   ownershipType: z.enum(ownershipTypes),
   investorName: optionalText(120),
   investorReference: optionalText(80),
+  investmentAgreement: optionalText(120),
+  ownershipPercentage: optionalPercent,
+  revenueSharePercent: optionalPercent,
+  profitDistribution: optionalText(500),
+  settlementNotes: optionalText(500),
   lenderName: optionalText(120),
+  borrowingAgreement: optionalText(120),
+  borrowStartsOn: optionalDate,
   expectedReturnOn: optionalDate,
+  agreedCharges: optionalMoney,
+  chargesCurrency: optionalCurrency,
+  returnConditions: optionalText(500),
   lessorName: optionalText(120),
+  leaseAgreement: optionalText(120),
   leaseStartsOn: optionalDate,
   leaseEndsOn: optionalDate,
   leaseAmount: optionalMoney,
   leaseCurrency: optionalCurrency,
-  // Leased financing UI (maps into ownership lease fields on submit where possible).
+  securityDeposit: optionalMoney,
+  paymentFrequency: z.union([z.enum(paymentFrequencies), z.literal('')]),
   financingCompany: optionalText(120),
   purchasePrice: optionalMoney,
   downPayment: optionalMoney,
   financedAmount: optionalMoney,
-  interestRate: z
-    .string()
-    .trim()
-    .refine(
-      (value) => value === '' || (/^\d{1,3}(\.\d{1,4})?$/.test(value) && Number(value) <= 100),
-      'vehicles.validation.interestRate',
-    ),
+  interestRate: optionalPercent,
+  financingStartsOn: optionalDate,
+  financingEndsOn: optionalDate,
+  installmentAmount: optionalMoney,
   numberOfInstallments: z
     .string()
     .trim()
@@ -380,9 +442,23 @@ const vehicleFormObjectSchema = z.object({
       (value) => value === '' || (/^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 600),
       'vehicles.validation.integerRange',
     ),
-  monthlyInstallment: optionalMoney,
-  firstPaymentDate: optionalDate,
-  lastPaymentDate: optionalDate,
+  repaymentSchedule: optionalText(500),
+  outstandingBalance: optionalMoney,
+  installmentPrincipal: optionalMoney,
+  installmentInterest: optionalMoney,
+  financingCurrency: optionalCurrency,
+  supplierName: optionalText(120),
+  acquisitionExpenses: optionalMoney,
+  depreciationMethod: z.union([z.enum(depreciationMethods), z.literal('')]),
+  usefulLifeMonths: z
+    .string()
+    .trim()
+    .refine(
+      (value) => value === '' || (/^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 600),
+      'vehicles.validation.integerRange',
+    ),
+  residualValue: optionalMoney,
+  decliningRatePercent: optionalPercent,
   registrationExpiresOn: optionalExpiryDate,
   insuranceExpiresOn: optionalExpiryDate,
   inspectionExpiresOn: optionalExpiryDate,
@@ -422,16 +498,54 @@ function refineVehicleForm(
   if (values.ownershipType === 'investor' && !values.investorName) needs('investorName')
   if (values.ownershipType === 'borrowed' && !values.lenderName) needs('lenderName')
   if (values.ownershipType === 'leased') {
-    if (!values.financingCompany && !values.lessorName) needs('financingCompany')
-    const start = values.firstPaymentDate || values.leaseStartsOn
-    const end = values.lastPaymentDate || values.leaseEndsOn
-    if (start && end && end <= start) {
+    if (!values.lessorName) needs('lessorName')
+    if (values.leaseStartsOn && values.leaseEndsOn && values.leaseEndsOn <= values.leaseStartsOn) {
       ctx.addIssue({
         code: 'custom',
-        path: ['lastPaymentDate'],
+        path: ['leaseEndsOn'],
         message: 'vehicles.validation.leaseEndAfterStart',
       })
     }
+  }
+  if (values.ownershipType === 'financed') {
+    if (!values.financingCompany) needs('financingCompany')
+    if (
+      values.financingStartsOn &&
+      values.financingEndsOn &&
+      values.financingEndsOn <= values.financingStartsOn
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['financingEndsOn'],
+        message: 'vehicles.validation.endAfterStart',
+      })
+    }
+    if (values.purchasePrice && values.downPayment && values.financedAmount) {
+      const purchase = Number(values.purchasePrice)
+      const down = Number(values.downPayment)
+      const principal = Number(values.financedAmount)
+      if (Number.isFinite(purchase) && Number.isFinite(down) && Number.isFinite(principal)) {
+        if (Math.round((down + principal) * 100) !== Math.round(purchase * 100)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['purchasePrice'],
+            message: 'vehicles.validation.purchaseReconcile',
+          })
+        }
+      }
+    }
+  }
+  if (
+    values.ownershipType === 'borrowed' &&
+    values.borrowStartsOn &&
+    values.expectedReturnOn &&
+    values.expectedReturnOn <= values.borrowStartsOn
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['expectedReturnOn'],
+      message: 'vehicles.validation.endAfterStart',
+    })
   }
 
   const checkExpiry = (
@@ -485,22 +599,46 @@ export const vehicleFormFields: ReadonlySet<string> = new Set([
   'ownershipType',
   'investorName',
   'investorReference',
+  'investmentAgreement',
+  'ownershipPercentage',
+  'revenueSharePercent',
+  'profitDistribution',
+  'settlementNotes',
   'lenderName',
+  'borrowingAgreement',
+  'borrowStartsOn',
   'expectedReturnOn',
+  'agreedCharges',
+  'chargesCurrency',
+  'returnConditions',
   'lessorName',
+  'leaseAgreement',
   'leaseStartsOn',
   'leaseEndsOn',
   'leaseAmount',
   'leaseCurrency',
+  'securityDeposit',
+  'paymentFrequency',
   'financingCompany',
   'purchasePrice',
   'downPayment',
   'financedAmount',
   'interestRate',
+  'financingStartsOn',
+  'financingEndsOn',
+  'installmentAmount',
   'numberOfInstallments',
-  'monthlyInstallment',
-  'firstPaymentDate',
-  'lastPaymentDate',
+  'repaymentSchedule',
+  'outstandingBalance',
+  'installmentPrincipal',
+  'installmentInterest',
+  'financingCurrency',
+  'supplierName',
+  'acquisitionExpenses',
+  'depreciationMethod',
+  'usefulLifeMonths',
+  'residualValue',
+  'decliningRatePercent',
   'registrationExpiresOn',
   'insuranceExpiresOn',
   'inspectionExpiresOn',
@@ -628,20 +766,49 @@ export type AssignmentFormValues = z.infer<typeof assignmentFormSchema>
 // ---------------------------------------------------------------------------------------------
 
 export type VehicleOwnershipBody = {
+  purchasePrice?: string
+  purchaseDate?: string
+  supplierName?: string
+  acquisitionExpenses?: string
+  depreciationMethod?: string
+  usefulLifeMonths?: number
+  residualValue?: string
+  decliningRatePercent?: string
+  downPayment?: string
+  financedAmount?: string
+  financerName?: string
+  interestRate?: string
+  financingStartsOn?: string
+  financingEndsOn?: string
+  installmentAmount?: string
+  numberOfInstallments?: number
+  repaymentSchedule?: string
+  outstandingBalance?: string
+  installmentPrincipal?: string
+  installmentInterest?: string
+  financingCurrency?: string
   investorName?: string
   investorReference?: string
+  investmentAgreement?: string
+  ownershipPercentage?: string
+  revenueSharePercent?: string
+  profitDistribution?: string
+  settlementNotes?: string
   lenderName?: string
+  borrowingAgreement?: string
+  borrowStartsOn?: string
   expectedReturnOn?: string
+  agreedCharges?: string
+  chargesCurrency?: string
+  returnConditions?: string
   lessorName?: string
+  leaseAgreement?: string
   leaseStartsOn?: string
   leaseEndsOn?: string
   leaseAmount?: string
   leaseCurrency?: string
-  purchasePrice?: string
-  downPayment?: string
-  financedAmount?: string
-  interestRate?: string
-  numberOfInstallments?: number
+  securityDeposit?: string
+  paymentFrequency?: string
 }
 
 export type VehicleCreateBody = {
@@ -729,7 +896,11 @@ export type DocumentCreateBody = {
 export type TimeWindowBody = { startsAt: string; endsAt: string }
 export type AssignmentCreateBody = TimeWindowBody & { reason: string }
 
-/** Only the fields that belong to the ownership type are sent (company sends nothing). */
+function putInteger(body: VehicleOwnershipBody, key: 'numberOfInstallments' | 'usefulLifeMonths', value: string) {
+  if (value.trim() && /^\d+$/.test(value.trim())) body[key] = Number(value.trim())
+}
+
+/** Only the fields that belong to the ownership type are sent. */
 export function toOwnershipBody(values: VehicleFormValues): VehicleOwnershipBody | undefined {
   const body: VehicleOwnershipBody = {}
   const put = (key: keyof VehicleOwnershipBody, value: string) => {
@@ -738,36 +909,64 @@ export function toOwnershipBody(values: VehicleFormValues): VehicleOwnershipBody
   }
 
   switch (values.ownershipType) {
-    case 'investor':
-      put('investorName', values.investorName)
-      put('investorReference', values.investorReference)
+    case 'company':
+      put('purchasePrice', values.vehicleCost || values.purchasePrice)
+      put('purchaseDate', values.purchasingDate)
+      put('supplierName', values.supplierName)
+      put('acquisitionExpenses', values.acquisitionExpenses)
+      put('depreciationMethod', values.depreciationMethod)
+      putInteger(body, 'usefulLifeMonths', values.usefulLifeMonths)
+      put('residualValue', values.residualValue)
+      put('decliningRatePercent', values.decliningRatePercent)
       break
-    case 'borrowed':
-      put('lenderName', values.lenderName)
-      put('expectedReturnOn', values.expectedReturnOn)
-      break
-    case 'leased': {
-      const company = values.financingCompany || values.lessorName
-      const firstPayment = values.firstPaymentDate || values.leaseStartsOn
-      let lastPayment = values.lastPaymentDate || values.leaseEndsOn
-      if (!lastPayment && firstPayment && values.numberOfInstallments.trim()) {
-        lastPayment = addMonthsToDate(firstPayment, Number(values.numberOfInstallments))
-      }
-      const installment = values.monthlyInstallment || values.leaseAmount
-      put('lessorName', company)
-      put('leaseStartsOn', firstPayment)
-      put('leaseEndsOn', lastPayment)
-      put('leaseAmount', installment)
-      if (installment) put('leaseCurrency', (values.leaseCurrency || 'AED').toUpperCase())
+    case 'financed':
+      put('financerName', values.financingCompany)
       put('purchasePrice', values.purchasePrice)
       put('downPayment', values.downPayment)
       put('financedAmount', values.financedAmount)
       put('interestRate', values.interestRate)
-      if (values.numberOfInstallments.trim() && /^\d+$/.test(values.numberOfInstallments.trim())) {
-        body.numberOfInstallments = Number(values.numberOfInstallments.trim())
+      put('financingStartsOn', values.financingStartsOn)
+      put('financingEndsOn', values.financingEndsOn)
+      put('installmentAmount', values.installmentAmount)
+      putInteger(body, 'numberOfInstallments', values.numberOfInstallments)
+      put('repaymentSchedule', values.repaymentSchedule)
+      put('outstandingBalance', values.outstandingBalance)
+      put('installmentPrincipal', values.installmentPrincipal)
+      put('installmentInterest', values.installmentInterest)
+      if (values.installmentAmount.trim()) {
+        put('financingCurrency', (values.financingCurrency || 'AED').toUpperCase())
       }
       break
-    }
+    case 'investor':
+      put('investorName', values.investorName)
+      put('investorReference', values.investorReference)
+      put('investmentAgreement', values.investmentAgreement)
+      put('ownershipPercentage', values.ownershipPercentage)
+      put('revenueSharePercent', values.revenueSharePercent)
+      put('profitDistribution', values.profitDistribution)
+      put('settlementNotes', values.settlementNotes)
+      break
+    case 'borrowed':
+      put('lenderName', values.lenderName)
+      put('borrowingAgreement', values.borrowingAgreement)
+      put('borrowStartsOn', values.borrowStartsOn)
+      put('expectedReturnOn', values.expectedReturnOn)
+      put('agreedCharges', values.agreedCharges)
+      if (values.agreedCharges.trim()) {
+        put('chargesCurrency', (values.chargesCurrency || 'AED').toUpperCase())
+      }
+      put('returnConditions', values.returnConditions)
+      break
+    case 'leased':
+      put('lessorName', values.lessorName)
+      put('leaseAgreement', values.leaseAgreement)
+      put('leaseStartsOn', values.leaseStartsOn)
+      put('leaseEndsOn', values.leaseEndsOn)
+      put('leaseAmount', values.leaseAmount)
+      if (values.leaseAmount.trim()) put('leaseCurrency', (values.leaseCurrency || 'AED').toUpperCase())
+      put('securityDeposit', values.securityDeposit)
+      put('paymentFrequency', values.paymentFrequency)
+      break
     default:
       return undefined
   }

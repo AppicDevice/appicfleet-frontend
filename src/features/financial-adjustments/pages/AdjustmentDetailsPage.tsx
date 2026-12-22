@@ -203,11 +203,35 @@ export function AdjustmentDetailsPage() {
               </p>
             ) : null}
             <Card title={t('financialAdjustments.lines')}>
-              <ul className="grid gap-2">
+              <ul className="grid gap-3">
                 {row.lines.map((line) => (
-                  <li key={line.id} className="flex justify-between gap-3">
-                    <span>{line.description}</span>
-                    <span dir="ltr">{line.totalAmount}</span>
+                  <li key={line.id} className="border-line grid gap-1 rounded-xl border p-3">
+                    <div className="flex justify-between gap-3">
+                      <span>{line.description}</span>
+                      <span dir="ltr">{line.totalAmount}</span>
+                    </div>
+                    <div className="text-muted grid gap-1 text-sm sm:grid-cols-3">
+                      {line.originalLineAmount ? (
+                        <span dir="ltr">
+                          {t('financialAdjustments.fields.originalInvoiceAmount')}: {line.originalLineAmount}
+                        </span>
+                      ) : null}
+                      <span dir="ltr">
+                        {t('financialAdjustments.fields.previouslyCredited')}: {line.previouslyCreditedAmount ?? '0.00'}
+                      </span>
+                      <span dir="ltr">
+                        {t('financialAdjustments.fields.requestedCredit')}: {line.currentCreditAmount ?? line.totalAmount}
+                      </span>
+                      <span dir="ltr">
+                        {t('financialAdjustments.fields.taxable')}: {line.taxableAmount}
+                      </span>
+                      <span dir="ltr">
+                        {t('financialAdjustments.fields.vat')}: {line.vatAmount}
+                      </span>
+                      <span dir="ltr">
+                        {t('financialAdjustments.fields.totalCredit')}: {line.totalAmount}
+                      </span>
+                    </div>
                   </li>
                 ))}
               </ul>

@@ -87,6 +87,14 @@ export const workforceApi = baseApi.injectEndpoints({
       transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
       providesTags: ['WorkforceLeave'],
     }),
+    getLeavePolicies: builder.query<Record<string, unknown>, ListQuery>({
+      query: (query) => ({
+        url: `${base}/leave/policies`,
+        params: buildListParams(query as never),
+      }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      providesTags: ['WorkforceLeave'],
+    }),
     getLeaveTypes: builder.query<Record<string, unknown>, ListQuery>({
       query: (query) => ({
         url: `${base}/leave/types`,
@@ -151,6 +159,7 @@ export const {
   useCreateShiftMutation,
   useGetLeaveRequestsQuery,
   useGetLeaveBalancesQuery,
+  useGetLeavePoliciesQuery,
   useGetLeaveTypesQuery,
   useSubmitLeaveRequestMutation,
   useApproveLeaveRequestMutation,

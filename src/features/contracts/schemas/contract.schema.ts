@@ -16,6 +16,7 @@ export const contractStatuses = [
   'draft',
   'pending_approval',
   'approved',
+  'reserved',
   'active',
   'suspended',
   'completed',
@@ -35,6 +36,7 @@ const chargeSchema = z.object({
   rateType: z.string(),
   periodStart: z.string().optional(),
   periodEnd: z.string().optional(),
+  billingStatus: z.string().optional(),
 })
 
 export const contractClosureSchema = z.object({
@@ -80,7 +82,7 @@ export const contractSchema = z.object({
   branchId: z.string(),
   type: z.string(),
   status: z.string(),
-  customerId: z.string(),
+  customerId: z.string().optional(),
   customerName: z.string().optional(),
   customerType: z.string().optional(),
   companyName: z.string().optional(),
@@ -163,6 +165,12 @@ const assignmentSchema = z.object({
   assignmentType: z.string().optional(),
   sourceAssignmentId: z.string().optional(),
   reason: z.string(),
+  kmOut: z.number().optional(),
+  kmIn: z.number().optional(),
+  fuelOut: z.number().optional(),
+  fuelIn: z.number().optional(),
+  damageNotes: z.string().optional(),
+  inspectionNotes: z.string().optional(),
 })
 
 export const contractDetailSchema = contractSchema.extend({
@@ -209,6 +217,8 @@ export const contractDetailSchema = contractSchema.extend({
     billingMethod: z.string().optional(),
     billingSnapshot: z.record(z.string(), z.unknown()).optional(),
     expectedReturnAt: z.string().optional(),
+    restoredAt: z.string().optional(),
+    previousVehicleStatus: z.string().optional(),
   })),
   amendments: z.array(z.object({
     id: z.string(),

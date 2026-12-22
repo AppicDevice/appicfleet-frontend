@@ -205,6 +205,7 @@ export const expenseSchema = z.object({
   vendorName: z.string().optional(),
   vehicleId: z.string().optional(),
   vehiclePlate: z.string().optional(),
+  vehicleOwnershipType: z.string().optional(),
   contractId: z.string().optional(),
   expenseByEmployeeId: z.string().optional(),
   expenseByName: z.string().optional(),

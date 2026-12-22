@@ -134,7 +134,12 @@ export const contractsApi = baseApi.injectEndpoints({
           | 'Bookings'
           | 'Booking'
         > = [...invalidates(id)]
-        if (action === '/return' || action === '/complete' || action === '/replace') {
+        if (
+          action === '/return' ||
+          action === '/complete' ||
+          action === '/replace' ||
+          action === '/restore-original-vehicle'
+        ) {
           tags.push({ type: 'Vehicles', id: 'LIST' }, { type: 'Vehicles', id: 'STATS' })
           const vehicleId = result?.currentVehicleId
           if (vehicleId) tags.push({ type: 'Vehicle', id: vehicleId })
@@ -421,7 +426,12 @@ export const contractsApi = baseApi.injectEndpoints({
     }),
     contractAiAssistantCreate: builder.mutation<
       ContractDetail,
-      { organizationId?: string; draft: ContractAiAssistantDraft; signerName?: string }
+      {
+        organizationId?: string
+        draft: ContractAiAssistantDraft
+        signerName?: string
+        action?: 'draft' | 'review'
+      }
     >({
       query: (body) => ({
         url: `${API_ENDPOINTS.contracts}/ai-assistant/create`,

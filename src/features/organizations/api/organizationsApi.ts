@@ -54,6 +54,7 @@ export const organizationsApi = baseApi.injectEndpoints({
           name: body.name.trim(),
           code: body.code.trim(),
           status: body.status,
+          applyProratedRental: body.applyProratedRental === true,
           pdfBranding: body.pdfBranding,
         },
       }),

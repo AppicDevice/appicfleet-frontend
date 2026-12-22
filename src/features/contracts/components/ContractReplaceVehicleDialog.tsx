@@ -47,6 +47,7 @@ export type ReplaceVehicleSubmitBody = {
   occurredAt: string
   reason: string
   replacementKind: 'temporary' | 'permanent'
+  previousVehicleStatus?: 'available' | 'reserved' | 'maintenance' | 'inspection' | 'out_of_service'
   newMileageKm: number
   mileageKm: number
   newFuelPercent: number
@@ -270,6 +271,9 @@ export function ContractReplaceVehicleDialog({
 }: ContractReplaceVehicleDialogProps) {
   const { t } = useTranslation()
   const [replaceKind, setReplaceKind] = useState<'temporary' | 'permanent'>('permanent')
+  const [previousVehicleStatus, setPreviousVehicleStatus] = useState<
+    NonNullable<ReplaceVehicleSubmitBody['previousVehicleStatus']>
+  >('available')
   const [newVehicleId, setNewVehicleId] = useState('')
   const [kmOut, setKmOut] = useState('0')
   const [fuelOut, setFuelOut] = useState('75')
@@ -344,6 +348,7 @@ export function ContractReplaceVehicleDialog({
   useEffect(() => {
     if (!open) return
     setReplaceKind('permanent')
+    setPreviousVehicleStatus('available')
     setNewVehicleId('')
     setKmOut('0')
     setFuelOut('75')
@@ -363,7 +368,7 @@ export function ContractReplaceVehicleDialog({
 
   const rentalPeriod = useMemo<RentalPeriod>(() => {
     const raw = String(contractDetails?.rentalPeriod ?? 'daily').toLowerCase()
-    if (raw === 'weekly' || raw === 'monthly') return raw
+    if (raw === 'weekly' || raw === 'monthly' || raw === 'yearly' || raw === 'custom') return raw
     return 'daily'
   }, [contractDetails?.rentalPeriod])
 
@@ -526,6 +531,7 @@ export function ContractReplaceVehicleDialog({
             occurredAt,
             reason,
             replacementKind: replaceKind,
+            previousVehicleStatus: hasDamage ? 'inspection' : previousVehicleStatus,
             newMileageKm: nextKm,
             mileageKm: nextKm,
             newFuelPercent: nextFuel,
@@ -570,15 +576,35 @@ export function ContractReplaceVehicleDialog({
           <Select
             label={t('contracts.form.replacementKind')}
             value={replaceKind}
-            onChange={(event) =>
-              setReplaceKind(event.target.value === 'temporary' ? 'temporary' : 'permanent')
-            }
+            onChange={(event) => {
+              const next = event.target.value === 'temporary' ? 'temporary' : 'permanent'
+              setReplaceKind(next)
+              setPreviousVehicleStatus(next === 'temporary' ? 'reserved' : 'available')
+            }}
             options={[
               { value: 'permanent', label: t('contracts.form.replacementPermanent') },
               { value: 'temporary', label: t('contracts.form.replacementTemporary') },
             ]}
             required
           />
+          <Select
+            label={t('contracts.form.replacementPreviousStatus')}
+            value={hasDamage ? 'inspection' : previousVehicleStatus}
+            onChange={(event) =>
+              setPreviousVehicleStatus(
+                event.target.value as NonNullable<ReplaceVehicleSubmitBody['previousVehicleStatus']>,
+              )
+            }
+            options={[
+              { value: 'available', label: t('contracts.form.replacementStatusAvailable') },
+              { value: 'reserved', label: t('contracts.form.replacementStatusReserved') },
+              { value: 'maintenance', label: t('contracts.form.replacementStatusMaintenance') },
+              { value: 'inspection', label: t('contracts.form.replacementStatusInspection') },
+              { value: 'out_of_service', label: t('contracts.form.replacementStatusOutOfService') },
+            ]}
+            required
+          />
+          <p className="text-muted text-xs sm:col-span-2">{t('contracts.form.replacementPreviousStatusHint')}</p>
           <Select
             label={t('contracts.form.replacementCurrentVehicle')}
             value={currentVehicleId || 'current'}

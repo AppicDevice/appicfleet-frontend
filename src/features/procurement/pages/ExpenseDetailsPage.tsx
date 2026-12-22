@@ -93,6 +93,11 @@ export function ExpenseDetailsPage() {
             <div>
               <p className="text-muted text-sm">{t('procurement.fields.vehicle')}</p>
               <p dir="ltr">{expense.vehiclePlate || t('common.notSetDash')}</p>
+              {expense.vehicleOwnershipType ? (
+                <p className="text-muted mt-1 text-xs">
+                  {t(`vehicles.ownershipType.${expense.vehicleOwnershipType}`)}
+                </p>
+              ) : null}
             </div>
             <div>
               <p className="text-muted text-sm">{t('procurement.fields.supplier')}</p>

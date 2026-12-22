@@ -1,18 +1,4 @@
-import { useMemo, useState } from 'react'
-import {
-  addDays,
-  addMonths,
-  addWeeks,
-  eachDayOfInterval,
-  endOfDay,
-  endOfMonth,
-  endOfWeek,
-  format,
-  startOfDay,
-  startOfMonth,
-  startOfWeek,
-} from 'date-fns'
-import { arSA, enUS } from 'date-fns/locale'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, Download } from 'lucide-react'
 import '@/features/vehicles/styles/fleet-calendar.css'
 import { SearchField } from '@/components/common/SearchField'
@@ -33,6 +19,19 @@ import {
 } from '@/features/vehicles/api/vehiclesApi'
 import { useVehicleOptions } from '@/features/vehicles/hooks/useVehicleOptions'
 import type { FleetCalendarEvent } from '@/features/vehicles/schemas/fleetCalendar.schema'
+import {
+  FLEET_DEFAULT_TIMEZONE,
+  addZonedDays,
+  addZonedMonths,
+  eachZonedDay,
+  formatZoned,
+  getZonedYmd,
+  resolveFleetTimezone,
+  startOfZonedDay,
+  zonedLocalToUtc,
+  startOfZonedMonth,
+  startOfZonedWeek,
+} from '@/features/vehicles/utils/fleetTimezone'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
@@ -48,33 +47,38 @@ const LEGEND = [
   { key: 'blocked', color: 'bg-slate-400' },
 ] as const
 
-function rangeForMode(anchor: Date, mode: RangeMode): { from: Date; to: Date; days: Date[] } {
+function rangeForMode(
+  anchor: Date,
+  mode: RangeMode,
+  timeZone: string,
+): { from: Date; to: Date; days: Date[] } {
   if (mode === 'day') {
-    const from = startOfDay(anchor)
-    return { from, to: endOfDay(anchor), days: [from] }
+    const from = startOfZonedDay(anchor, timeZone)
+    return { from, to: addZonedDays(from, 1, timeZone), days: [from] }
   }
   if (mode === 'week') {
-    const from = startOfWeek(anchor, { weekStartsOn: 0 })
-    const to = endOfWeek(anchor, { weekStartsOn: 0 })
+    const from = startOfZonedWeek(anchor, timeZone)
+    const last = addZonedDays(from, 6, timeZone)
     return {
       from,
-      to,
-      days: eachDayOfInterval({ start: from, end: to }),
+      to: addZonedDays(from, 7, timeZone),
+      days: eachZonedDay(from, last, timeZone),
     }
   }
-  const from = startOfMonth(anchor)
-  const to = endOfMonth(anchor)
+  const from = startOfZonedMonth(anchor, timeZone)
+  const nextMonth = addZonedMonths(from, 1, timeZone)
+  const last = addZonedDays(nextMonth, -1, timeZone)
   return {
     from,
-    to,
-    days: eachDayOfInterval({ start: from, end: to }),
+    to: nextMonth,
+    days: eachZonedDay(from, last, timeZone),
   }
 }
 
-function shiftAnchor(anchor: Date, mode: RangeMode, direction: -1 | 1): Date {
-  if (mode === 'day') return addDays(anchor, direction)
-  if (mode === 'week') return addWeeks(anchor, direction)
-  return addMonths(anchor, direction)
+function shiftAnchor(anchor: Date, mode: RangeMode, direction: -1 | 1, timeZone: string): Date {
+  if (mode === 'day') return addZonedDays(anchor, direction, timeZone)
+  if (mode === 'week') return addZonedDays(anchor, direction * 7, timeZone)
+  return addZonedMonths(anchor, direction, timeZone)
 }
 
 function exportEventsCsv(events: readonly FleetCalendarEvent[], filename: string) {
@@ -145,10 +149,12 @@ export function FleetCalendarPage() {
     { skip: organizationScope.needsOrganization },
   )
 
-  const [anchor, setAnchor] = useState(() => startOfDay(new Date()))
-  const [mode, setMode] = useState<RangeMode>('month')
-  const [selectedDay, setSelectedDay] = useState(() => startOfDay(new Date()))
   const [branchId, setBranchId] = useState('')
+  const selectedBranch = branches.items.find((branch) => branch.id === branchId)
+  const timeZone = resolveFleetTimezone(selectedBranch?.timezone ?? FLEET_DEFAULT_TIMEZONE)
+  const [anchor, setAnchor] = useState(() => startOfZonedDay(new Date(), FLEET_DEFAULT_TIMEZONE))
+  const [mode, setMode] = useState<RangeMode>('month')
+  const [selectedDay, setSelectedDay] = useState(() => startOfZonedDay(new Date(), FLEET_DEFAULT_TIMEZONE))
   const [category, setCategory] = useState('')
   const [status, setStatus] = useState('')
   const [searchInput, setSearchInput] = useState('')
@@ -156,13 +162,24 @@ export function FleetCalendarPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [focusedVehicleId, setFocusedVehicleId] = useState<string | null>(null)
 
-  const range = useMemo(() => rangeForMode(anchor, mode), [anchor, mode])
+  const previousTimeZone = useRef(timeZone)
+  useEffect(() => {
+    if (previousTimeZone.current === timeZone) return
+    const anchorDay = getZonedYmd(anchor, previousTimeZone.current)
+    const selected = getZonedYmd(selectedDay, previousTimeZone.current)
+    previousTimeZone.current = timeZone
+    setAnchor(zonedLocalToUtc(anchorDay, '00:00', timeZone))
+    setSelectedDay(zonedLocalToUtc(selected, '00:00', timeZone))
+  }, [anchor, selectedDay, timeZone])
+
+  const range = useMemo(() => rangeForMode(anchor, mode, timeZone), [anchor, mode, timeZone])
 
   const activeSelectedDay = useMemo(() => {
+    const lastDay = range.days[range.days.length - 1] ?? range.from
     if (selectedDay < range.from) return range.from
-    if (selectedDay > startOfDay(range.to)) return startOfDay(range.to)
+    if (selectedDay > lastDay) return lastDay
     return selectedDay
-  }, [selectedDay, range.from, range.to])
+  }, [selectedDay, range.days, range.from])
 
   const calendarQuery = useGetFleetCalendarQuery(
     {
@@ -242,9 +259,14 @@ export function FleetCalendarPage() {
   }, [events, focusedVehicleId])
 
   const hasFilters = Boolean(branchId || category || status || search || focusedVehicleId)
-  const monthLabel = format(anchor, mode === 'day' ? 'dd MMMM yyyy' : 'MMMM yyyy', {
-    locale: locale.startsWith('ar') ? arSA : enUS,
-  })
+  const monthLabel = formatZoned(
+    anchor,
+    timeZone,
+    locale,
+    mode === 'day'
+      ? { day: '2-digit', month: 'long', year: 'numeric' }
+      : { month: 'long', year: 'numeric' },
+  )
 
   const clearFilters = () => {
     setBranchId('')
@@ -259,7 +281,7 @@ export function FleetCalendarPage() {
   }
 
   const goToday = () => {
-    const today = startOfDay(new Date())
+    const today = startOfZonedDay(new Date(), timeZone)
     setAnchor(today)
     setSelectedDay(today)
   }
@@ -285,7 +307,7 @@ export function FleetCalendarPage() {
                 type="button"
                 className="text-muted hover:bg-control hover:text-ink inline-flex size-7 items-center justify-center rounded-md transition-colors"
                 aria-label={t('vehicles.calendar.prev')}
-                onClick={() => setAnchor(shiftAnchor(anchor, mode, -1))}
+                onClick={() => setAnchor(shiftAnchor(anchor, mode, -1, timeZone))}
               >
                 <ChevronLeft className="size-3.5" />
               </button>
@@ -293,7 +315,7 @@ export function FleetCalendarPage() {
                 type="button"
                 className="text-muted hover:bg-control hover:text-ink inline-flex size-7 items-center justify-center rounded-md transition-colors"
                 aria-label={t('vehicles.calendar.next')}
-                onClick={() => setAnchor(shiftAnchor(anchor, mode, 1))}
+                onClick={() => setAnchor(shiftAnchor(anchor, mode, 1, timeZone))}
               >
                 <ChevronRight className="size-3.5" />
               </button>
@@ -304,7 +326,10 @@ export function FleetCalendarPage() {
             <Button
               type="button"
               onClick={() =>
-                exportEventsCsv(events, `vehicle-calendar-${format(anchor, 'yyyy-MM')}.csv`)
+                exportEventsCsv(
+                  events,
+                  `vehicle-calendar-${formatZoned(anchor, timeZone, 'en-CA', { year: 'numeric', month: '2-digit' })}.csv`,
+                )
               }
               disabled={!events.length}
             >
@@ -429,6 +454,15 @@ export function FleetCalendarPage() {
       >
         {() => (
           <div className="grid gap-4" style={{ ['--fleet-tl-days' as string]: range.days.length }}>
+            <p className="text-muted text-xs">
+              {t('vehicles.calendar.details.timezone', {
+                timezone: calendarQuery.data?.timezone || timeZone,
+              })}
+              {' · '}
+              {t('vehicles.calendar.details.turnaround', {
+                minutes: String(calendarQuery.data?.turnaroundBufferMinutes ?? 60),
+              })}
+            </p>
             <FleetCalendarTimeline
               days={range.days}
               vehicles={visibleVehicles}
@@ -439,11 +473,13 @@ export function FleetCalendarPage() {
               onSelectVehicle={toggleFocusedVehicle}
               onSelectEvent={(event) => setSelectedId(event.id)}
               locale={locale}
+              timeZone={calendarQuery.data?.timezone || timeZone}
             />
             <FleetCalendarDaySummary
               day={activeSelectedDay}
               events={visibleEvents}
               locale={locale}
+              timeZone={calendarQuery.data?.timezone || timeZone}
               onSelectEvent={(event) => setSelectedId(event.id)}
               vehicleScoped={Boolean(focusedVehicleId)}
             />
@@ -457,6 +493,7 @@ export function FleetCalendarPage() {
       <FleetCalendarEventDrawer
         open={Boolean(selectedEvent)}
         event={selectedEvent}
+        timeZone={calendarQuery.data?.timezone || timeZone}
         onClose={() => setSelectedId(null)}
       />
     </div>

@@ -104,36 +104,7 @@ export const hrApi = baseApi.injectEndpoints({
         parseResource(employeeSchema, response, 'hr.loadError'),
       providesTags: (_r, _e, id) => [{ type: 'HrEmployee', id }],
     }),
-    createEmployee: builder.mutation<
-      Employee,
-      {
-        legalEntityId: string
-        branchId: string
-        firstName: string
-        middleName?: string
-        lastName: string
-        workEmail?: string
-        personalPhone?: string
-        employeeCategory?: string
-        address?: string
-        drivingLicenseNumber?: string
-        emiratesId?: string
-        emiratesExpiryDate?: string
-        dateOfBirth?: string
-        nationality?: string
-        placeOfIssue?: string
-        dateOfIssue?: string
-        dateOfExpiry?: string
-        createLoginAccount?: boolean
-        password?: string
-        moduleAccess?: string[]
-        employmentType?: string
-        jobTitle?: string
-        departmentId?: string
-        positionId?: string
-        hireDate?: string
-      }
-    >({
+    createEmployee: builder.mutation<Employee, Record<string, unknown>>({
       query: (body) => ({ url: `${API_ENDPOINTS.hr}/employees`, method: 'POST', body }),
       transformResponse: (response: unknown) =>
         parseResource(employeeSchema, response, 'hr.loadError'),

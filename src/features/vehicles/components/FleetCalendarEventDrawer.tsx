@@ -6,8 +6,16 @@ import { appConfig } from '@/config/app.config'
 import { VehicleThumbnail } from '@/features/vehicles/components/VehicleThumbnail'
 import type { FleetCalendarEvent } from '@/features/vehicles/schemas/fleetCalendar.schema'
 import { useTranslation } from '@/i18n'
-import { formatDateTime } from '@/utils/formatDate'
+import { formatZonedDateTime } from '@/features/vehicles/utils/fleetTimezone'
 import { cn } from '@/utils/cn'
+
+function ratePeriodKey(period?: string): 'dailyRate' | 'weeklyRate' | 'monthlyRate' | 'yearlyRate' {
+  const value = (period ?? 'daily').toLowerCase()
+  if (value.includes('month')) return 'monthlyRate'
+  if (value.includes('week')) return 'weeklyRate'
+  if (value.includes('year')) return 'yearlyRate'
+  return 'dailyRate'
+}
 
 function durationDays(startsAt: string, endsAt: string): number {
   const start = Date.parse(startsAt)
@@ -26,10 +34,12 @@ function kindBadgeClass(kind: FleetCalendarEvent['kind']): string {
 export function FleetCalendarEventDrawer({
   open,
   event,
+  timeZone,
   onClose,
 }: {
   open: boolean
   event: FleetCalendarEvent | null
+  timeZone: string
   onClose: () => void
 }) {
   const { t, locale } = useTranslation()
@@ -37,11 +47,11 @@ export function FleetCalendarEventDrawer({
 
   const days = durationDays(event.startsAt, event.endsAt)
   const currency = event.currency || 'AED'
+  const amount = event.rateAmount || event.dailyRate
+  const periodKey = ratePeriodKey(event.ratePeriod || event.rentalPeriod)
   const rate =
-    event.dailyRate != null && event.dailyRate !== ''
-      ? `${currency} ${event.dailyRate}${
-          event.rentalPeriod ? ` / ${event.rentalPeriod}` : ` / ${t('vehicles.calendar.details.day')}`
-        }`
+    amount != null && amount !== ''
+      ? `${currency} ${amount}`
       : t('common.notSet')
   const total =
     event.totalAmount != null && event.totalAmount !== ''
@@ -113,6 +123,19 @@ export function FleetCalendarEventDrawer({
             {event.branchName ? (
               <Row label={t('vehicles.calendar.details.branch')} value={event.branchName} />
             ) : null}
+            {event.assignmentType ? (
+              <Row
+                label={t('vehicles.calendar.details.assignmentType')}
+                value={
+                  event.assignmentType === 'replacement'
+                    ? t('vehicles.calendar.details.replacement')
+                    : event.assignmentType
+                }
+              />
+            ) : null}
+            {event.overdue ? (
+              <Row label={t('vehicles.calendar.details.status')} value={t('vehicles.calendar.details.overdue')} />
+            ) : null}
           </dl>
         </section>
 
@@ -123,11 +146,11 @@ export function FleetCalendarEventDrawer({
           <dl className="border-line bg-canvas/60 grid overflow-hidden rounded-xl border">
             <Row
               label={t('vehicles.calendar.details.pickup')}
-              value={formatDateTime(event.startsAt, locale)}
+              value={formatZonedDateTime(event.startsAt, timeZone, locale)}
             />
             <Row
               label={t('vehicles.calendar.details.return')}
-              value={formatDateTime(event.endsAt, locale)}
+              value={formatZonedDateTime(event.endsAt, timeZone, locale)}
             />
             <Row
               label={t('vehicles.calendar.details.duration')}
@@ -137,7 +160,7 @@ export function FleetCalendarEventDrawer({
                   : t('common.notSet')
               }
             />
-            <Row label={t('vehicles.calendar.details.rate')} value={rate} />
+            <Row label={t(`vehicles.calendar.details.${periodKey}`)} value={rate} />
             <Row label={t('vehicles.calendar.details.total')} value={total} mono />
           </dl>
         </section>

@@ -29,9 +29,13 @@ export const fleetCalendarEventSchema = z.object({
   customerName: z.string().optional(),
   driverName: z.string().optional(),
   dailyRate: z.string().optional(),
+  rateAmount: z.string().optional(),
+  ratePeriod: z.string().optional(),
   rentalPeriod: z.string().optional(),
   totalAmount: z.string().optional(),
   currency: z.string().optional(),
+  assignmentType: z.string().optional(),
+  overdue: z.boolean().optional(),
   title: z.string(),
 })
 export type FleetCalendarEvent = z.infer<typeof fleetCalendarEventSchema>
@@ -48,6 +52,8 @@ export type FleetCalendarSummary = z.infer<typeof fleetCalendarSummarySchema>
 export const fleetCalendarResultSchema = z.object({
   from: z.string(),
   to: z.string(),
+  timezone: z.string().optional().default('Asia/Dubai'),
+  turnaroundBufferMinutes: z.number().optional().default(60),
   summary: fleetCalendarSummarySchema.default({
     total: 0,
     inUse: 0,

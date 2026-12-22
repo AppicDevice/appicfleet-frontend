@@ -1,17 +1,15 @@
 import { useMemo } from 'react'
-import {
-  addDays,
-  differenceInCalendarDays,
-  format,
-  isSameDay,
-  max as maxDate,
-  min as minDate,
-  startOfDay,
-} from 'date-fns'
-import { arSA, enUS } from 'date-fns/locale'
 import { CalendarIcon, CheckCircleIcon, WrenchIcon } from '@/components/ui/icons'
 import { VehicleThumbnail } from '@/features/vehicles/components/VehicleThumbnail'
 import type { FleetCalendarEvent } from '@/features/vehicles/schemas/fleetCalendar.schema'
+import {
+  addZonedDays,
+  formatZoned,
+  formatZonedTime,
+  isSameZonedDay,
+  startOfZonedDay,
+  zonedDayDifference,
+} from '@/features/vehicles/utils/fleetTimezone'
 import { useTranslation } from '@/i18n'
 import { cn } from '@/utils/cn'
 
@@ -31,25 +29,24 @@ type LaneEvent = {
   synthetic?: boolean
 }
 
-function dayIndex(day: Date, rangeStart: Date): number {
-  return differenceInCalendarDays(startOfDay(day), startOfDay(rangeStart))
-}
-
 function clampRange(
   startsAt: string,
   endsAt: string,
   rangeStart: Date,
   rangeEnd: Date,
+  timeZone: string,
 ): { startIndex: number; endIndex: number } | null {
-  const start = startOfDay(new Date(startsAt))
-  const end = startOfDay(new Date(endsAt))
-  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) return null
-  const clippedStart = maxDate([start, rangeStart])
-  const clippedEnd = minDate([end, rangeEnd])
-  if (clippedEnd < clippedStart) return null
+  const start = startOfZonedDay(new Date(startsAt), timeZone)
+  const endInstant = new Date(endsAt)
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(endInstant.getTime())) return null
+  const lastOccupied = new Date(Math.max(start.getTime(), endInstant.getTime() - 1))
+  const end = startOfZonedDay(lastOccupied, timeZone)
+  const clippedStart = start.getTime() < rangeStart.getTime() ? rangeStart : start
+  const clippedEnd = end.getTime() > rangeEnd.getTime() ? rangeEnd : end
+  if (clippedEnd.getTime() < clippedStart.getTime()) return null
   return {
-    startIndex: dayIndex(clippedStart, rangeStart),
-    endIndex: dayIndex(clippedEnd, rangeStart),
+    startIndex: zonedDayDifference(clippedStart, rangeStart, timeZone),
+    endIndex: zonedDayDifference(clippedEnd, rangeStart, timeZone),
   }
 }
 
@@ -96,6 +93,8 @@ function eventLabel(
 ): string {
   if (event.kind === 'maintenance') return t('vehicles.calendar.legend.maintenance')
   if (event.kind === 'blocked') return t('vehicles.calendar.legend.blocked')
+  if (event.assignmentType === 'replacement') return t('vehicles.calendar.details.replacement')
+  if (event.overdue) return t('vehicles.calendar.details.overdue')
   if (event.kind === 'available') {
     return event.contractNumber
       ? `#${event.contractNumber}`
@@ -116,6 +115,7 @@ export function FleetCalendarTimeline({
   onSelectVehicle,
   onSelectEvent,
   locale,
+  timeZone,
 }: {
   days: Date[]
   vehicles: TimelineVehicle[]
@@ -126,12 +126,12 @@ export function FleetCalendarTimeline({
   onSelectVehicle: (vehicleId: string) => void
   onSelectEvent: (event: FleetCalendarEvent) => void
   locale: string
+  timeZone: string
 }) {
   const { t } = useTranslation()
-  const dfLocale = locale.startsWith('ar') ? arSA : enUS
-  const rangeStart = days[0] ? startOfDay(days[0]) : startOfDay(new Date())
+  const rangeStart = days[0] ? startOfZonedDay(days[0], timeZone) : startOfZonedDay(new Date(), timeZone)
   const rangeEnd = days[days.length - 1]
-    ? startOfDay(days[days.length - 1])
+    ? startOfZonedDay(days[days.length - 1], timeZone)
     : rangeStart
   const dayCount = Math.max(1, days.length)
 
@@ -151,12 +151,11 @@ export function FleetCalendarTimeline({
       const placed: Array<Omit<LaneEvent, 'lane'>> = []
 
       for (const event of vehicleEvents) {
-        const range = clampRange(event.startsAt, event.endsAt, rangeStart, rangeEnd)
+        const range = clampRange(event.startsAt, event.endsAt, rangeStart, rangeEnd, timeZone)
         if (!range) continue
         placed.push({ event, ...range })
       }
 
-      // Fill free gaps as Available for vehicles that are currently available.
       const status = vehicle.status.toLowerCase()
       if (status === 'available' || status === '') {
         const occupied = new Array(dayCount).fill(false)
@@ -175,8 +174,8 @@ export function FleetCalendarTimeline({
             category: '',
             vehicleStatus: vehicle.status,
             hasPhoto: vehicle.hasPhoto,
-            startsAt: addDays(rangeStart, gapStart).toISOString(),
-            endsAt: addDays(rangeStart, end).toISOString(),
+            startsAt: addZonedDays(rangeStart, gapStart, timeZone).toISOString(),
+            endsAt: addZonedDays(rangeStart, end + 1, timeZone).toISOString(),
             title: `${vehicle.name} · Available`,
           }
           placed.push({
@@ -200,7 +199,7 @@ export function FleetCalendarTimeline({
       const packed = packLanes(placed)
       return { vehicle, ...packed }
     })
-  }, [vehicles, eventsByVehicle, rangeStart, rangeEnd, dayCount])
+  }, [vehicles, eventsByVehicle, rangeStart, rangeEnd, dayCount, timeZone])
 
   return (
     <div className="fleet-tl border-line bg-surface overflow-hidden rounded-2xl border shadow-card">
@@ -233,8 +232,8 @@ export function FleetCalendarTimeline({
           </div>
 
           {days.map((day) => {
-            const selected = isSameDay(day, selectedDay)
-            const today = isSameDay(day, new Date())
+            const selected = isSameZonedDay(day, selectedDay, timeZone)
+            const today = isSameZonedDay(day, new Date(), timeZone)
             return (
               <button
                 key={day.toISOString()}
@@ -247,11 +246,13 @@ export function FleetCalendarTimeline({
                 )}
               >
                 <span className="fleet-tl-day-name">
-                  {format(day, 'EEE', { locale: dfLocale })}
+                  {formatZoned(day, timeZone, locale, { weekday: 'short' })}
                 </span>
-                <span className="fleet-tl-day-num">{format(day, 'dd')}</span>
+                <span className="fleet-tl-day-num">
+                  {formatZoned(day, timeZone, locale, { day: '2-digit' })}
+                </span>
                 <span className="fleet-tl-day-mon">
-                  {format(day, 'MMM', { locale: dfLocale })}
+                  {formatZoned(day, timeZone, locale, { month: 'short' })}
                 </span>
               </button>
             )
@@ -300,10 +301,15 @@ export function FleetCalendarTimeline({
                       type="button"
                       className={cn(
                         'fleet-tl-cell',
-                        isSameDay(day, selectedDay) && 'is-selected',
+                        isSameZonedDay(day, selectedDay, timeZone) && 'is-selected',
                       )}
                       onClick={() => onSelectDay(day)}
-                      aria-label={format(day, 'PPP', { locale: dfLocale })}
+                      aria-label={formatZoned(day, timeZone, locale, {
+                        weekday: 'long',
+                        day: 'numeric',
+                        month: 'long',
+                        year: 'numeric',
+                      })}
                     />
                   ))}
                 </div>
@@ -313,7 +319,7 @@ export function FleetCalendarTimeline({
                   const kind = item.synthetic ? 'free' : item.event.kind
                   const timeLabel = item.synthetic
                     ? t('vehicles.calendar.legend.available')
-                    : `${format(new Date(item.event.startsAt), 'HH:mm')} – ${format(new Date(item.event.endsAt), 'HH:mm')}`
+                    : `${formatZonedTime(item.event.startsAt, timeZone, locale)} – ${formatZonedTime(item.event.endsAt, timeZone, locale)}`
                   return (
                     <button
                       key={item.event.id}
@@ -328,7 +334,7 @@ export function FleetCalendarTimeline({
                       onClick={(e) => {
                         e.stopPropagation()
                         if (!item.synthetic) onSelectEvent(item.event)
-                        else onSelectDay(addDays(rangeStart, item.startIndex))
+                        else onSelectDay(addZonedDays(rangeStart, item.startIndex, timeZone))
                       }}
                     >
                       <EventIcon kind={kind} />

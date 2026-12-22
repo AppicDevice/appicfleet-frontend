@@ -55,6 +55,9 @@ import {
 import { useContractAddons } from '@/features/addons/hooks/useContractAddons'
 import { useGetEmployeesQuery } from '@/features/hr/api/hrApi'
 import { useOrganizationOptions } from '@/features/organizations/hooks/useOrganizationOptions'
+import { useGetOrganizationQuery } from '@/features/organizations/api/organizationsApi'
+import { useMeQuery } from '@/features/auth/api/authApi'
+import { useAuth } from '@/features/auth/hooks/useAuth'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
 import { useGetVehiclesQuery } from '@/features/vehicles/api/vehiclesApi'
 import { API_MAX_PAGE_SIZE } from '@/config/constants'
@@ -78,6 +81,7 @@ import { getContractFormOptions } from '@/features/contracts/utils/contractFormO
 import {
   computeContractTotals,
   money,
+  periodFeeForWindow,
   periodUnits,
   toNumber,
   type RentalPeriod,
@@ -335,6 +339,7 @@ export function ContractLeaseFormDialog({
   onSubmit,
 }: Props) {
   const { t, tm } = useTranslation()
+  const { user } = useAuth()
   const { can } = usePermissions()
   const formOptions = getContractFormOptions(t)
   const isEdit = Boolean(contract)
@@ -390,6 +395,11 @@ export function ContractLeaseFormDialog({
 
   const timeZone = branches.items.find((item) => item.id === branchId)?.timezone || 'UTC'
   const needsOrganization = !isEdit && organizations.required && !organizationId
+  const pricingOrganizationId = organizationId || contract?.organizationId || user?.organizationId || ''
+  const organizationQuery = useGetOrganizationQuery(pricingOrganizationId, {
+    skip: !open || !pricingOrganizationId,
+  })
+  const meQuery = useMeQuery(undefined, { skip: !open })
 
   /* ---- small binding helpers so each control is one line ---- */
   const set = <K extends keyof ContractDetails>(key: K, value: ContractDetails[K]) =>
@@ -838,42 +848,61 @@ export function ContractLeaseFormDialog({
   const currency = quote.data?.currency ?? 'AED'
   const days = window ? Math.max(1, Math.ceil((Date.parse(window.endsAt) - Date.parse(window.startsAt)) / MS_PER_DAY)) : 0
   const period = details.rentalPeriod as RentalPeriod
-  const units = periodUnits(days, period)
-  const unitLabel = period === 'weekly'
-    ? t('contracts.form.weeks')
-    : period === 'monthly'
-      ? t('contracts.form.months')
-      : t('contracts.form.daysUnit')
-  const billUnits = Math.max(1, units || 1)
+  const customPeriodDays = Number.parseInt(details.customPeriodDays || '30', 10) || 30
+  const applyProratedRental = activeEdit
+    ? details.applyProratedRental === true
+    : organizationQuery.data?.applyProratedRental === true ||
+      (meQuery.data?.organization?.id === pricingOrganizationId &&
+        meQuery.data.organization.applyProratedRental === true)
+  const units = applyProratedRental ? Math.max(1, days || 1) : periodUnits(days, period, customPeriodDays)
+  const unitLabel = applyProratedRental
+    ? t('contracts.form.daysUnit')
+    : period === 'weekly'
+      ? t('contracts.form.weeks')
+      : period === 'monthly'
+        ? t('contracts.form.months')
+        : period === 'yearly'
+          ? t('contracts.form.years')
+          : period === 'custom'
+            ? t('contracts.form.periods')
+            : t('contracts.form.daysUnit')
+  const periodFee = (fee: number, qty = 1) =>
+    periodFeeForWindow(fee, days, period, applyProratedRental, customPeriodDays) * qty
   const customExtrasTotal = Object.entries(details.customAddons).reduce((sum, [code, row]) => {
     if (!row.enabled) return sum
     const qty = Math.max(1, toNumber(row.qty) || 1)
     const addon = contractAddons.customExtras.find((item) => item.code === code)
     const oneTime = row.oneTime || addon?.chargeType === 'address_fee'
-    const multiplier = oneTime ? qty : qty * billUnits
-    return sum + toNumber(row.fee) * multiplier
+    return sum + (oneTime ? toNumber(row.fee) * qty : periodFee(toNumber(row.fee), qty))
   }, 0)
   const protectionTotal = details.protection.reduce((sum, code) => {
     const override = details.protectionFees[code]
     if (override != null && String(override).trim() !== '') {
-      return sum + toNumber(override) * billUnits
+      return sum + periodFee(toNumber(override))
     }
     const option = contractAddons.protectionOptions.find((row) => row.value === code)
     const catalog = resolveAddonFeeString(option ?? {}, period)
-    return sum + (toNumber(catalog) || 0) * billUnits
+    return sum + periodFee(toNumber(catalog) || 0)
   }, 0)
-  // Delivery / address fees stay one-shot; baby seats & insurance bill per period unit.
+  // Delivery / address fees stay one-shot; baby seats & insurance follow the rental billing policy.
   const extrasTotal =
     (details.deliver ? toNumber(details.deliveryFee) : 0) +
     (details.babySeats
-      ? toNumber(details.babySeatFee) * Math.max(1, toNumber(details.babySeatCount)) * billUnits
+      ? periodFee(toNumber(details.babySeatFee), Math.max(1, toNumber(details.babySeatCount)))
       : 0) +
-    (details.insurance ? toNumber(details.insuranceFee) * billUnits : 0) +
+    (details.insurance ? periodFee(toNumber(details.insuranceFee)) : 0) +
     customExtrasTotal +
     protectionTotal
   const pricing = computeContractTotals({
     rate: toNumber(details.dailyRate),
-    units,
+    units: applyProratedRental ? days : units,
+    baseRental: periodFeeForWindow(
+      toNumber(details.dailyRate),
+      days,
+      period,
+      applyProratedRental,
+      customPeriodDays,
+    ),
     amountOverride: details.amountOverride,
     extrasTotal,
     addVat: details.addVat,
@@ -893,12 +922,7 @@ export function ContractLeaseFormDialog({
       setErrorFields([])
       return
     }
-    if (
-      needsOrganization ||
-      !vehicleId ||
-      !window ||
-      terms.trim().length < 3
-    ) {
+    if (needsOrganization || (activeEdit && (!vehicleId || !window || terms.trim().length < 3))) {
       const missing: ContractFieldErrorItem[] = []
       if (needsOrganization) {
         missing.push({
@@ -907,21 +931,21 @@ export function ContractLeaseFormDialog({
           message: t('contracts.form.organizationPlaceholder'),
         })
       }
-      if (!vehicleId) {
+      if (activeEdit && !vehicleId) {
         missing.push({
           path: 'vehicleId',
           labelKey: 'contracts.steps.vehicle',
           message: t('contracts.form.vehicleRequired'),
         })
       }
-      if (!window) {
+      if (activeEdit && !window) {
         missing.push({
           path: 'startsAt',
           labelKey: 'contracts.form.pickupDate',
           message: t('contracts.form.required'),
         })
       }
-      if (terms.trim().length < 3) {
+      if (activeEdit && terms.trim().length < 3) {
         missing.push({
           path: 'terms',
           labelKey: 'contracts.form.terms',
@@ -956,7 +980,7 @@ export function ContractLeaseFormDialog({
       )
       return
     }
-    if (!details.hirerActingAsDriver && !details.chauffeur && !details.drvName.trim()) {
+    if (activeEdit && !details.hirerActingAsDriver && !details.chauffeur && !details.drvName.trim()) {
       setError(t('contracts.form.primaryDriverNameRequired'))
       setErrorFields([
         {
@@ -1000,10 +1024,20 @@ export function ContractLeaseFormDialog({
       let newCustomerBody: ContractWriteBody['newCustomer']
       if (!customerId) {
         const customerBranchId = selectedVehicle?.branchId || branchId
-        if (!customerBranchId) {
+        const hasTypedCustomer = Boolean(
+          newCustomer.firstName.trim() ||
+            newCustomer.lastName.trim() ||
+            newCustomer.legalName.trim() ||
+            newCustomer.phone.trim() ||
+            details.custName.trim() ||
+            details.businessName.trim(),
+        )
+        if (!activeEdit && !hasTypedCustomer) {
+          newCustomerBody = undefined
+        } else if (!customerBranchId) {
           setError(t('contracts.form.vehicleRequired'))
           return
-        }
+        } else {
         const parsedCustomer = customerFormSchema.safeParse({
           ...newCustomer,
           organizationId,
@@ -1050,7 +1084,8 @@ export function ContractLeaseFormDialog({
           setError(t('errors.http422'))
           return
         }
-        newCustomerBody = toCustomerCreateBody(parsedCustomer.data)
+          newCustomerBody = toCustomerCreateBody(parsedCustomer.data)
+        }
       }
       const customerName = newCustomerType === 'corporate'
         ? (details.businessName || newCustomer.legalName).trim()
@@ -1113,6 +1148,7 @@ export function ContractLeaseFormDialog({
             }),
         rentalDays: days,
         rentalUnits: units,
+        applyProratedRental,
         currency,
         // Active edits must not rebuild money from rate × full window — extensions already
         // billed separately and bumped into the snapshot totals.
@@ -1153,9 +1189,9 @@ export function ContractLeaseFormDialog({
               customerId: customerId || undefined,
               newCustomer: newCustomerBody,
               vehicleId: vehicleId || undefined,
-              startsAt: window.startsAt,
-              endsAt: window.endsAt,
-              terms: terms.trim(),
+              startsAt: window?.startsAt,
+              endsAt: window?.endsAt,
+              terms: terms.trim() || undefined,
               // Signer defaults to the customer name; the Signature section was removed from this form.
               signerName: resolvedCustomerName.trim() || undefined,
             }),
@@ -2177,6 +2213,19 @@ export function ContractLeaseFormDialog({
                 }}
               />
 
+              {period === 'custom' ? (
+                <Input
+                  label={t('contracts.form.customPeriodDays')}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  step="1"
+                  dir="ltr"
+                  value={details.customPeriodDays}
+                  onChange={(event) => set('customPeriodDays', event.target.value)}
+                />
+              ) : null}
+
               <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
                 <div className="grid content-start gap-3">
                   <FieldGrid cols={2}>
@@ -2186,7 +2235,11 @@ export function ContractLeaseFormDialog({
                           ? t('contracts.form.periodDaily')
                           : period === 'weekly'
                             ? t('contracts.form.periodWeekly')
-                            : t('contracts.form.periodMonthly'),
+                            : period === 'yearly'
+                              ? t('contracts.form.periodYearly')
+                              : period === 'custom'
+                                ? t('contracts.form.periodCustom')
+                                : t('contracts.form.periodMonthly'),
                         currency,
                       })}
                       type="number"
@@ -2202,6 +2255,9 @@ export function ContractLeaseFormDialog({
                     />
                     <Input label={unitLabel} readOnly dir="ltr" value={String(units)} />
                     <Input label={t('contracts.form.baseRental', { currency })} readOnly dir="ltr" value={money(pricing.baseRental)} />
+                    {applyProratedRental ? (
+                      <p className="text-muted sm:col-span-2 text-sm">{t('contracts.form.proratedRentalOn')}</p>
+                    ) : null}
                     <Input
                       label={t('contracts.form.amount', { currency })}
                       type="number"

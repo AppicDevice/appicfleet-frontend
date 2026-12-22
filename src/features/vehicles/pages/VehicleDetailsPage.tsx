@@ -310,18 +310,21 @@ function OverviewPanel({
   const ownershipTitle =
     vehicle.ownershipType === 'company'
       ? t('vehicles.ownershipBadge.owned')
-      : vehicle.ownershipType === 'leased'
+      : vehicle.ownershipType === 'financed'
         ? t('vehicles.ownershipBadge.finance')
-        : vehicle.ownershipType === 'borrowed'
-          ? t('vehicles.ownershipBadge.borrowed')
-          : vehicle.ownershipType === 'investor'
-            ? t('vehicles.ownershipBadge.investor')
-            : options.labelOf(options.ownershipOptions, vehicle.ownershipType)
+        : vehicle.ownershipType === 'leased'
+          ? t('vehicles.ownershipBadge.leased')
+          : vehicle.ownershipType === 'borrowed'
+            ? t('vehicles.ownershipBadge.borrowed')
+            : vehicle.ownershipType === 'investor'
+              ? t('vehicles.ownershipBadge.investor')
+              : options.labelOf(options.ownershipOptions, vehicle.ownershipType)
 
   const ownershipCaption =
     vehicle.ownershipType === 'company'
       ? t('vehicles.ownershipDetails.company')
-      : vehicle.ownership?.lessorName ||
+      : vehicle.ownership?.financerName ||
+        vehicle.ownership?.lessorName ||
         vehicle.ownership?.investorName ||
         vehicle.ownership?.lenderName ||
         options.labelOf(options.ownershipOptions, vehicle.ownershipType)
@@ -392,6 +395,37 @@ function OverviewPanel({
       </div>
 
       <div className="grid gap-4 xl:grid-cols-3">
+        <InfoCard title={t('vehicles.ownershipDetails.title')}>
+          <InfoRow
+            label={t('vehicles.form.ownershipType')}
+            value={options.labelOf(options.ownershipOptions, vehicle.ownershipType)}
+          />
+          {ownershipDetailRows(vehicle, t).map((row) => (
+            <InfoRow key={row.label} label={row.label} value={row.value} ltr={row.ltr} />
+          ))}
+          {vehicle.ownershipLinks?.financingId ? (
+            <InfoRow
+              label={t('vehicles.ownershipDetails.financeAgreement')}
+              value={vehicle.ownershipLinks.financingId}
+              ltr
+            />
+          ) : null}
+          {vehicle.ownershipLinks?.fixedAssetId ? (
+            <InfoRow
+              label={t('vehicles.ownershipDetails.fixedAsset')}
+              value={vehicle.ownershipLinks.fixedAssetId}
+              ltr
+            />
+          ) : null}
+          {vehicle.ownershipLinks?.investorInterestId ? (
+            <InfoRow
+              label={t('vehicles.ownershipDetails.investorInterest')}
+              value={vehicle.ownershipLinks.investorInterestId}
+              ltr
+            />
+          ) : null}
+        </InfoCard>
+
         <InfoCard title={t('vehicles.detail.panels.vehicleDetails')}>
           <InfoRow label={t('vehicles.form.make')} value={`${vehicle.make} ${vehicle.model}`} />
           <InfoRow label={t('vehicles.form.year')} value={String(vehicle.year)} ltr />
@@ -475,6 +509,77 @@ function OverviewPanel({
       <VehicleLifecyclePanel vehicle={vehicle} />
     </div>
   )
+}
+
+function ownershipDetailRows(
+  vehicle: VehicleDetail,
+  t: (key: string) => string,
+): Array<{ label: string; value: string; ltr?: boolean }> {
+  const ownership = vehicle.ownership
+  const dash = '—'
+  const row = (label: string, value: string | number | null | undefined, ltr = false) => ({
+    label,
+    value: value == null || value === '' ? dash : String(value),
+    ltr,
+  })
+  if (vehicle.ownershipType === 'company') {
+    return [
+      row(t('vehicles.form.purchasePrice'), ownership?.purchasePrice, true),
+      row(t('vehicles.form.purchasingDate'), ownership?.purchaseDate ?? vehicle.purchasedOn, true),
+      row(t('vehicles.form.supplierName'), ownership?.supplierName),
+      row(t('vehicles.form.acquisitionExpenses'), ownership?.acquisitionExpenses, true),
+      row(t('vehicles.form.depreciationMethod'), ownership?.depreciationMethod),
+      row(t('vehicles.form.usefulLifeMonths'), ownership?.usefulLifeMonths, true),
+      row(t('vehicles.form.residualValue'), ownership?.residualValue, true),
+    ]
+  }
+  if (vehicle.ownershipType === 'financed') {
+    return [
+      row(t('vehicles.form.financingCompany'), ownership?.financerName),
+      row(t('vehicles.form.purchasePrice'), ownership?.purchasePrice, true),
+      row(t('vehicles.form.downPayment'), ownership?.downPayment, true),
+      row(t('vehicles.form.financedAmount'), ownership?.financedAmount, true),
+      row(t('vehicles.form.interestRate'), ownership?.interestRate, true),
+      row(t('vehicles.form.financingStartsOn'), ownership?.financingStartsOn, true),
+      row(t('vehicles.form.financingEndsOn'), ownership?.financingEndsOn, true),
+      row(t('vehicles.form.installmentAmount'), ownership?.installmentAmount, true),
+      row(t('vehicles.form.outstandingBalance'), ownership?.outstandingBalance, true),
+      row(t('vehicles.form.installmentPrincipal'), ownership?.installmentPrincipal, true),
+      row(t('vehicles.form.installmentInterest'), ownership?.installmentInterest, true),
+    ]
+  }
+  if (vehicle.ownershipType === 'leased') {
+    return [
+      row(t('vehicles.form.lessorName'), ownership?.lessorName),
+      row(t('vehicles.form.leaseAgreement'), ownership?.leaseAgreement),
+      row(t('vehicles.form.leaseAmount'), ownership?.leaseAmount, true),
+      row(t('vehicles.form.securityDeposit'), ownership?.securityDeposit, true),
+      row(t('vehicles.form.leaseStartsOn'), ownership?.leaseStartsOn, true),
+      row(t('vehicles.form.leaseEndsOn'), ownership?.leaseEndsOn, true),
+      row(t('vehicles.form.paymentFrequency'), ownership?.paymentFrequency),
+    ]
+  }
+  if (vehicle.ownershipType === 'borrowed') {
+    return [
+      row(t('vehicles.form.lenderName'), ownership?.lenderName),
+      row(t('vehicles.form.borrowingAgreement'), ownership?.borrowingAgreement),
+      row(t('vehicles.form.borrowStartsOn'), ownership?.borrowStartsOn, true),
+      row(t('vehicles.form.expectedReturnOn'), ownership?.expectedReturnOn, true),
+      row(t('vehicles.form.agreedCharges'), ownership?.agreedCharges, true),
+      row(t('vehicles.form.returnConditions'), ownership?.returnConditions),
+    ]
+  }
+  if (vehicle.ownershipType === 'investor') {
+    return [
+      row(t('vehicles.form.investorName'), ownership?.investorName),
+      row(t('vehicles.form.investmentAgreement'), ownership?.investmentAgreement),
+      row(t('vehicles.form.ownershipPercentage'), ownership?.ownershipPercentage, true),
+      row(t('vehicles.form.revenueSharePercent'), ownership?.revenueSharePercent, true),
+      row(t('vehicles.form.profitDistribution'), ownership?.profitDistribution),
+      row(t('vehicles.form.settlementNotes'), ownership?.settlementNotes),
+    ]
+  }
+  return []
 }
 
 function OwnershipTypeCard({ title, caption }: { title: string; caption: string }) {

@@ -113,6 +113,7 @@ export const eligibleInvoiceSchema = z.object({
   currency: z.string(),
   totalAmount: money,
   paidAmount: money.optional(),
+  creditedAmount: money.optional(),
   outstandingAmount: money.optional(),
   remainingCreditable: money,
 })
@@ -125,6 +126,10 @@ export const eligibleLinesSchema = z.object({
     customerName: z.string().optional(),
     currency: z.string(),
     remainingCreditable: money,
+    totalAmount: money.optional(),
+    paidAmount: money.optional(),
+    outstandingAmount: money.optional(),
+    creditedAmount: money.optional(),
   }),
   lines: z.array(
     z.object({
@@ -135,6 +140,8 @@ export const eligibleLinesSchema = z.object({
       remainingCreditableAmount: money,
       taxRatePercent: money,
       taxTreatment: z.string().optional(),
+      taxableAmount: money.optional(),
+      taxAmount: money.optional(),
     }),
   ),
 })

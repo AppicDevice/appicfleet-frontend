@@ -67,6 +67,18 @@ export function DebitNoteDetailsPage() {
                 {note.currency} {note.totalAmount}
               </p>
             </div>
+            <div>
+              <p className="text-muted text-sm">{t('finance.fields.taxable')}</p>
+              <p dir="ltr">
+                {note.currency} {note.taxableAmount}
+              </p>
+            </div>
+            <div>
+              <p className="text-muted text-sm">{t('finance.fields.tax')}</p>
+              <p dir="ltr">
+                {note.currency} {note.taxAmount}
+              </p>
+            </div>
           </div>
           {note.invoiceId ? (
             <Link to={`${appConfig.routes.invoices}/${note.invoiceId}`} className="text-brand text-sm font-medium">
