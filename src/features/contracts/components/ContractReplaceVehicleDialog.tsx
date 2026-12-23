@@ -66,6 +66,7 @@ export type ReplaceVehicleSubmitBody = {
   replacementUnitRate?: string
   expectedReturnAt?: string
   replacementBillingReason?: string
+  idempotencyKey: string
 }
 
 type OtherChargeRow = {
@@ -291,6 +292,8 @@ export function ContractReplaceVehicleDialog({
   const [expectedReturnLocal, setExpectedReturnLocal] = useState('')
   const [billingReason, setBillingReason] = useState('')
   const [formError, setFormError] = useState<string>()
+  const [occurredAt, setOccurredAt] = useState(() => new Date().toISOString())
+  const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID())
   const otherTypeListId = 'replacement-other-charge-types'
   // Freeze "from now" when the dialog opens so the query key stays stable while open.
   const [windowFrom, setWindowFrom] = useState<string | undefined>(availableFrom)
@@ -364,7 +367,11 @@ export function ContractReplaceVehicleDialog({
     setExpectedReturnLocal('')
     setBillingReason('')
     setFormError(undefined)
-  }, [open, handoverMileageKm, handoverFuelPercent, contractDetails?.dailyRate])
+    setOccurredAt(new Date().toISOString())
+    setIdempotencyKey(crypto.randomUUID())
+    // Keep the retry key and replacement time stable while this dialog stays open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
 
   const rentalPeriod = useMemo<RentalPeriod>(() => {
     const raw = String(contractDetails?.rentalPeriod ?? 'daily').toLowerCase()
@@ -374,7 +381,6 @@ export function ContractReplaceVehicleDialog({
 
   const billingPreview = useMemo(() => {
     if (!contractStartsAt || !contractEndsAt) return null
-    const occurredAt = new Date().toISOString()
     const totalDays = Math.max(
       1,
       Math.ceil((Date.parse(contractEndsAt) - Date.parse(contractStartsAt)) / MS_PER_DAY_LOCAL),
@@ -411,6 +417,7 @@ export function ContractReplaceVehicleDialog({
     additionalAmount,
     replacementUnitRate,
     otherCharges,
+    occurredAt,
   ])
 
   return (
@@ -515,7 +522,6 @@ export function ContractReplaceVehicleDialog({
             }
           }
 
-          const occurredAt = new Date().toISOString()
           const otherSummary = filledOtherCharges
             .map((row) => `${row.type}: ${row.amount} ${currency}`)
             .join('; ')
@@ -529,6 +535,7 @@ export function ContractReplaceVehicleDialog({
           onSubmit({
             vehicleId: newVehicleId,
             occurredAt,
+            idempotencyKey,
             reason,
             replacementKind: replaceKind,
             previousVehicleStatus: hasDamage ? 'inspection' : previousVehicleStatus,
@@ -566,6 +573,11 @@ export function ContractReplaceVehicleDialog({
           })
         }}
       >
+        {loading ? (
+          <p className="text-muted text-sm" role="status">
+            {t('contracts.actions.processing')}
+          </p>
+        ) : null}
         {formError ? (
           <p className="text-danger text-sm" role="alert">
             {formError}

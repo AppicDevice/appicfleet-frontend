@@ -22,9 +22,39 @@ import { useOrganizationScope } from '@/features/organizations/hooks/useOrganiza
 import { useTranslation } from '@/i18n'
 import type { MessageKey } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
-import { browserTimeZone } from '@/utils/browserTime'
+import { formatInZone, zonedLocalToUtc } from '@/features/bookings/utils/zonedTime'
 import { cn } from '@/utils/cn'
-import { formatDateTime } from '@/utils/formatDate'
+
+const FLEET_TIMEZONE = 'Asia/Dubai'
+
+function isCustomerReference(value?: string): boolean {
+  return Boolean(value && /^CUS-\d+$/i.test(value.trim()))
+}
+
+function displayPhone(value?: string): string | undefined {
+  if (!value?.trim() || isCustomerReference(value)) return undefined
+  return value.trim()
+}
+
+function assistantInstantIso(value?: string): string | undefined {
+  if (!value?.trim()) return undefined
+  const raw = value.trim()
+  if (/[zZ]|[+-]\d{2}:\d{2}$/.test(raw)) return raw
+  const match = raw.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/)
+  if (!match) return raw
+  const instant = zonedLocalToUtc(match[1]!, match[2]!, FLEET_TIMEZONE)
+  return Number.isNaN(instant.getTime()) ? raw : instant.toISOString()
+}
+
+function assistantInstantMs(value?: string): number {
+  const iso = assistantInstantIso(value)
+  return iso ? Date.parse(iso) : Number.NaN
+}
+
+function formatAssistantInstant(value: string | undefined, locale: string): string {
+  const iso = assistantInstantIso(value)
+  return iso ? formatInZone(iso, FLEET_TIMEZONE, locale) : ''
+}
 
 const CURRENCY = 'AED'
 
@@ -102,7 +132,7 @@ function computeMissing(draft: ContractAiAssistantDraft): string[] {
     Boolean(draft.createNewCustomer) &&
     draft.customerVerified === true &&
     Boolean(draft.customerName?.trim()) &&
-    Boolean(draft.customerPhone?.trim()) &&
+    Boolean(displayPhone(draft.customerPhone)) &&
     (!isCorporate(draft.type) || Boolean(draft.companyName?.trim() || draft.customerName?.trim()))
   if (!existingReady && !newReady) missing.push('customer')
   if (draft.createNewVehicle) {
@@ -122,11 +152,20 @@ function computeMissing(draft: ContractAiAssistantDraft): string[] {
     missing.push('vehicle')
   }
   if (draft.driverConfirmed !== true || !draft.driverName?.trim()) missing.push('driver')
-  if (!draft.startsAt) missing.push('startsAt')
-  if (!draft.endsAt) missing.push('endsAt')
+  if (!draft.startsAt || Number.isNaN(assistantInstantMs(draft.startsAt))) missing.push('startsAt')
+  if (!draft.endsAt || Number.isNaN(assistantInstantMs(draft.endsAt))) missing.push('endsAt')
+  if (
+    draft.startsAt &&
+    draft.endsAt &&
+    !Number.isNaN(assistantInstantMs(draft.startsAt)) &&
+    !Number.isNaN(assistantInstantMs(draft.endsAt)) &&
+    assistantInstantMs(draft.endsAt) <= assistantInstantMs(draft.startsAt)
+  ) {
+    missing.push('endsAt')
+  }
   if (requiresPricing(draft.type)) {
     if (!draft.rentalPeriod) missing.push('rentalPeriod')
-    if (!draft.dailyRate?.trim()) missing.push('rate')
+    if (!draft.dailyRate?.trim() || !(Number(draft.dailyRate) > 0)) missing.push('rate')
     if (draft.discountConfirmed !== true) missing.push('discount')
     if (!draft.vatMode) missing.push('vat')
   }
@@ -143,8 +182,7 @@ function nextMissingPrompt(missing: string[], t: (key: MessageKey) => string): s
   if (first === 'customer') return t('contracts.aiAssistant.next.customer')
   if (first === 'vehicle') return t('contracts.aiAssistant.next.vehicle')
   if (first === 'driver') return t('contracts.aiAssistant.next.driver')
-  if (first === 'startsAt') return t('contracts.aiAssistant.next.start')
-  if (first === 'endsAt') return t('contracts.aiAssistant.next.end')
+  if (first === 'startsAt' || first === 'endsAt') return t('contracts.aiAssistant.next.start')
   if (first === 'rentalPeriod') return t('contracts.aiAssistant.next.rentalPeriod')
   if (first === 'rate') return t('contracts.aiAssistant.next.rate')
   if (first === 'discount') return t('contracts.aiAssistant.next.discount')
@@ -190,6 +228,7 @@ function sanitizeDraftForApi(input: ContractAiAssistantDraft): ContractAiAssista
   if (next.vehicleId && !objectId.test(next.vehicleId)) next.vehicleId = undefined
   if (next.createNewCustomer) next.customerId = undefined
   if (next.createNewVehicle) next.vehicleId = undefined
+  if (isCustomerReference(next.customerPhone)) next.customerPhone = undefined
   return next
 }
 
@@ -292,14 +331,21 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
               label: t('contracts.aiAssistant.fields.customer'),
               value: [
                 draft.companyName || draft.customerName || draft.customerId,
+                draft.customerNumber,
                 draft.customerVerified ? t('contracts.aiAssistant.verified') : t('contracts.aiAssistant.unverified'),
               ]
                 .filter(Boolean)
                 .join(' · '),
             }
           : null,
-        draft.customerPhone
-          ? { key: 'phone', label: t('contracts.aiAssistant.fields.phone'), value: draft.customerPhone }
+        displayPhone(draft.customerPhone)
+          ? { key: 'phone', label: t('contracts.aiAssistant.fields.phone'), value: displayPhone(draft.customerPhone)! }
+          : null,
+        draft.customerEmail
+          ? { key: 'email', label: t('contracts.aiAssistant.fields.email'), value: draft.customerEmail }
+          : null,
+        draft.billingAddress
+          ? { key: 'billing', label: t('contracts.aiAssistant.fields.billing'), value: draft.billingAddress }
           : null,
         draft.driverName
           ? { key: 'driver', label: t('contracts.aiAssistant.fields.driver'), value: draft.driverName }
@@ -343,10 +389,10 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
             }
           : null,
         draft.startsAt
-          ? { key: 'start', label: t('contracts.aiAssistant.fields.start'), value: formatDateTime(draft.startsAt, locale) }
+          ? { key: 'start', label: t('contracts.aiAssistant.fields.start'), value: formatAssistantInstant(draft.startsAt, locale) }
           : null,
         draft.endsAt
-          ? { key: 'end', label: t('contracts.aiAssistant.fields.end'), value: formatDateTime(draft.endsAt, locale) }
+          ? { key: 'end', label: t('contracts.aiAssistant.fields.end'), value: formatAssistantInstant(draft.endsAt, locale) }
           : null,
         draft.rentalPeriod
           ? {
@@ -408,7 +454,7 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
             }
           : null,
       ].filter(Boolean) as Array<{ key: string; label: string; value: string }>,
-    [draft, t],
+    [draft, locale, t],
   )
 
   function applyTurnResult(result: ContractAiAssistantTurnResult, fallback: ContractAiAssistantDraft) {
@@ -438,10 +484,40 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
     if (fallback.customerVerified && fallback.customerId === merged.customerId) {
       merged.customerVerified = true
     }
-    if (fallback.vehicleVerified && fallback.vehicleId === merged.vehicleId) {
+    if (result.draft?.vehicleVerified === false) {
+      merged.vehicleVerified = false
+    } else if (fallback.vehicleVerified && fallback.vehicleId === merged.vehicleId) {
       merged.vehicleVerified = true
     }
     if (fallback.ocrConfirmed && !merged.ocrPending) merged.ocrConfirmed = true
+    if (fallback.hirerActingAsDriver === false && merged.hirerActingAsDriver !== true) {
+      merged.hirerActingAsDriver = false
+    }
+    if (fallback.driverConfirmed && (merged.driverName ?? fallback.driverName) === fallback.driverName) {
+      merged.driverConfirmed = true
+      merged.driverName = fallback.driverName ?? merged.driverName
+      merged.hirerActingAsDriver = fallback.hirerActingAsDriver ?? merged.hirerActingAsDriver
+    }
+    if (result.draft) {
+      merged.customerNumber = result.draft.customerNumber
+      merged.customerPhone = displayPhone(result.draft.customerPhone)
+      merged.customerEmail = result.draft.customerEmail
+      merged.billingAddress = result.draft.billingAddress
+      merged.vatNumber = result.draft.vatNumber
+      merged.creditLimitAmount = result.draft.creditLimitAmount
+    }
+    if (result.customerVerification && merged.customerId === result.customerVerification.id) {
+      merged.customerNumber = result.customerVerification.customerNumber ?? merged.customerNumber
+      merged.customerName = result.customerVerification.displayName || merged.customerName
+      merged.customerPhone = displayPhone(result.customerVerification.phone ?? undefined)
+      merged.customerEmail = result.customerVerification.email ?? merged.customerEmail
+      merged.billingAddress = result.customerVerification.billingAddress ?? merged.billingAddress
+      merged.vatNumber = result.customerVerification.vatNumber ?? merged.vatNumber
+      merged.creditLimitAmount = result.customerVerification.creditLimitAmount ?? merged.creditLimitAmount
+      merged.companyName = result.customerVerification.companyName ?? merged.companyName
+    }
+    if (merged.startsAt) merged.startsAt = assistantInstantIso(merged.startsAt)
+    if (merged.endsAt) merged.endsAt = assistantInstantIso(merged.endsAt)
     const missing = result.missingFields?.length ? result.missingFields : computeMissing(merged)
     setDraft(merged)
     setMissingFields(missing)
@@ -452,9 +528,7 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
       customers:
         missing[0] === 'customer' && !merged.createNewCustomer ? (result.suggestions?.customers ?? []) : [],
       vehicles:
-        missing[0] === 'vehicle' && !merged.createNewVehicle && !merged.vehicleId
-          ? (result.suggestions?.vehicles ?? [])
-          : [],
+        missing[0] === 'vehicle' && !merged.createNewVehicle ? (result.suggestions?.vehicles ?? []) : [],
       addons: missing[0] === 'addons' ? (result.suggestions?.addons ?? []) : [],
     })
     setMessages((prev) => [
@@ -480,7 +554,7 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
     const result = await turn({
       organizationId: organizationScope.organizationId,
       locale: locale === 'ar' ? 'ar' : 'en',
-      timezone: browserTimeZone(),
+      timezone: FLEET_TIMEZONE,
       messages: history,
       draft: safeDraft,
     }).unwrap()
@@ -512,7 +586,12 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
             createNewCustomer: false,
             customerVerified: false,
             customerName: label.split(' · ')[0] || draftRef.current.customerName,
-            customerPhone: label.split(' · ')[1] || draftRef.current.customerPhone,
+            customerPhone: undefined,
+            customerEmail: undefined,
+            billingAddress: undefined,
+            vatNumber: undefined,
+            creditLimitAmount: undefined,
+            customerNumber: label.split(' · ').find((part) => isCustomerReference(part)),
           }
         : {
             ...draftRef.current,
@@ -641,6 +720,8 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
       : {
           ...draftRef.current,
           hirerActingAsDriver: false,
+          driverName: undefined,
+          driverPhone: undefined,
           driverConfirmed: false,
         }
     setDraft(nextDraft)
@@ -845,9 +926,10 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
     const current = { ...draftRef.current }
     if (key === 'type') current.type = undefined
     if (key === 'emirate') current.emirate = undefined
-    if (key === 'customer' || key === 'phone') {
+    if (key === 'customer' || key === 'phone' || key === 'email' || key === 'billing') {
       current.customerVerified = false
       current.customerId = undefined
+      current.customerNumber = undefined
     }
     if (key === 'driver') current.driverConfirmed = false
     if (key === 'vehicle') {
@@ -1052,13 +1134,23 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
 
               {showChatChoices &&
               nextMissing === 'customer' &&
-              (draft.customerId || (draft.createNewCustomer && draft.customerName && draft.customerPhone)) &&
+              (draft.customerId || (draft.createNewCustomer && draft.customerName && displayPhone(draft.customerPhone))) &&
               !draft.customerVerified ? (
                 <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
                   <p className="text-sm">
                     {customerVerification
-                      ? `${customerVerification.displayName} · ${customerVerification.phone ?? ''} · ${customerVerification.status}`
-                      : [draft.companyName, draft.customerName, draft.customerPhone].filter(Boolean).join(' · ')}
+                      ? [
+                          customerVerification.displayName,
+                          customerVerification.customerNumber,
+                          displayPhone(customerVerification.phone ?? undefined),
+                          customerVerification.email,
+                          customerVerification.status,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')
+                      : [draft.companyName, draft.customerName, draft.customerNumber, displayPhone(draft.customerPhone)]
+                          .filter(Boolean)
+                          .join(' · ')}
                   </p>
                   <Button type="button" size="sm" disabled={busy} onClick={() => void confirmCustomer()}>
                     {t('contracts.aiAssistant.confirmCustomer')}
@@ -1069,6 +1161,13 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
               {showChatChoices && nextMissing === 'vehicle' && !draft.createNewVehicle ? (
                 <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
                   <p className="text-muted text-xs font-medium">{t('contracts.aiAssistant.vehicleMatches')}</p>
+                  {draft.vehicleId && draft.vehicleVerified !== true ? (
+                    <p className="text-sm">
+                      {t('contracts.aiAssistant.vehicleUnavailable', {
+                        vehicle: [draft.vehiclePlate, draft.vehicleName].filter(Boolean).join(' · ') || draft.vehicleId,
+                      })}
+                    </p>
+                  ) : null}
                   <div className="flex flex-wrap gap-1.5">
                     {suggestions.vehicles.map((item) => (
                       <ChoiceChip
@@ -1092,18 +1191,22 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
               {showChatChoices && nextMissing === 'driver' ? (
                 <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
                   <p className="text-muted text-xs font-medium">{t('contracts.aiAssistant.fields.driver')}</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    <ChoiceChip
-                      label={t('contracts.aiAssistant.hirerIsDriver')}
-                      disabled={busy}
-                      onClick={() => void chooseDriver(true)}
-                    />
-                    <ChoiceChip
-                      label={t('contracts.aiAssistant.otherDriver')}
-                      disabled={busy}
-                      onClick={() => void chooseDriver(false)}
-                    />
-                  </div>
+                  {draft.hirerActingAsDriver === false ? (
+                    <p className="text-sm">{t('contracts.aiAssistant.driverNameHint')}</p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      <ChoiceChip
+                        label={t('contracts.aiAssistant.hirerIsDriver')}
+                        disabled={busy}
+                        onClick={() => void chooseDriver(true)}
+                      />
+                      <ChoiceChip
+                        label={t('contracts.aiAssistant.otherDriver')}
+                        disabled={busy}
+                        onClick={() => void chooseDriver(false)}
+                      />
+                    </div>
+                  )}
                 </div>
               ) : null}
 
@@ -1321,12 +1424,17 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
             {readyToCreate ? (
               <div className="border-line grid gap-1 rounded-xl border p-3 text-sm">
                 <p className="text-xs font-semibold tracking-wide uppercase">{t('contracts.aiAssistant.reviewTitle')}</p>
-                <p>{draft.customerName}</p>
+                <p>
+                  {[draft.customerName, draft.customerNumber, displayPhone(draft.customerPhone), draft.customerEmail]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+                {draft.billingAddress ? <p>{draft.billingAddress}</p> : null}
                 <p>{draft.driverName}</p>
                 <p>{[draft.vehiclePlate, draft.vehicleName].filter(Boolean).join(' · ')}</p>
                 <p>
-                  {draft.startsAt ? formatDateTime(draft.startsAt, locale) : ''} →{' '}
-                  {draft.endsAt ? formatDateTime(draft.endsAt, locale) : ''}
+                  {formatAssistantInstant(draft.startsAt, locale)} →{' '}
+                  {formatAssistantInstant(draft.endsAt, locale)}
                 </p>
                 <p>
                   {draft.dailyRate} · {draft.rentalPeriod}

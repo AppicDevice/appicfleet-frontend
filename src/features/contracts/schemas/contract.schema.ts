@@ -33,6 +33,7 @@ const chargeSchema = z.object({
   unitAmount: z.string(),
   quantityDays: z.number(),
   totalAmount: z.string(),
+  taxAmount: z.string().optional(),
   rateType: z.string(),
   periodStart: z.string().optional(),
   periodEnd: z.string().optional(),
@@ -171,9 +172,64 @@ const assignmentSchema = z.object({
   fuelIn: z.number().optional(),
   damageNotes: z.string().optional(),
   inspectionNotes: z.string().optional(),
+  condition: z.string().optional(),
+  handoverAt: z.string().optional(),
+  returnAt: z.string().optional(),
+  dailyRate: z.string().optional(),
+  rateAmount: z.string().optional(),
+  ratePeriod: z.string().optional(),
+  rentalPeriod: z.string().optional(),
+  rentalAmount: z.string().optional(),
+  currency: z.string().optional(),
+  replacementId: z.string().optional(),
 })
 
+export const contractFinancialsSchema = z.object({
+  originalContractAmount: z.string(),
+  originalVatAmount: z.string(),
+  additionalRentalCharges: z.string(),
+  replacementRentalAdjustments: z.string(),
+  extensionRentalCharges: z.string(),
+  creditNotes: z.string(),
+  debitNotes: z.string(),
+  postedInvoiceTotals: z.string(),
+  pendingAdjustments: z.string(),
+  outstandingBalance: z.string(),
+  contractNet: z.string(),
+  contractVat: z.string(),
+  contractGrandTotal: z.string(),
+  paidAmount: z.string(),
+  draftInvoiceTotals: z.string().optional(),
+  draftCreditNotes: z.string().optional(),
+  draftDebitNotes: z.string().optional(),
+  pendingChargeTotals: z.string().optional(),
+  reconciliation: z
+    .object({
+      totalInvoiced: z.string(),
+      outstandingBalance: z.string(),
+      paymentsReceived: z.string(),
+      postedCreditNotes: z.string(),
+      postedDebitNotes: z.string(),
+      journalsBalanced: z.boolean(),
+      invoicesMatchJournals: z.boolean(),
+      outstandingMatchesPosted: z.boolean(),
+      mismatches: z.array(
+        z.object({
+          code: z.string(),
+          documentId: z.string().optional(),
+          documentNumber: z.string().optional(),
+          expected: z.string(),
+          actual: z.string(),
+        }),
+      ),
+      historicalInvoicesUnchanged: z.literal(true),
+    })
+    .optional(),
+})
+export type ContractFinancials = z.infer<typeof contractFinancialsSchema>
+
 export const contractDetailSchema = contractSchema.extend({
+  financials: contractFinancialsSchema.optional(),
   documents: z.array(contractDocumentSchema).default([]),
   damages: z.array(contractDamageSchema).default([]),
   agreementHistory: z.array(agreementHistorySchema).default([]),

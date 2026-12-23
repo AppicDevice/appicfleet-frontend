@@ -149,7 +149,8 @@ export function FleetCalendarPage() {
   )
 
   const [branchId, setBranchId] = useState('')
-  const timeZone = browserTimeZone()
+  const [calendarTimeZone, setCalendarTimeZone] = useState('Asia/Dubai')
+  const timeZone = calendarTimeZone || browserTimeZone()
   const [anchor, setAnchor] = useState(() => startOfZonedDay(new Date(), timeZone))
   const [mode, setMode] = useState<RangeMode>('month')
   const [selectedDay, setSelectedDay] = useState(() => startOfZonedDay(new Date(), timeZone))
@@ -208,6 +209,10 @@ export function FleetCalendarPage() {
   )
 
   const events = calendarQuery.data?.events ?? []
+  useEffect(() => {
+    const next = calendarQuery.data?.timezone?.trim()
+    if (next) setCalendarTimeZone(next)
+  }, [calendarQuery.data?.timezone])
 
   const timelineVehicles = useMemo(() => {
     const fromList = (vehiclesQuery.data?.items ?? []).map((item) => ({

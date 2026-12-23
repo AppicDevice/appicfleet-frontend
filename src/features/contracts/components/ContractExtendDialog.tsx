@@ -34,6 +34,7 @@ type Props = {
     unitAmount: string
     addVat?: boolean
     amountContainsVat?: boolean
+    idempotencyKey: string
   }) => void
 }
 
@@ -77,7 +78,8 @@ export function ContractExtendDialog({
   const { t } = useTranslation()
   const formOptions = getContractFormOptions(t)
   const currency = String(contract.currency || 'AED')
-  const currentEndsAt = contract.endsAt
+  const [currentEndsAt, setCurrentEndsAt] = useState(contract.endsAt)
+  const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID())
   const contractAddons = useContractAddons({
     open,
     organizationId: contract.organizationId,
@@ -92,13 +94,17 @@ export function ContractExtendDialog({
 
   useEffect(() => {
     if (!open) return
-    setNewEndLocal(toLocalInput(currentEndsAt, timeZone))
+    setCurrentEndsAt(contract.endsAt)
+    setIdempotencyKey(crypto.randomUUID())
+    setNewEndLocal(toLocalInput(contract.endsAt, timeZone))
     setRentalPeriod(resolvePeriod(contract.details))
     setUnitAmount('')
     setAddVat(detailFlag(contract.details, 'addVat'))
     setAmountContainsVat(detailFlag(contract.details, 'amountContainsVat'))
     setFormError(undefined)
-  }, [open, currentEndsAt, timeZone, contract.details])
+    // Freeze the extension window and retry key for this dialog session.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
 
   const preview = useMemo(() => {
     const ends = parseLocalInput(newEndLocal, timeZone)
@@ -171,6 +177,7 @@ export function ContractExtendDialog({
       unitAmount: money(preview.rate),
       addVat,
       amountContainsVat,
+      idempotencyKey,
     })
   }
 
@@ -305,6 +312,7 @@ export function ContractExtendDialog({
           )}
         </div>
 
+        {loading ? <Alert tone="info">{t('contracts.actions.processing')}</Alert> : null}
         {formError ? <Alert tone="danger">{formError}</Alert> : null}
 
         <div className="flex flex-wrap justify-end gap-2">

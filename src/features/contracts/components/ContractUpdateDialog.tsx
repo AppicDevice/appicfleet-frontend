@@ -71,9 +71,27 @@ function toDateTimeLocal(value?: string | Date | null): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
+function currentAssignmentKmOut(contract: ContractDetail): number | undefined {
+  const liveAssignment = [...contract.assignments]
+    .reverse()
+    .find((assignment) => assignment.status === 'active' && assignment.assignmentType !== 'hold')
+  const originalAssignment = [...contract.assignments]
+    .filter((assignment) => assignment.assignmentType !== 'hold')
+    .sort((left, right) => Date.parse(left.startsAt) - Date.parse(right.startsAt))[0]
+  return (
+    liveAssignment?.kmOut ??
+    (liveAssignment?.id === originalAssignment?.id
+      ? (contract.handover?.mileageKm ?? originalAssignment?.kmOut)
+      : undefined)
+  )
+}
+
 function buildInitial(contract: ContractDetail, recordedBy: string): ClosingForm {
   const details = (contract.details ?? {}) as Record<string, unknown>
-  const kmOut = contract.handover?.mileageKm
+  const liveAssignment = [...contract.assignments]
+    .reverse()
+    .find((assignment) => assignment.status === 'active' && assignment.assignmentType !== 'hold')
+  const kmOut = currentAssignmentKmOut(contract)
   const defaultKmIn =
     detailText(details, 'kmIn') ||
     (contract.vehicleReturn?.mileageKm != null ? String(contract.vehicleReturn.mileageKm) : '') ||
@@ -119,9 +137,11 @@ function buildInitial(contract: ContractDetail, recordedBy: string): ClosingForm
       detailText(details, 'closingFuelPercent') ||
       (contract.vehicleReturn?.fuelPercent != null
         ? String(contract.vehicleReturn.fuelPercent)
-        : contract.handover?.fuelPercent != null
-          ? String(contract.handover.fuelPercent)
-          : '50'),
+        : liveAssignment?.fuelOut != null
+          ? String(liveAssignment.fuelOut)
+          : contract.handover?.fuelPercent != null
+            ? String(contract.handover.fuelPercent)
+            : '50'),
     recoverVehicle: contract.vehicleReturn ? false : details.recoverVehicle !== false,
   }
 }
@@ -164,6 +184,7 @@ export function ContractUpdateDialog({ open, contract, onClose }: Props) {
   const saving = updateState.isLoading || actionState.isLoading
   const currency = detailText(contract.details as Record<string, unknown>, 'currency') || 'AED'
   const details = (contract.details ?? {}) as Record<string, unknown>
+  const kmOut = currentAssignmentKmOut(contract)
 
   const baseRental = detailText(details, 'netAmount') || detailText(details, 'grandTotal') || '0.00'
   const taxVat = detailText(details, 'vatAmount') || '0.00'
@@ -221,7 +242,7 @@ export function ContractUpdateDialog({ open, contract, onClose }: Props) {
       setError(t('contracts.updateContract.invalidFuel'))
       return
     }
-    if (contract.handover && form.kmIn.trim() && kmIn < contract.handover.mileageKm) {
+    if (kmOut != null && form.kmIn.trim() && kmIn < kmOut) {
       setError(t('contracts.updateContract.kmInBeforeOut'))
       return
     }
@@ -283,7 +304,7 @@ export function ContractUpdateDialog({ open, contract, onClose }: Props) {
       if (canClose && !contract.vehicleReturn) {
         const mileageKm = form.kmIn.trim()
           ? kmIn
-          : (contract.handover?.mileageKm ?? 0)
+          : (kmOut ?? 0)
         await runAction({
           id: contract.id,
           action: '/return',
@@ -341,8 +362,8 @@ export function ContractUpdateDialog({ open, contract, onClose }: Props) {
               numeric="integer"
               dir="ltr"
               hint={
-                contract.handover
-                  ? t('contracts.updateContract.kmOutHint', { km: String(contract.handover.mileageKm) })
+                kmOut != null
+                  ? t('contracts.updateContract.kmOutHint', { km: String(kmOut) })
                   : undefined
               }
             />

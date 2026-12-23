@@ -64,6 +64,8 @@ export function ContractDetailsPage() {
   const roles = useAppSelector((state) => state.auth.user?.roles)
   const options = useContractOptions()
   const query = useGetContractQuery(contractId, { skip: !contractId })
+  const [amendEffectiveAt, setAmendEffectiveAt] = useState(() => new Date().toISOString())
+  const [amendIdempotencyKey, setAmendIdempotencyKey] = useState(() => crypto.randomUUID())
   const canViewInvoice =
     can(PERMISSIONS.invoiceView) || hasAnyRole(roles, financeDirectoryRoles) || hasAnyRole(roles, contractDirectoryRoles)
   const invoicesQuery = useGetInvoicesQuery(
@@ -108,11 +110,37 @@ export function ContractDetailsPage() {
 
   async function run(action: string, body?: unknown) {
     setError(undefined)
+    const longRunning =
+      action === '/extend' || action === '/replace-vehicle' || action === '/amend-pricing'
     try {
       await act({ id: contractId, action, body }).unwrap()
       setDialog(null)
     } catch (caught) {
-      setError(normalizeApiError(caught).message)
+      const normalized = normalizeApiError(caught)
+      const processingConflict =
+        normalized.status === 409 && /already being processed/i.test(normalized.message)
+      if (longRunning && (normalized.status === 'TIMEOUT' || processingConflict)) {
+        setError('errors.timeoutProcessing')
+        try {
+          await act({ id: contractId, action, body }).unwrap()
+          setError(undefined)
+          setDialog(null)
+          return
+        } catch (retryCaught) {
+          const retry = normalizeApiError(retryCaught)
+          await query.refetch()
+          if (
+            retry.status === 'TIMEOUT' ||
+            (retry.status === 409 && /already being processed/i.test(retry.message))
+          ) {
+            setError('errors.timeoutProcessing')
+            return
+          }
+          setError(retry.message)
+          return
+        }
+      }
+      setError(normalized.message)
     }
   }
 
@@ -186,6 +214,29 @@ export function ContractDetailsPage() {
         const liveCustody = [...contract.assignments]
           .reverse()
           .find((assignment) => assignment.status === 'active' && assignment.assignmentType !== 'hold')
+        const originalAssignment = [...contract.assignments]
+          .filter((assignment) => assignment.assignmentType !== 'hold')
+          .sort((left, right) => Date.parse(left.startsAt) - Date.parse(right.startsAt))[0]
+        const detailsRecord = (contract.details ?? {}) as Record<string, unknown>
+        const parseReading = (value: unknown) => {
+          if (typeof value === 'number' && Number.isFinite(value)) return value
+          if (typeof value !== 'string' || !value.trim()) return Number.NaN
+          const parsed = Number(value)
+          return Number.isFinite(parsed) ? parsed : Number.NaN
+        }
+        const originalKmOut =
+          originalAssignment?.kmOut ??
+          contract.handover?.mileageKm ??
+          parseReading(detailsRecord.mileage ?? detailsRecord.kmOut)
+        const originalFuelOut =
+          originalAssignment?.fuelOut ??
+          contract.handover?.fuelPercent ??
+          parseReading(detailsRecord.fuel ?? detailsRecord.fuelPercent)
+        const originalCondition =
+          originalAssignment?.condition ??
+          contract.handover?.condition ??
+          (typeof detailsRecord.vehicleCondition === 'string' ? detailsRecord.vehicleCondition : undefined)
+        const originalHandoverNotes = originalAssignment?.inspectionNotes ?? contract.handover?.notes
         const openTemporary = [...contract.replacements]
           .reverse()
           .find((event) => event.replacementKind === 'temporary' && event.status !== 'restored')
@@ -279,7 +330,15 @@ export function ContractDetailsPage() {
                       </Button>
                     ) : null}
                     {contract.status === 'active' && can(PERMISSIONS.contractAmendPricing) ? (
-                      <Button type="button" variant="secondary" onClick={() => setDialog('amend')}>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => {
+                          setAmendEffectiveAt(new Date().toISOString())
+                          setAmendIdempotencyKey(crypto.randomUUID())
+                          setDialog('amend')
+                        }}
+                      >
                         {t('contracts.actions.amend')}
                       </Button>
                     ) : null}
@@ -389,7 +448,10 @@ export function ContractDetailsPage() {
             }
           />
           {isTrashed ? <Alert tone="warning">{t('contracts.trash.banner')}</Alert> : null}
-          {error ? <Alert tone="danger">{tm(error)}</Alert> : null}
+          {state.isLoading ? <Alert tone="info">{t('contracts.actions.processing')}</Alert> : null}
+          {error ? (
+            <Alert tone={error === 'errors.timeoutProcessing' ? 'warning' : 'danger'}>{tm(error)}</Alert>
+          ) : null}
           {isLpoFormContractType(contract.type) ? <ContractLpoSummary details={contract.details} /> : null}
           {isNrcFormContractType(contract.type) ? <ContractNrcSummary details={contract.details} /> : null}
           <section className="border-line bg-surface shadow-card grid gap-5 rounded-2xl border p-5 sm:p-6">
@@ -441,14 +503,6 @@ export function ContractDetailsPage() {
                     displayDetail(contract.details?.staffDriver)}
                 </Item>
               ) : null}
-              {contract.details?.grandTotal ? (
-                <Item label={t('contracts.form.total')}>
-                  <span dir="ltr">
-                    {displayDetail(contract.details.grandTotal)}
-                    {contract.details.currency ? ` ${displayDetail(contract.details.currency)}` : ''}
-                  </span>
-                </Item>
-              ) : null}
               {contract.details?.replacementChargeAmount &&
               String(contract.details.replacementChargeAmount) !== '0.00' ? (
                 <Item label={t('contracts.form.replacementCharge')}>
@@ -458,11 +512,84 @@ export function ContractDetailsPage() {
                   </span>
                 </Item>
               ) : null}
+              {contract.financials?.contractGrandTotal || contract.details?.grandTotal ? (
+                <Item label={t('contracts.form.total')}>
+                  <span dir="ltr">
+                    {displayDetail(contract.financials?.contractGrandTotal ?? contract.details?.grandTotal)}
+                    {contract.details?.currency ? ` ${displayDetail(contract.details.currency)}` : ''}
+                  </span>
+                </Item>
+              ) : null}
+              {contract.financials ? (
+                <Item label={t('contracts.financials.outstanding')}>
+                  <span dir="ltr">
+                    {contract.financials.outstandingBalance}
+                    {contract.details?.currency ? ` ${displayDetail(contract.details.currency)}` : ''}
+                  </span>
+                </Item>
+              ) : null}
               {contract.lenderName ? <Item label={t('contracts.form.lender')}>{contract.lenderName}</Item> : null}
               {contract.companyName ? <Item label={t('contracts.form.company')}>{contract.companyName}</Item> : null}
               {contract.notes ? <Item label={t('contracts.form.notes')}>{contract.notes}</Item> : null}
             </dl>
           </section>
+
+          {contract.financials ? (
+            <Section title={t('contracts.sections.financials')}>
+              <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <Item label={t('contracts.financials.originalAmount')}>
+                  <span dir="ltr">{contract.financials.originalContractAmount}</span>
+                </Item>
+                <Item label={t('contracts.financials.originalVat')}>
+                  <span dir="ltr">{contract.financials.originalVatAmount}</span>
+                </Item>
+                <Item label={t('contracts.financials.additional')}>
+                  <span dir="ltr">{contract.financials.additionalRentalCharges}</span>
+                </Item>
+                <Item label={t('contracts.financials.replacement')}>
+                  <span dir="ltr">{contract.financials.replacementRentalAdjustments}</span>
+                </Item>
+                <Item label={t('contracts.financials.extension')}>
+                  <span dir="ltr">{contract.financials.extensionRentalCharges}</span>
+                </Item>
+                <Item label={t('contracts.financials.creditNotes')}>
+                  <span dir="ltr">{contract.financials.creditNotes}</span>
+                </Item>
+                <Item label={t('contracts.financials.debitNotes')}>
+                  <span dir="ltr">{contract.financials.debitNotes}</span>
+                </Item>
+                <Item label={t('contracts.financials.postedInvoices')}>
+                  <span dir="ltr">{contract.financials.postedInvoiceTotals}</span>
+                </Item>
+                <Item label={t('contracts.financials.pending')}>
+                  <span dir="ltr">{contract.financials.pendingAdjustments}</span>
+                </Item>
+                <Item label={t('contracts.financials.vat')}>
+                  <span dir="ltr">{contract.financials.contractVat}</span>
+                </Item>
+                <Item label={t('contracts.financials.contractTotal')}>
+                  <span dir="ltr">{contract.financials.contractGrandTotal}</span>
+                </Item>
+                <Item label={t('contracts.financials.paid')}>
+                  <span dir="ltr">{contract.financials.paidAmount}</span>
+                </Item>
+                <Item label={t('contracts.financials.outstanding')}>
+                  <span dir="ltr">{contract.financials.outstandingBalance}</span>
+                </Item>
+              </dl>
+              {contract.financials.reconciliation ? (
+                <Alert
+                  tone={
+                    contract.financials.reconciliation.mismatches.length === 0 ? 'success' : 'warning'
+                  }
+                >
+                  {contract.financials.reconciliation.mismatches.length === 0
+                    ? t('contracts.financials.reconciled')
+                    : t('contracts.financials.mismatch')}
+                </Alert>
+              ) : null}
+            </Section>
+          ) : null}
 
           <Section title={t('contracts.sections.assignments')}>
             <ul className="grid gap-2">
@@ -494,15 +621,25 @@ export function ContractDetailsPage() {
                     </span>
                     <span className="ms-2">{assignment.assignmentType ?? t('contracts.assignmentHistory.contract')}</span>
                     <span className="ms-2">{assignment.status}</span>
-                    {assignment.kmOut != null || assignment.kmIn != null ? (
+                    {assignment.kmOut != null || assignment.kmIn != null || assignment.id === originalAssignment?.id ? (
                       <span className="text-muted ms-2" dir="ltr">
-                        {t('contracts.assignmentHistory.km')}: {assignment.kmOut ?? '—'} / {assignment.kmIn ?? '—'}
+                        {t('contracts.assignmentHistory.km')}:{' '}
+                        {assignment.kmOut ?? (assignment.id === originalAssignment?.id && Number.isFinite(originalKmOut) ? originalKmOut : '—')} / {assignment.kmIn ?? '—'}
                       </span>
                     ) : null}
-                    {assignment.fuelOut != null || assignment.fuelIn != null ? (
+                    {assignment.fuelOut != null || assignment.fuelIn != null || assignment.id === originalAssignment?.id ? (
                       <span className="text-muted ms-2" dir="ltr">
-                        {t('contracts.assignmentHistory.fuel')}: {assignment.fuelOut ?? '—'} / {assignment.fuelIn ?? '—'}
+                        {t('contracts.assignmentHistory.fuel')}:{' '}
+                        {assignment.fuelOut ?? (assignment.id === originalAssignment?.id && Number.isFinite(originalFuelOut) ? originalFuelOut : '—')} / {assignment.fuelIn ?? '—'}
                       </span>
+                    ) : null}
+                    {assignment.condition || (assignment.id === originalAssignment?.id && originalCondition) ? (
+                      <p className="text-muted mt-1">
+                        {t('contracts.assignmentHistory.condition')}: {assignment.condition ?? originalCondition}
+                      </p>
+                    ) : null}
+                    {assignment.inspectionNotes || (assignment.id === originalAssignment?.id && originalHandoverNotes) ? (
+                      <p className="text-muted mt-1">{assignment.inspectionNotes ?? originalHandoverNotes}</p>
                     ) : null}
                     {assignment.damageNotes ? (
                       <p className="text-muted mt-1">{assignment.damageNotes}</p>
@@ -693,7 +830,16 @@ export function ContractDetailsPage() {
             </div>
           </Section>
           <Section title={t('contracts.sections.handover')}>
-            {contract.handover ? <p className="text-sm" dir="ltr">{contract.handover.mileageKm} km · {contract.handover.fuelPercent}% · {contract.handover.condition}</p> : <p className="text-muted text-sm">{t('common.notSet')}</p>}
+            {Number.isFinite(originalKmOut) || Number.isFinite(originalFuelOut) || originalCondition ? (
+              <p className="text-sm" dir="ltr">
+                {Number.isFinite(originalKmOut) ? `${originalKmOut} km` : '—'} ·{' '}
+                {Number.isFinite(originalFuelOut) ? `${originalFuelOut}%` : '—'}
+                {originalCondition ? ` · ${originalCondition}` : ''}
+                {originalHandoverNotes ? ` · ${originalHandoverNotes}` : ''}
+              </p>
+            ) : (
+              <p className="text-muted text-sm">{t('common.notSet')}</p>
+            )}
             {contract.vehicleReturn ? <p className="text-sm" dir="ltr">{t('contracts.sections.return')}: {contract.vehicleReturn.mileageKm} km · {contract.vehicleReturn.condition}</p> : null}
           </Section>
           <Section title={t('contracts.sections.closure')}>
@@ -844,8 +990,16 @@ export function ContractDetailsPage() {
             currentVehicleId={contract.currentVehicleId}
             currentPlate={contract.currentPlate}
             currentVehicleName={contract.currentVehicleName}
-            handoverMileageKm={liveCustody?.kmOut ?? contract.handover?.mileageKm}
-            handoverFuelPercent={liveCustody?.fuelOut ?? contract.handover?.fuelPercent}
+            handoverMileageKm={
+              liveCustody?.kmOut ??
+              (liveCustody?.id === originalAssignment?.id && Number.isFinite(originalKmOut) ? originalKmOut : undefined) ??
+              contract.handover?.mileageKm
+            }
+            handoverFuelPercent={
+              liveCustody?.fuelOut ??
+              (liveCustody?.id === originalAssignment?.id && Number.isFinite(originalFuelOut) ? originalFuelOut : undefined) ??
+              contract.handover?.fuelPercent
+            }
             currency={String(contract.currency || 'AED')}
             contractNumber={contract.contractNumber}
             contractStartsAt={contract.startsAt}
@@ -857,8 +1011,12 @@ export function ContractDetailsPage() {
               const open = liveCustody
               const start = open ? new Date(open.startsAt).getTime() : Date.now()
               const end = open ? new Date(open.endsAt).getTime() : Date.now() + 3_600_000
+              const requested = Date.parse(body.occurredAt)
               const occurredAt = new Date(
-                Math.min(end - 60_000, Math.max(start + 60_000, Date.now())),
+                Math.min(
+                  end - 60_000,
+                  Math.max(start + 60_000, Number.isFinite(requested) ? requested : Date.now()),
+                ),
               ).toISOString()
               void run('/replace-vehicle', { ...body, occurredAt })
             }}
@@ -909,7 +1067,8 @@ export function ContractDetailsPage() {
                   void run('/amend-pricing', {
                     unitAmount: extra,
                     reason,
-                    effectiveAt: new Date().toISOString(),
+                    effectiveAt: amendEffectiveAt,
+                    idempotencyKey: amendIdempotencyKey,
                   })
                 }
                 if (dialog === 'terms') void run('/terms', { content: extra })

@@ -35,6 +35,13 @@ export const fleetCalendarEventSchema = z.object({
   totalAmount: z.string().optional(),
   currency: z.string().optional(),
   assignmentType: z.string().optional(),
+  assignmentStatus: z.string().optional(),
+  assignmentId: z.string().optional(),
+  replacementId: z.string().optional(),
+  kmOut: z.number().optional(),
+  kmIn: z.number().optional(),
+  fuelOut: z.number().optional(),
+  fuelIn: z.number().optional(),
   overdue: z.boolean().optional(),
   title: z.string(),
 })

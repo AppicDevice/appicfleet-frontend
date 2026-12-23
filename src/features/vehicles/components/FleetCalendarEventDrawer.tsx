@@ -111,9 +111,11 @@ export function FleetCalendarEventDrawer({
             <Row
               label={t('vehicles.calendar.details.status')}
               value={
-                event.contractStatus
-                  ? event.contractStatus.replaceAll('_', ' ')
-                  : statusLabel
+                event.assignmentStatus
+                  ? event.assignmentStatus.replaceAll('_', ' ')
+                  : event.contractStatus
+                    ? event.contractStatus.replaceAll('_', ' ')
+                    : statusLabel
               }
             />
             <Row
@@ -162,6 +164,20 @@ export function FleetCalendarEventDrawer({
             />
             <Row label={t(`vehicles.calendar.details.${periodKey}`)} value={rate} />
             <Row label={t('vehicles.calendar.details.total')} value={total} mono />
+            {event.kmOut != null || event.kmIn != null ? (
+              <Row
+                label={t('vehicles.calendar.details.km')}
+                value={`${event.kmOut ?? '—'} / ${event.kmIn ?? '—'}`}
+                mono
+              />
+            ) : null}
+            {event.fuelOut != null || event.fuelIn != null ? (
+              <Row
+                label={t('vehicles.calendar.details.fuel')}
+                value={`${event.fuelOut ?? '—'} / ${event.fuelIn ?? '—'}`}
+                mono
+              />
+            ) : null}
           </dl>
         </section>
 

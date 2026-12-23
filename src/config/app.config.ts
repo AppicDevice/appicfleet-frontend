@@ -145,6 +145,8 @@ export const appConfig = {
   apiTimeoutMs: 20_000,
   /** Contract create activates, invoices, and posts journals before the response. */
   contractCreateTimeoutMs: 90_000,
+  /** Extend / replace / amend invoice, post journals, and generate PDFs before returning. */
+  contractAmendmentTimeoutMs: 90_000,
   /** Licence OCR is capped at two Tesseract passes; keep headroom under one minute. */
   ocrTimeoutMs: 90_000,
   accessTokenRefreshSkewMs: 30_000,
