@@ -446,6 +446,12 @@ const ChargeImportPage = lazy(() =>
     default: module.ChargeImportPage,
   })),
 )
+const SalikPage = lazy(() =>
+  import('@/features/integrations/pages/SalikPage').then((module) => ({ default: module.SalikPage })),
+)
+const RtaPage = lazy(() =>
+  import('@/features/integrations/pages/RtaPage').then((module) => ({ default: module.RtaPage })),
+)
 const ChargeImportDetailsPage = lazy(() =>
   import('@/features/charges/pages/ChargeImportDetailsPage').then((module) => ({
     default: module.ChargeImportDetailsPage,
@@ -1350,6 +1356,12 @@ export function AppRoutes() {
             <Route element={<PermissionRoute allow={fineImportPermissions} roles={chargesDirectoryRoles} />}>
               <Route path="charge-imports" element={<ChargeImportPage />} />
               <Route path="charge-imports/:importId" element={<ChargeImportDetailsPage />} />
+            </Route>
+            <Route element={<PermissionRoute allow={tollPermissions} roles={chargesDirectoryRoles} />}>
+              <Route path="salik" element={<SalikPage />} />
+            </Route>
+            <Route element={<PermissionRoute allow={finePermissions} roles={chargesDirectoryRoles} />}>
+              <Route path="rta" element={<RtaPage />} />
             </Route>
             <Route element={<PermissionRoute allow={disputePermissions} roles={chargesDirectoryRoles} />}>
               <Route path="charge-disputes" element={<DisputesPage />} />

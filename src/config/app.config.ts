@@ -55,6 +55,8 @@ export const appConfig = {
     chargeImports: '/charge-imports',
     chargeRecovery: '/charge-recovery',
     chargeDisputes: '/charge-disputes',
+    salik: '/salik',
+    rta: '/rta',
     banking: '/banking',
     accounting: '/accounting',
     accountingArchitecture: '/accounting/architecture',
