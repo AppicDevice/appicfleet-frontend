@@ -6185,7 +6185,7 @@ export const ar: MessageTree = {
   integrations: {
     loadError: 'تعذر تحميل بيانات سالك أو هيئة الطرق.',
     ingestTitle: 'واجهة الاستقبال',
-    ingestHint: 'أرسل JSON إلى',
+    ingestHint: 'أرسل JSON مع organizationId إلى',
     issueKey: 'إنشاء مفتاح API',
     rotateKey: 'تدوير مفتاح API',
     keyPrefix: 'المفتاح الحالي',

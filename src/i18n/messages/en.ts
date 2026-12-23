@@ -6189,7 +6189,7 @@ export const en = {
   integrations: {
     loadError: 'Unable to load Salik or RTA data.',
     ingestTitle: 'Ingest API',
-    ingestHint: 'POST JSON to',
+    ingestHint: 'POST JSON with organizationId to',
     issueKey: 'Generate API key',
     rotateKey: 'Rotate API key',
     keyPrefix: 'Current key',
