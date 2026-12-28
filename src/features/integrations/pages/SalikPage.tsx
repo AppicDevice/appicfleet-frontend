@@ -29,7 +29,7 @@ export function SalikPage() {
 
   const historyColumns: DataTableColumn<SalikSnapshot>[] = [
     { id: 'account', header: t('integrations.salik.accountName'), cell: (row) => row.account_name },
-    { id: 'client', header: t('integrations.clientId'), cell: (row) => <span dir="ltr">{row.client_id}</span> },
+    { id: 'organization', header: t('integrations.organizationId'), cell: (row) => <span dir="ltr">{row.organizationId}</span> },
     { id: 'balance', header: t('integrations.salik.balance'), cell: (row) => <span dir="ltr">{row.available_balance}</span> },
     { id: 'updated', header: t('integrations.salik.lastUpdated'), cell: (row) => <span dir="ltr">{row.last_updated}</span> },
     { id: 'saved', header: t('integrations.savedAt'), cell: (row) => <span dir="ltr">{row.created_at}</span> },
@@ -54,7 +54,7 @@ export function SalikPage() {
               <section className="grid gap-3">
                 <div className="grid gap-3 md:grid-cols-4">
                   <Summary label={t('integrations.salik.accountName')} value={selected.account_name} />
-                  <Summary label={t('integrations.clientId')} value={selected.client_id} />
+                  <Summary label={t('integrations.organizationId')} value={selected.organizationId} />
                   <Summary label={t('integrations.salik.balance')} value={selected.available_balance} />
                   <Summary label={t('integrations.salik.pendingParking')} value={selected.parking_pending_amount} />
                 </div>

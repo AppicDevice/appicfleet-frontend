@@ -6190,7 +6190,7 @@ export const ar: MessageTree = {
     rotateKey: 'تدوير مفتاح API',
     keyPrefix: 'المفتاح الحالي',
     copyKey: 'انسخ هذا المفتاح الآن؛ يظهر مرة واحدة',
-    clientId: 'معرف العميل',
+    organizationId: 'معرف المؤسسة',
     history: 'السجل',
     savedAt: 'وقت الحفظ',
     salik: {

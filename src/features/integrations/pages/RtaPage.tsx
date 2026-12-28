@@ -28,7 +28,7 @@ export function RtaPage() {
   }, [query.data, selectedId])
 
   const historyColumns: DataTableColumn<RtaSnapshot>[] = [
-    { id: 'client', header: t('integrations.clientId'), cell: (row) => <span dir="ltr">{row.client_id}</span> },
+    { id: 'organization', header: t('integrations.organizationId'), cell: (row) => <span dir="ltr">{row.organizationId}</span> },
     { id: 'file', header: t('integrations.rta.trafficFile'), cell: (row) => <span dir="ltr">{row.traffic_file_no}</span> },
     { id: 'tickets', header: t('integrations.rta.totalTickets'), cell: (row) => String(row.total_tickets) },
     { id: 'amount', header: t('integrations.rta.totalAmount'), cell: (row) => <span dir="ltr">{row.total_amount}</span> },
@@ -67,7 +67,7 @@ export function RtaPage() {
             {selected ? (
               <section className="grid gap-3">
                 <div className="grid gap-3 md:grid-cols-4">
-                  <Summary label={t('integrations.clientId')} value={selected.client_id} />
+                  <Summary label={t('integrations.organizationId')} value={selected.organizationId} />
                   <Summary label={t('integrations.rta.trafficFile')} value={selected.traffic_file_no} />
                   <Summary label={t('integrations.rta.totalTickets')} value={String(selected.total_tickets)} />
                   <Summary label={t('integrations.rta.totalAmount')} value={selected.total_amount} />

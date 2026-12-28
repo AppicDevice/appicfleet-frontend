@@ -6194,7 +6194,7 @@ export const en = {
     rotateKey: 'Rotate API key',
     keyPrefix: 'Current key',
     copyKey: 'Copy this key now; it is shown once',
-    clientId: 'Client ID',
+    organizationId: 'Organization ID',
     history: 'History',
     savedAt: 'Saved at',
     salik: {
