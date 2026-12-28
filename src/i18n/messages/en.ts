@@ -6218,6 +6218,26 @@ export const en = {
       fines: 'Fines',
     },
   },
+  assistant: {
+    title: 'Fleet assistant',
+    subtitle: 'Ask about fleet, accounting, payroll, HR, tax, and issues',
+    open: 'Open fleet assistant',
+    close: 'Close fleet assistant',
+    welcome: 'Ask about live data in any module, or ask me to find issues and how to resolve them.',
+    placeholder: 'Ask about your fleet',
+    send: 'Send',
+    thinking: 'Looking up fleet data…',
+    loadError: 'Unable to reach the fleet assistant.',
+    notConfigured: 'The assistant is not configured. Set OPENAI_API_KEY on the API server.',
+    confirmTitle: 'Confirm this change',
+    confirm: 'Confirm',
+    confirmAction: 'Yes, apply the confirmed change.',
+    suggestIssues: 'What issues need attention right now?',
+    suggestOverdue: 'Which contracts are overdue?',
+    suggestFines: 'Show fines that still need review.',
+    suggestAccounting: 'Show the accounting overview and recent journals.',
+    suggestPayroll: 'What is the current payroll status?',
+  },
 } as const
 
 type Widen<T> = T extends string ? string : { [K in keyof T]: Widen<T[K]> }

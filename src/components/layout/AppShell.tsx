@@ -4,6 +4,7 @@ import { Sidebar } from '@/components/layout/Sidebar'
 import { TopBar } from '@/components/layout/TopBar'
 import { Alert } from '@/components/ui/Alert'
 import { appConfig } from '@/config/app.config'
+import { FleetAssistant } from '@/features/assistant/components/FleetAssistant'
 import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import { useTranslation } from '@/i18n'
 
@@ -49,6 +50,7 @@ export function AppShell() {
           </div>
         </main>
       </div>
+      <FleetAssistant />
     </div>
   )
 }

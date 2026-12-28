@@ -46,6 +46,7 @@ export const API_ENDPOINTS = {
   salik: '/salik',
   rta: '/rta',
   integrations: '/integrations',
+  assistant: '/assistant',
   accounting: '/accounting',
   banking: '/banking',
   tax: '/tax',
