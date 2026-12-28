@@ -26,7 +26,6 @@ import { applyApiFieldErrors } from '@/utils/forms'
 function toDefaults(addon?: Addon): AddonFormValues {
   return {
     organizationId: addon?.organizationId ?? '',
-    code: addon?.code ?? '',
     name: addon?.name ?? '',
     nameAr: addon?.nameAr ?? '',
     category: addon?.category ?? 'extra',
@@ -134,14 +133,6 @@ export function AddonFormDialog({
           />
         ) : null}
 
-        <Input
-          label={t('addons.form.code')}
-          {...form.register('code')}
-          error={form.formState.errors.code?.message}
-          disabled={isEdit}
-          dir="ltr"
-          required
-        />
         <Input
           label={t('addons.form.name')}
           {...form.register('name')}

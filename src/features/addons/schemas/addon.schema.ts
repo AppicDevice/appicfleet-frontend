@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessCodeSchema, entityNameSchema, entityStatusSchema, type EntityStatus } from '@/schemas/common.schema'
+import { entityNameSchema, entityStatusSchema, type EntityStatus } from '@/schemas/common.schema'
 import type { PageQuery } from '@/types/pagination'
 
 export const addonCategories = ['extra', 'protection'] as const
@@ -8,7 +8,6 @@ export const addonLiabilityKinds = ['none', 'waiver', 'security_deposit'] as con
 
 export const addonFormSchema = z.object({
   organizationId: z.string(),
-  code: businessCodeSchema,
   name: entityNameSchema,
   nameAr: z.string().trim().max(120, 'validation.tooLong'),
   category: z.enum(addonCategories),
@@ -58,7 +57,6 @@ export type AddonListQuery = PageQuery & {
 
 export type AddonCreateBody = {
   organizationId?: string
-  code: string
   name: string
   nameAr?: string
   category: (typeof addonCategories)[number]
@@ -121,7 +119,6 @@ export function toAddonCreateBody(values: AddonFormValues): AddonCreateBody {
   const monthlyFee = parseFee(values.monthlyFee)
   return {
     organizationId: values.organizationId || undefined,
-    code: values.code,
     name: values.name.trim(),
     nameAr: values.nameAr.trim() || undefined,
     category: values.category,
