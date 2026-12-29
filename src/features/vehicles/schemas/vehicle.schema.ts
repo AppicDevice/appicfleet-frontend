@@ -335,10 +335,54 @@ const requiredText = (max: number) =>
 
 const optionalText = (max: number) => z.string().trim().max(max, 'validation.tooLong')
 
+const COORDINATE_PATTERN = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/
+
+export function coordinateInRange(value: string, min: number, max: number): boolean {
+  const trimmed = value.trim()
+  if (!COORDINATE_PATTERN.test(trimmed)) return false
+  const amount = Number(trimmed)
+  return Number.isFinite(amount) && amount >= min && amount <= max
+}
+
+const optionalCoordinate = (min: number, max: number, message: string) =>
+  optionalText(24).refine((value) => value === '' || coordinateInRange(value, min, max), message)
+
+const requiredCoordinate = (min: number, max: number, message: string) =>
+  z
+    .string()
+    .trim()
+    .min(1, 'validation.required')
+    .max(24, 'validation.tooLong')
+    .refine((value) => coordinateInRange(value, min, max), message)
+
+/** Same latitude and longitude rules used by create, edit, and GPS update. */
+export const vehicleGpsSchema = z.object({
+  latitude: requiredCoordinate(-90, 90, 'vehicles.validation.latitudeRange'),
+  longitude: requiredCoordinate(-180, 180, 'vehicles.validation.longitudeRange'),
+})
+
 const optionalMoney = z
   .string()
   .trim()
   .refine((value) => value === '' || MONEY_PATTERN.test(value), 'vehicles.validation.moneyInvalid')
+
+const WHOLE_NUMBER = /^\d+$/
+
+function optionalWholeNumber(max: number, rangeMessage: string) {
+  return z
+    .string()
+    .trim()
+    .superRefine((value, ctx) => {
+      if (value === '') return
+      if (!WHOLE_NUMBER.test(value)) {
+        ctx.addIssue({ code: 'custom', message: 'vehicles.validation.wholeNumber' })
+        return
+      }
+      if (Number(value) > max) {
+        ctx.addIssue({ code: 'custom', message: rangeMessage })
+      }
+    })
+}
 
 const optionalCurrency = z
   .string()
@@ -358,10 +402,16 @@ function integerInRange(min: number, max: number, requiredKey = 'validation.requ
     .string()
     .trim()
     .min(1, requiredKey)
-    .refine(
-      (value) => /^\d+$/.test(value) && Number(value) >= min && Number(value) <= max,
-      'vehicles.validation.integerRange',
-    )
+    .superRefine((value, ctx) => {
+      if (!WHOLE_NUMBER.test(value)) {
+        ctx.addIssue({ code: 'custom', message: 'vehicles.validation.wholeNumber' })
+        return
+      }
+      const amount = Number(value)
+      if (amount < min || amount > max) {
+        ctx.addIssue({ code: 'custom', message: 'vehicles.validation.integerRange' })
+      }
+    })
 }
 
 /** Money is validated and sent as a decimal string; it is never converted to a number. */
@@ -396,13 +446,7 @@ const vehicleFormObjectSchema = z.object({
   fuelType: z.enum(vehicleFuelTypes),
   seatingCapacity: integerInRange(1, 60),
   engineNumber: optionalText(60),
-  mileageKm: z
-    .string()
-    .trim()
-    .refine(
-      (value) => value === '' || (/^\d+$/.test(value) && Number(value) <= 5_000_000),
-      'vehicles.validation.mileageRange',
-    ),
+  mileageKm: optionalWholeNumber(5_000_000, 'vehicles.validation.mileageRange'),
   notes: optionalText(2000),
   ownershipType: z.enum(ownershipTypes),
   investorName: optionalText(120),
@@ -438,10 +482,17 @@ const vehicleFormObjectSchema = z.object({
   numberOfInstallments: z
     .string()
     .trim()
-    .refine(
-      (value) => value === '' || (/^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 600),
-      'vehicles.validation.integerRange',
-    ),
+    .superRefine((value, ctx) => {
+      if (value === '') return
+      if (!WHOLE_NUMBER.test(value)) {
+        ctx.addIssue({ code: 'custom', message: 'vehicles.validation.wholeNumber' })
+        return
+      }
+      const amount = Number(value)
+      if (amount < 1 || amount > 600) {
+        ctx.addIssue({ code: 'custom', message: 'vehicles.validation.integerRange' })
+      }
+    }),
   repaymentSchedule: optionalText(500),
   outstandingBalance: optionalMoney,
   installmentPrincipal: optionalMoney,
@@ -453,10 +504,17 @@ const vehicleFormObjectSchema = z.object({
   usefulLifeMonths: z
     .string()
     .trim()
-    .refine(
-      (value) => value === '' || (/^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 600),
-      'vehicles.validation.integerRange',
-    ),
+    .superRefine((value, ctx) => {
+      if (value === '') return
+      if (!WHOLE_NUMBER.test(value)) {
+        ctx.addIssue({ code: 'custom', message: 'vehicles.validation.wholeNumber' })
+        return
+      }
+      const amount = Number(value)
+      if (amount < 1 || amount > 600) {
+        ctx.addIssue({ code: 'custom', message: 'vehicles.validation.integerRange' })
+      }
+    }),
   residualValue: optionalMoney,
   decliningRatePercent: optionalPercent,
   registrationExpiresOn: optionalExpiryDate,
@@ -465,18 +523,12 @@ const vehicleFormObjectSchema = z.object({
   chassisNumber: optionalText(60),
   salikTagNumber: optionalText(40),
   mulkiyaNumber: optionalText(60),
-  latitude: optionalText(24),
-  longitude: optionalText(24),
+  latitude: optionalCoordinate(-90, 90, 'vehicles.validation.latitudeRange'),
+  longitude: optionalCoordinate(-180, 180, 'vehicles.validation.longitudeRange'),
   dailyRent: optionalMoney,
   weeklyRent: optionalMoney,
   monthlyRent: optionalMoney,
-  dailyKmLimit: z
-    .string()
-    .trim()
-    .refine(
-      (value) => value === '' || (/^\d+$/.test(value) && Number(value) <= 10_000),
-      'vehicles.validation.integerRange',
-    ),
+  dailyKmLimit: optionalWholeNumber(10_000, 'vehicles.validation.integerRange'),
   vehicleCost: optionalMoney,
   purchasingDate: optionalDate,
   featureOnWebsite: z.boolean(),

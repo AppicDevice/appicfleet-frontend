@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, Download } from 'lucide-react'
 import '@/features/vehicles/styles/fleet-calendar.css'
 import { SearchField } from '@/components/common/SearchField'
+import { EmptyState } from '@/components/feedback/EmptyState'
 import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
@@ -44,6 +45,7 @@ const LEGEND = [
   { key: 'available', color: 'bg-emerald-500' },
   { key: 'maintenance', color: 'bg-orange-500' },
   { key: 'blocked', color: 'bg-slate-400' },
+  { key: 'not_in_fleet', color: 'bg-stone-400' },
 ] as const
 
 function rangeForMode(
@@ -102,7 +104,7 @@ function exportEventsCsv(events: readonly FleetCalendarEvent[], filename: string
       event.customerName ?? '',
       event.contractNumber ?? '',
       event.startsAt,
-      event.endsAt,
+      event.openEnded || !event.endsAt ? 'Ongoing' : event.endsAt,
       event.contractStatus ?? '',
       event.branchName ?? '',
     ]
@@ -190,7 +192,7 @@ export function FleetCalendarPage() {
       status: status || undefined,
       search: search || undefined,
     },
-    { skip: organizationScope.needsOrganization },
+    { skip: organizationScope.needsOrganization, refetchOnMountOrArgChange: true },
   )
 
   const vehiclesQuery = useGetVehiclesQuery(
@@ -205,7 +207,7 @@ export function FleetCalendarPage() {
       sort: 'plateNumber',
       order: 'asc',
     },
-    { skip: organizationScope.needsOrganization },
+    { skip: organizationScope.needsOrganization, refetchOnMountOrArgChange: true },
   )
 
   const events = calendarQuery.data?.events ?? []
@@ -215,14 +217,30 @@ export function FleetCalendarPage() {
   }, [calendarQuery.data?.timezone])
 
   const timelineVehicles = useMemo(() => {
+    const availableFromById = new Map(
+      (calendarQuery.data?.vehicles ?? [])
+        .filter((vehicle) => Boolean(vehicle.availableFrom))
+        .map((vehicle) => [vehicle.id, vehicle.availableFrom as string]),
+    )
     const fromList = (vehiclesQuery.data?.items ?? []).map((item) => ({
       id: item.id,
       name: `${item.make} ${item.model}`.trim() || item.plateNumber,
       plateNumber: item.plateNumber,
       hasPhoto: Boolean(item.hasPhoto),
       status: item.status,
+      availableFrom: availableFromById.get(item.id) ?? item.createdAt,
     }))
     if (fromList.length > 0) return fromList
+
+    const fromCalendar = (calendarQuery.data?.vehicles ?? []).map((vehicle) => ({
+      id: vehicle.id,
+      name: vehicle.name || vehicle.plateNumber,
+      plateNumber: vehicle.plateNumber,
+      hasPhoto: Boolean(vehicle.hasPhoto),
+      status: vehicle.status || 'available',
+      availableFrom: vehicle.availableFrom,
+    }))
+    if (fromCalendar.length > 0) return fromCalendar
 
     const seen = new Map<string, (typeof fromList)[number]>()
     for (const event of events) {
@@ -233,10 +251,11 @@ export function FleetCalendarPage() {
         plateNumber: event.plateNumber,
         hasPhoto: Boolean(event.hasPhoto),
         status: event.vehicleStatus || 'available',
+        availableFrom: availableFromById.get(event.vehicleId),
       })
     }
     return [...seen.values()]
-  }, [vehiclesQuery.data?.items, events])
+  }, [calendarQuery.data?.vehicles, vehiclesQuery.data?.items, events])
 
   const blockedCount = useMemo(() => {
     const fromList = (vehiclesQuery.data?.items ?? []).filter(
@@ -251,17 +270,38 @@ export function FleetCalendarPage() {
     [events, selectedId],
   )
 
+  const focusedVehicleVisible = Boolean(
+    focusedVehicleId && timelineVehicles.some((vehicle) => vehicle.id === focusedVehicleId),
+  )
+  const activeFocusedVehicleId = focusedVehicleVisible ? focusedVehicleId : null
+
+  useEffect(() => {
+    if (!focusedVehicleId) return
+    if (vehiclesQuery.isLoading || vehiclesQuery.isFetching || !vehiclesQuery.data) return
+    if (calendarQuery.isFetching) return
+    if (!timelineVehicles.some((vehicle) => vehicle.id === focusedVehicleId)) {
+      setFocusedVehicleId(null)
+    }
+  }, [
+    calendarQuery.isFetching,
+    focusedVehicleId,
+    timelineVehicles,
+    vehiclesQuery.data,
+    vehiclesQuery.isFetching,
+    vehiclesQuery.isLoading,
+  ])
+
   const visibleVehicles = useMemo(() => {
-    if (!focusedVehicleId) return timelineVehicles
-    return timelineVehicles.filter((vehicle) => vehicle.id === focusedVehicleId)
-  }, [timelineVehicles, focusedVehicleId])
+    if (!activeFocusedVehicleId) return timelineVehicles
+    return timelineVehicles.filter((vehicle) => vehicle.id === activeFocusedVehicleId)
+  }, [timelineVehicles, activeFocusedVehicleId])
 
   const visibleEvents = useMemo(() => {
-    if (!focusedVehicleId) return events
-    return events.filter((event) => event.vehicleId === focusedVehicleId)
-  }, [events, focusedVehicleId])
+    if (!activeFocusedVehicleId) return events
+    return events.filter((event) => event.vehicleId === activeFocusedVehicleId)
+  }, [events, activeFocusedVehicleId])
 
-  const hasFilters = Boolean(branchId || category || status || search || focusedVehicleId)
+  const hasFilters = Boolean(branchId || category || status || search || activeFocusedVehicleId)
   const monthLabel = formatZoned(
     anchor,
     timeZone,
@@ -349,9 +389,9 @@ export function FleetCalendarPage() {
         isLoading={calendarQuery.isLoading || organizationScope.needsOrganization}
       />
 
-      <section className="fleet-cal-toolbar border-line bg-surface shadow-card flex min-w-0 flex-col rounded-2xl border">
-        <div className="flex min-w-0 flex-col gap-2.5 xl:flex-row xl:items-center xl:justify-between">
-          <div className="bg-canvas border-line flex w-full rounded-lg border p-0.5 sm:w-fit" role="tablist">
+      <section className="fleet-cal-toolbar border-line bg-surface shadow-card rounded-2xl border">
+        <div className="fleet-cal-toolbar-head">
+          <div className="fleet-cal-views bg-canvas border-line" role="tablist">
             {(
               [
                 ['month', t('vehicles.calendar.views.month')],
@@ -365,10 +405,8 @@ export function FleetCalendarPage() {
                 role="tab"
                 aria-selected={mode === value}
                 className={cn(
-                  'flex-1 rounded-md px-2.5 py-1.5 text-[0.75rem] font-semibold transition-all sm:flex-none',
-                  mode === value
-                    ? 'bg-brand text-white shadow-sm'
-                    : 'text-muted hover:text-ink hover:bg-surface',
+                  'fleet-cal-view',
+                  mode === value ? 'is-active bg-brand text-white shadow-sm' : 'text-muted hover:text-ink hover:bg-surface',
                 )}
                 onClick={() => setMode(value)}
               >
@@ -376,25 +414,23 @@ export function FleetCalendarPage() {
               </button>
             ))}
           </div>
-          <Legend className="hidden xl:flex" />
+          <Legend className="fleet-cal-legend" />
         </div>
 
         <div
           className={cn(
-            'fleet-cal-filters grid min-w-0 gap-2',
-            branches.allowed ? 'sm:grid-cols-2 xl:grid-cols-4' : 'sm:grid-cols-2 xl:grid-cols-3',
+            'fleet-cal-filters',
+            branches.allowed ? 'has-branch' : 'no-branch',
           )}
         >
-          <div className="sm:col-span-2 xl:col-span-1">
-            <div className="w-full max-w-none [&_>div]:max-w-none">
-              <SearchField
-                value={searchInput}
-                onChange={setSearchInput}
-                label={t('vehicles.calendar.searchLabel')}
-                placeholder={t('vehicles.calendar.searchPlaceholder')}
-                showLabel={false}
-              />
-            </div>
+          <div className="fleet-cal-search">
+            <SearchField
+              value={searchInput}
+              onChange={setSearchInput}
+              label={t('vehicles.calendar.searchLabel')}
+              placeholder={t('vehicles.calendar.searchPlaceholder')}
+              showLabel={false}
+            />
           </div>
           <FilterDropdown
             aria-label={t('vehicles.filters.category')}
@@ -431,7 +467,7 @@ export function FleetCalendarPage() {
         </div>
 
         {hasFilters ? (
-          <div>
+          <div className="fleet-cal-clear">
             <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
               {t('vehicles.calendar.clearFilters')}
             </Button>
@@ -466,29 +502,41 @@ export function FleetCalendarPage() {
                 minutes: String(calendarQuery.data?.turnaroundBufferMinutes ?? 60),
               })}
             </p>
-            <FleetCalendarTimeline
-              days={range.days}
-              vehicles={visibleVehicles}
-              events={visibleEvents}
-              selectedDay={activeSelectedDay}
-              selectedVehicleId={focusedVehicleId}
-              onSelectDay={setSelectedDay}
-              onSelectVehicle={toggleFocusedVehicle}
-              onSelectEvent={(event) => setSelectedId(event.id)}
-              locale={locale}
-              timeZone={timeZone}
-            />
+            {visibleVehicles.length === 0 ? (
+              <EmptyState
+                title={
+                  hasFilters
+                    ? t('vehicles.calendar.emptyVehicles')
+                    : t('vehicles.calendar.emptyTitle')
+                }
+                description={
+                  hasFilters
+                    ? t('vehicles.calendar.emptyVehiclesDescription')
+                    : t('vehicles.calendar.emptyDescription')
+                }
+              />
+            ) : (
+              <FleetCalendarTimeline
+                days={range.days}
+                vehicles={visibleVehicles}
+                events={visibleEvents}
+                selectedDay={activeSelectedDay}
+                selectedVehicleId={activeFocusedVehicleId}
+                onSelectDay={setSelectedDay}
+                onSelectVehicle={toggleFocusedVehicle}
+                onSelectEvent={(event) => setSelectedId(event.id)}
+                locale={locale}
+                timeZone={timeZone}
+              />
+            )}
             <FleetCalendarDaySummary
               day={activeSelectedDay}
               events={visibleEvents}
               locale={locale}
               timeZone={timeZone}
               onSelectEvent={(event) => setSelectedId(event.id)}
-              vehicleScoped={Boolean(focusedVehicleId)}
+              vehicleScoped={Boolean(activeFocusedVehicleId)}
             />
-            <div className="border-line bg-surface shadow-card rounded-2xl border px-4 py-3">
-              <Legend />
-            </div>
           </div>
         )}
       </QueryState>

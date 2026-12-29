@@ -34,6 +34,7 @@ export type BookingFormInitial = {
   addVat?: boolean
   amountContainsVat?: boolean
   paid?: boolean
+  unitAmount?: string
   addons?: Array<{ code: string; qty: number }>
   pickupDate?: string
   pickupTime?: string
@@ -64,9 +65,9 @@ export function BookingFormDialog({ open, title, initial, onClose, onSubmit }: P
   const [customerId, setCustomerId] = useState(initial?.customerId ?? '')
   const [branchId, setBranchId] = useState(initial?.branchId ?? '')
   const defaultWindow = upcomingPickupDefaults()
-  const [pickupDate, setPickupDate] = useState(initial?.pickupDate ?? defaultWindow.pickupDate)
+  const [pickupDate, setPickupDate] = useState(initial?.pickupDate ?? '')
   const [pickupTime, setPickupTime] = useState(initial?.pickupTime ?? defaultWindow.pickupTime)
-  const [returnDate, setReturnDate] = useState(initial?.returnDate ?? defaultWindow.returnDate)
+  const [returnDate, setReturnDate] = useState(initial?.returnDate ?? '')
   const [returnTime, setReturnTime] = useState(initial?.returnTime ?? defaultWindow.returnTime)
   const [vehicleId, setVehicleId] = useState(initial?.vehicleId ?? '')
   const [source, setSource] = useState(initial?.source ?? 'admin')
@@ -75,6 +76,8 @@ export function BookingFormDialog({ open, title, initial, onClose, onSubmit }: P
   const [addVat, setAddVat] = useState(initial?.addVat !== false)
   const [amountContainsVat, setAmountContainsVat] = useState(initial?.amountContainsVat === true)
   const [paid, setPaid] = useState(initial?.paid === true)
+  const [baseRate, setBaseRate] = useState(initial?.unitAmount ?? '')
+  const [rateEdited, setRateEdited] = useState(Boolean(initial?.unitAmount))
   const [selectedAddons, setSelectedAddons] = useState<Record<string, number>>(() =>
     Object.fromEntries((initial?.addons ?? []).map((row) => [row.code, row.qty])),
   )
@@ -124,7 +127,9 @@ export function BookingFormDialog({ open, title, initial, onClose, onSubmit }: P
     if (!open) return
     setOrganizationId(initial?.organizationId ?? organizationScope.organizationId ?? '')
     setReviewing(false)
-  }, [open, initial?.organizationId, organizationScope.organizationId])
+    setBaseRate(initial?.unitAmount ?? '')
+    setRateEdited(Boolean(initial?.unitAmount))
+  }, [open, initial?.organizationId, initial?.unitAmount, organizationScope.organizationId])
 
   const vehicles = availability.data?.items ?? []
   const selectedVehicle = vehicles.find((vehicle) => vehicle.id === vehicleId)
@@ -141,9 +146,14 @@ export function BookingFormDialog({ open, title, initial, onClose, onSubmit }: P
     addonAppliesToVehicleType(item, selectedVehicle?.category),
   )
 
+  useEffect(() => {
+    if (rateEdited || !selectedVehicle?.dailyRate) return
+    setBaseRate(selectedVehicle.dailyRate)
+  }, [rateEdited, selectedVehicle?.dailyRate])
+
   const preview = window
     ? quoteBookingPreview({
-        dailyRate: selectedVehicle?.dailyRate,
+        dailyRate: baseRate || selectedVehicle?.dailyRate,
         currency: selectedVehicle?.currency,
         startsAt: window.startsAt,
         endsAt: window.endsAt,
@@ -159,6 +169,7 @@ export function BookingFormDialog({ open, title, initial, onClose, onSubmit }: P
     if (pickupDate < earliestPickup) return t('bookings.form.futurePickup')
     if (new Date(window.startsAt).getTime() <= Date.now()) return t('bookings.form.futurePickup')
     if (!vehicleId) return t('bookings.form.vehicleRequired')
+    if (!/^\d+(\.\d{1,2})?$/.test(baseRate.trim())) return t('bookings.form.baseRentalRequired')
     if (!emirate) return t('bookings.form.emirateRequired')
     if (availability.data && !selectedStillAvailable) return t('bookings.form.staleVehicle')
     return undefined
@@ -194,6 +205,7 @@ export function BookingFormDialog({ open, title, initial, onClose, onSubmit }: P
         addVat,
         amountContainsVat,
         paid,
+        unitAmount: baseRate.trim(),
         addons: Object.entries(selectedAddons).map(([code, qty]) => ({ code, qty })),
       })
       onClose()
@@ -408,6 +420,8 @@ export function BookingFormDialog({ open, title, initial, onClose, onSubmit }: P
                           onChange={() => {
                             setVehicleId(vehicle.id)
                             setSelectedAddons({})
+                            setRateEdited(false)
+                            setBaseRate(vehicle.dailyRate ?? '')
                           }}
                         />
                         <span dir="ltr">{vehicle.plateNumber}</span>
@@ -428,6 +442,19 @@ export function BookingFormDialog({ open, title, initial, onClose, onSubmit }: P
                 <Alert tone="warning">{t('bookings.form.staleVehicle')}</Alert>
               ) : null}
             </fieldset>
+            {vehicleId ? (
+              <Input
+                label={t('bookings.form.baseRental', { currency: selectedVehicle?.currency ?? 'AED' })}
+                value={baseRate}
+                numeric="decimal"
+                sanitizeNumeric={false}
+                dir="ltr"
+                onChange={(event) => {
+                  setRateEdited(true)
+                  setBaseRate(event.target.value)
+                }}
+              />
+            ) : null}
             {vehicleId ? (
               <fieldset className="grid gap-2">
                 <legend className="text-ink text-sm font-medium">{t('bookings.form.addons')}</legend>

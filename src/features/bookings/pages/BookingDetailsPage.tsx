@@ -321,6 +321,7 @@ export function BookingDetailsPage() {
                 addVat: row.addVat,
                 amountContainsVat: row.amountContainsVat,
                 paid: row.paid,
+                unitAmount: row.pricing?.unitAmount,
                 addons: row.addons?.map((addon) => ({ code: addon.code, qty: addon.qty })),
                 pickupDate: pickup.date,
                 pickupTime: pickup.time,

@@ -1,7 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm, type FieldErrors, type UseFormSetError } from 'react-hook-form'
-import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Input, Select } from '@/components/ui/Input'
 import { Modal, ModalActions } from '@/components/ui/Modal'
@@ -392,6 +391,7 @@ export function VehicleFormDialog({
     monthly: '',
     currency: 'AED',
   })
+  const [rentsReady, setRentsReady] = useState(!vehicle)
   const isEdit = Boolean(vehicle)
   const showOrganization = !isEdit && organizations.required
   const today = todayDateInput()
@@ -466,7 +466,22 @@ export function VehicleFormDialog({
   }, [open, vehicle, form])
 
   useEffect(() => {
-    if (!open || !vehicle?.id || ratesQuery.isFetching || !ratesQuery.data) return
+    if (!open) {
+      setRentsReady(!vehicle)
+      return
+    }
+    if (!vehicle?.id) {
+      setRentsReady(true)
+      return
+    }
+    if (ratesQuery.isError) {
+      setRentsReady(false)
+      return
+    }
+    if (!ratesQuery.isSuccess || !ratesQuery.data) {
+      setRentsReady(false)
+      return
+    }
     const active = ratesQuery.data.items.filter(
       (rate) => rate.status === 'active' && rate.vehicleId === vehicle.id,
     )
@@ -485,7 +500,8 @@ export function VehicleFormDialog({
     form.setValue('weeklyRent', next.weekly, { shouldDirty: false })
     form.setValue('monthlyRent', next.monthly, { shouldDirty: false })
     form.setValue('leaseCurrency', next.currency, { shouldDirty: false })
-  }, [open, vehicle?.id, ratesQuery.data, ratesQuery.isFetching, form])
+    setRentsReady(true)
+  }, [open, vehicle, ratesQuery.data, ratesQuery.isSuccess, ratesQuery.isError, form])
 
   const persistPhoto = async (vehicleId: string) => {
     if (!photoFile) return
@@ -504,6 +520,12 @@ export function VehicleFormDialog({
     }).unwrap()
   }
 
+  const ratesPending = Boolean(vehicle) && open && !rentsReady && !ratesQuery.isError
+  const branchesPending = branches.allowed && branches.isLoading
+  const editDataBlocked =
+    Boolean(vehicle) &&
+    (ratesPending || branchesPending || ratesQuery.isError || (branches.allowed && branches.isError))
+
   const branchOptions = [
     { value: '', label: t('vehicles.form.selectBranch') },
     ...branches.items.map((branch) => ({
@@ -511,7 +533,11 @@ export function VehicleFormDialog({
       label: `${branch.name} (${branch.code})`,
     })),
   ]
-  if (vehicle && !branchOptions.some((option) => option.value === vehicle.branchId)) {
+  if (
+    vehicle &&
+    !branchesPending &&
+    !branchOptions.some((option) => option.value === vehicle.branchId)
+  ) {
     branchOptions.push({ value: vehicle.branchId, label: vehicle.branchId })
   }
 
@@ -573,7 +599,6 @@ export function VehicleFormDialog({
   }
 
   const showErrorToast = (message: string, title: string) => {
-    form.setError('root', { message })
     showToast({
       tone: 'danger',
       title,
@@ -582,6 +607,7 @@ export function VehicleFormDialog({
   }
 
   const onSubmit = form.handleSubmit(async (values) => {
+    if (editDataBlocked) return
     if (showOrganization && !values.organizationId) {
       form.setError('organizationId', { message: 'vehicles.validation.organizationRequired' })
       showErrorToast(
@@ -661,7 +687,6 @@ export function VehicleFormDialog({
     )
   })
 
-  const errors = form.formState.errors
   const submitting = form.formState.isSubmitting
   const registrationMin = expiryInputMin(vehicle?.compliance?.registration?.expiresOn ?? undefined, today)
   const insuranceMin = expiryInputMin(vehicle?.compliance?.insurance?.expiresOn ?? undefined, today)
@@ -680,12 +705,6 @@ export function VehicleFormDialog({
       onClose={onClose}
     >
       <form className="grid gap-5" noValidate onSubmit={onSubmit}>
-        {errors.root ? (
-          <Alert tone="danger">
-            <span className="whitespace-pre-line">{tm(errors.root.message)}</span>
-          </Alert>
-        ) : null}
-
         {showOrganization ? (
           <Select
             label={t('vehicles.form.organization')}
@@ -694,7 +713,6 @@ export function VehicleFormDialog({
               { value: '', label: t('vehicles.form.selectOrganization') },
               ...organizations.options,
             ]}
-            error={tm(errors.organizationId?.message)}
             {...form.register('organizationId', {
               onChange: () => {
                 form.setValue('branchId', '')
@@ -712,13 +730,11 @@ export function VehicleFormDialog({
               dir="ltr"
               autoCapitalize="characters"
               hint={t('vehicles.form.vinHint')}
-              error={tm(errors.vin?.message)}
               {...form.register('vin')}
             />
             <Select
               label={t('vehicles.form.fuelType')}
               options={options.fuelTypeOptions}
-              error={tm(errors.fuelType?.message)}
               {...form.register('fuelType')}
             />
             <CatalogCombobox
@@ -728,7 +744,6 @@ export function VehicleFormDialog({
               options={makeOptions}
               placeholder={t('vehicles.form.makePlaceholder')}
               hint={t('vehicles.form.makeHint')}
-              error={tm(errors.make?.message)}
               onChange={(value) =>
                 form.setValue('make', value, { shouldDirty: true, shouldValidate: true })
               }
@@ -750,40 +765,46 @@ export function VehicleFormDialog({
                 form.setValue('logoName', files?.[0]?.name ?? '', { shouldDirty: true })
               }
             />
-            <Input
-              label={t('vehicles.form.dailyRent')}
-              dir="ltr"
-              inputMode="decimal"
-              error={tm(errors.dailyRent?.message)}
-              {...form.register('dailyRent')}
-            />
-            <Input
-              label={t('vehicles.form.weeklyRent')}
-              dir="ltr"
-              inputMode="decimal"
-              error={tm(errors.weeklyRent?.message)}
-              {...form.register('weeklyRent')}
-            />
-            <Input
-              label={t('vehicles.form.monthlyRent')}
-              dir="ltr"
-              inputMode="decimal"
-              error={tm(errors.monthlyRent?.message)}
-              {...form.register('monthlyRent')}
-            />
+            {ratesPending ? (
+              <p className="text-muted text-sm">{t('common.loading')}</p>
+            ) : ratesQuery.isError && vehicle ? (
+              <p className="text-danger text-sm">{t('errors.requestFailed')}</p>
+            ) : (
+              <>
+                <Input
+                  label={t('vehicles.form.dailyRent')}
+                  dir="ltr"
+                  inputMode="decimal"
+                  sanitizeNumeric={false}
+                  {...form.register('dailyRent')}
+                />
+                <Input
+                  label={t('vehicles.form.weeklyRent')}
+                  dir="ltr"
+                  inputMode="decimal"
+                  sanitizeNumeric={false}
+                  {...form.register('weeklyRent')}
+                />
+                <Input
+                  label={t('vehicles.form.monthlyRent')}
+                  dir="ltr"
+                  inputMode="decimal"
+                  sanitizeNumeric={false}
+                  {...form.register('monthlyRent')}
+                />
+              </>
+            )}
             <Input
               label={t('vehicles.form.plateNumber')}
               required
               dir="ltr"
               autoCapitalize="characters"
               hint={t('vehicles.form.plateHint')}
-              error={tm(errors.plateNumber?.message)}
               {...form.register('plateNumber')}
             />
             <Input
               label={t('vehicles.form.salikTagNumber')}
               dir="ltr"
-              error={tm(errors.salikTagNumber?.message)}
               {...form.register('salikTagNumber')}
             />
             <CatalogCombobox
@@ -793,17 +814,19 @@ export function VehicleFormDialog({
               options={typeOptions}
               placeholder={t('vehicles.form.typePlaceholder')}
               hint={t('vehicles.form.typeHint')}
-              error={tm(errors.category?.message)}
               onChange={(value) =>
                 form.setValue('category', value, { shouldDirty: true, shouldValidate: true })
               }
             />
-            {branches.allowed ? (
+            {branches.allowed && branchesPending ? (
+              <p className="text-muted text-sm">{t('common.loading')}</p>
+            ) : branches.allowed && branches.isError ? (
+              <p className="text-danger text-sm">{t('errors.requestFailed')}</p>
+            ) : branches.allowed ? (
               <Select
                 label={t('vehicles.form.branch')}
                 required
                 options={branchOptions}
-                error={tm(errors.branchId?.message)}
                 {...form.register('branchId')}
               />
             ) : (
@@ -812,7 +835,6 @@ export function VehicleFormDialog({
                 required
                 dir="ltr"
                 hint={t('vehicles.form.branchIdHint')}
-                error={tm(errors.branchId?.message)}
                 {...form.register('branchId')}
               />
             )}
@@ -828,38 +850,37 @@ export function VehicleFormDialog({
               required
               dir="ltr"
               inputMode="numeric"
+              sanitizeNumeric={false}
               hint={t('vehicles.form.yearHint')}
-              error={tm(errors.year?.message)}
               {...form.register('year')}
             />
             <Input
               label={t('vehicles.form.model')}
               required
               hint={t('vehicles.form.modelHint')}
-              error={tm(errors.model?.message)}
               {...form.register('model')}
             />
             <Input
               label={t('vehicles.form.color')}
-              error={tm(errors.color?.message)}
               {...form.register('color')}
             />
             <Input
               label={t('vehicles.form.chassisNumber')}
               dir="ltr"
-              error={tm(errors.chassisNumber?.message)}
               {...form.register('chassisNumber')}
             />
             <Input
               label={t('vehicles.form.latitude')}
               dir="ltr"
-              error={tm(errors.latitude?.message)}
+              numeric="signed-decimal"
+              sanitizeNumeric={false}
               {...form.register('latitude')}
             />
             <Input
               label={t('vehicles.form.longitude')}
               dir="ltr"
-              error={tm(errors.longitude?.message)}
+              numeric="signed-decimal"
+              sanitizeNumeric={false}
               {...form.register('longitude')}
             />
             <div className="grid gap-4 sm:grid-cols-2">
@@ -868,7 +889,6 @@ export function VehicleFormDialog({
                 type="date"
                 dir="ltr"
                 min={registrationMin}
-                error={tm(errors.registrationExpiresOn?.message)}
                 {...form.register('registrationExpiresOn')}
               />
               <FileBrowseField
@@ -887,7 +907,6 @@ export function VehicleFormDialog({
                 type="date"
                 dir="ltr"
                 min={insuranceMin}
-                error={tm(errors.insuranceExpiresOn?.message)}
                 {...form.register('insuranceExpiresOn')}
               />
               <FileBrowseField
@@ -901,7 +920,6 @@ export function VehicleFormDialog({
             <Input
               label={t('vehicles.form.mulkiyaNumber')}
               dir="ltr"
-              error={tm(errors.mulkiyaNumber?.message)}
               {...form.register('mulkiyaNumber')}
             />
             <Input
@@ -909,27 +927,25 @@ export function VehicleFormDialog({
               type="date"
               dir="ltr"
               min={inspectionMin}
-              error={tm(errors.inspectionExpiresOn?.message)}
               {...form.register('inspectionExpiresOn')}
             />
             <Input
               label={t('vehicles.form.mileageKm')}
               dir="ltr"
               inputMode="numeric"
-              error={tm(errors.mileageKm?.message)}
+              sanitizeNumeric={false}
               {...form.register('mileageKm')}
             />
             <Input
               label={t('vehicles.form.dailyKmLimit')}
               dir="ltr"
               inputMode="numeric"
-              error={tm(errors.dailyKmLimit?.message)}
+              sanitizeNumeric={false}
               {...form.register('dailyKmLimit')}
             />
             <Select
               label={t('vehicles.form.ownershipType')}
               options={options.formOwnershipOptions}
-              error={tm(errors.ownershipType?.message)}
               {...form.register('ownershipType')}
             />
             <FileBrowseField
@@ -971,26 +987,24 @@ export function VehicleFormDialog({
               label={t('vehicles.form.purchasePrice')}
               dir="ltr"
               inputMode="decimal"
-              error={tm(errors.vehicleCost?.message)}
+              sanitizeNumeric={false}
               {...form.register('vehicleCost')}
             />
             <Input
               label={t('vehicles.form.purchasingDate')}
               type="date"
               dir="ltr"
-              error={tm(errors.purchasingDate?.message)}
               {...form.register('purchasingDate')}
             />
             <Input
               label={t('vehicles.form.supplierName')}
-              error={tm(errors.supplierName?.message)}
               {...form.register('supplierName')}
             />
             <Input
               label={t('vehicles.form.acquisitionExpenses')}
               dir="ltr"
               inputMode="decimal"
-              error={tm(errors.acquisitionExpenses?.message)}
+              sanitizeNumeric={false}
               {...form.register('acquisitionExpenses')}
             />
             <Select
@@ -1000,28 +1014,27 @@ export function VehicleFormDialog({
                 { value: 'straight_line', label: t('vehicles.form.depreciationStraightLine') },
                 { value: 'declining_balance', label: t('vehicles.form.depreciationDeclining') },
               ]}
-              error={tm(errors.depreciationMethod?.message)}
               {...form.register('depreciationMethod')}
             />
             <Input
               label={t('vehicles.form.usefulLifeMonths')}
               dir="ltr"
               inputMode="numeric"
-              error={tm(errors.usefulLifeMonths?.message)}
+              sanitizeNumeric={false}
               {...form.register('usefulLifeMonths')}
             />
             <Input
               label={t('vehicles.form.residualValue')}
               dir="ltr"
               inputMode="decimal"
-              error={tm(errors.residualValue?.message)}
+              sanitizeNumeric={false}
               {...form.register('residualValue')}
             />
             <Input
               label={t('vehicles.form.decliningRatePercent')}
               dir="ltr"
               inputMode="decimal"
-              error={tm(errors.decliningRatePercent?.message)}
+              sanitizeNumeric={false}
               {...form.register('decliningRatePercent')}
             />
           </div>
@@ -1031,89 +1044,85 @@ export function VehicleFormDialog({
             <Input
               label={t('vehicles.form.financingCompany')}
               required
-              error={tm(errors.financingCompany?.message)}
               {...form.register('financingCompany')}
             />
             <Input
               label={t('vehicles.form.purchasePrice')}
               dir="ltr"
               inputMode="decimal"
-              error={tm(errors.purchasePrice?.message)}
+              sanitizeNumeric={false}
               {...form.register('purchasePrice')}
             />
             <Input
               label={t('vehicles.form.downPayment')}
               dir="ltr"
               inputMode="decimal"
-              error={tm(errors.downPayment?.message)}
+              sanitizeNumeric={false}
               {...form.register('downPayment')}
             />
             <Input
               label={t('vehicles.form.financedAmount')}
               dir="ltr"
               inputMode="decimal"
-              error={tm(errors.financedAmount?.message)}
+              sanitizeNumeric={false}
               {...form.register('financedAmount')}
             />
             <Input
               label={t('vehicles.form.interestRate')}
               dir="ltr"
               inputMode="decimal"
-              error={tm(errors.interestRate?.message)}
+              sanitizeNumeric={false}
               {...form.register('interestRate')}
             />
             <Input
               label={t('vehicles.form.financingStartsOn')}
               type="date"
               dir="ltr"
-              error={tm(errors.financingStartsOn?.message)}
               {...form.register('financingStartsOn')}
             />
             <Input
               label={t('vehicles.form.financingEndsOn')}
               type="date"
               dir="ltr"
-              error={tm(errors.financingEndsOn?.message)}
               {...form.register('financingEndsOn')}
             />
             <Input
               label={t('vehicles.form.installmentAmount')}
               dir="ltr"
               inputMode="decimal"
-              error={tm(errors.installmentAmount?.message)}
+              sanitizeNumeric={false}
               {...form.register('installmentAmount')}
             />
             <Input
               label={t('vehicles.form.numberOfInstallments')}
               dir="ltr"
               inputMode="numeric"
-              error={tm(errors.numberOfInstallments?.message)}
+              sanitizeNumeric={false}
               {...form.register('numberOfInstallments')}
             />
             <Input
               label={t('vehicles.form.outstandingBalance')}
               dir="ltr"
               inputMode="decimal"
-              error={tm(errors.outstandingBalance?.message)}
+              sanitizeNumeric={false}
               {...form.register('outstandingBalance')}
             />
             <Input
               label={t('vehicles.form.installmentPrincipal')}
               dir="ltr"
               inputMode="decimal"
-              error={tm(errors.installmentPrincipal?.message)}
+              sanitizeNumeric={false}
               {...form.register('installmentPrincipal')}
             />
             <Input
               label={t('vehicles.form.installmentInterest')}
               dir="ltr"
               inputMode="decimal"
-              error={tm(errors.installmentInterest?.message)}
+              sanitizeNumeric={false}
               {...form.register('installmentInterest')}
             />
             <Input
               label={t('vehicles.form.repaymentSchedule')}
-              error={tm(errors.repaymentSchedule?.message)}
               {...form.register('repaymentSchedule')}
             />
           </div>
@@ -1123,40 +1132,36 @@ export function VehicleFormDialog({
             <Input
               label={t('vehicles.form.lessorName')}
               required
-              error={tm(errors.lessorName?.message)}
               {...form.register('lessorName')}
             />
             <Input
               label={t('vehicles.form.leaseAgreement')}
-              error={tm(errors.leaseAgreement?.message)}
               {...form.register('leaseAgreement')}
             />
             <Input
               label={t('vehicles.form.leaseAmount')}
               dir="ltr"
               inputMode="decimal"
-              error={tm(errors.leaseAmount?.message)}
+              sanitizeNumeric={false}
               {...form.register('leaseAmount')}
             />
             <Input
               label={t('vehicles.form.securityDeposit')}
               dir="ltr"
               inputMode="decimal"
-              error={tm(errors.securityDeposit?.message)}
+              sanitizeNumeric={false}
               {...form.register('securityDeposit')}
             />
             <Input
               label={t('vehicles.form.leaseStartsOn')}
               type="date"
               dir="ltr"
-              error={tm(errors.leaseStartsOn?.message)}
               {...form.register('leaseStartsOn')}
             />
             <Input
               label={t('vehicles.form.leaseEndsOn')}
               type="date"
               dir="ltr"
-              error={tm(errors.leaseEndsOn?.message)}
               {...form.register('leaseEndsOn')}
             />
             <Select
@@ -1167,7 +1172,6 @@ export function VehicleFormDialog({
                 { value: 'quarterly', label: t('vehicles.form.frequencyQuarterly') },
                 { value: 'yearly', label: t('vehicles.form.frequencyYearly') },
               ]}
-              error={tm(errors.paymentFrequency?.message)}
               {...form.register('paymentFrequency')}
             />
           </div>
@@ -1177,38 +1181,33 @@ export function VehicleFormDialog({
             <Input
               label={t('vehicles.form.lenderName')}
               required
-              error={tm(errors.lenderName?.message)}
               {...form.register('lenderName')}
             />
             <Input
               label={t('vehicles.form.borrowingAgreement')}
-              error={tm(errors.borrowingAgreement?.message)}
               {...form.register('borrowingAgreement')}
             />
             <Input
               label={t('vehicles.form.borrowStartsOn')}
               type="date"
               dir="ltr"
-              error={tm(errors.borrowStartsOn?.message)}
               {...form.register('borrowStartsOn')}
             />
             <Input
               label={t('vehicles.form.expectedReturnOn')}
               type="date"
               dir="ltr"
-              error={tm(errors.expectedReturnOn?.message)}
               {...form.register('expectedReturnOn')}
             />
             <Input
               label={t('vehicles.form.agreedCharges')}
               dir="ltr"
               inputMode="decimal"
-              error={tm(errors.agreedCharges?.message)}
+              sanitizeNumeric={false}
               {...form.register('agreedCharges')}
             />
             <Input
               label={t('vehicles.form.returnConditions')}
-              error={tm(errors.returnConditions?.message)}
               {...form.register('returnConditions')}
             />
           </div>
@@ -1218,42 +1217,37 @@ export function VehicleFormDialog({
             <Input
               label={t('vehicles.form.investorName')}
               required
-              error={tm(errors.investorName?.message)}
               {...form.register('investorName')}
             />
             <Input
               label={t('vehicles.form.investorReference')}
               dir="ltr"
-              error={tm(errors.investorReference?.message)}
               {...form.register('investorReference')}
             />
             <Input
               label={t('vehicles.form.investmentAgreement')}
-              error={tm(errors.investmentAgreement?.message)}
               {...form.register('investmentAgreement')}
             />
             <Input
               label={t('vehicles.form.ownershipPercentage')}
               dir="ltr"
               inputMode="decimal"
-              error={tm(errors.ownershipPercentage?.message)}
+              sanitizeNumeric={false}
               {...form.register('ownershipPercentage')}
             />
             <Input
               label={t('vehicles.form.revenueSharePercent')}
               dir="ltr"
               inputMode="decimal"
-              error={tm(errors.revenueSharePercent?.message)}
+              sanitizeNumeric={false}
               {...form.register('revenueSharePercent')}
             />
             <Input
               label={t('vehicles.form.profitDistribution')}
-              error={tm(errors.profitDistribution?.message)}
               {...form.register('profitDistribution')}
             />
             <Input
               label={t('vehicles.form.settlementNotes')}
-              error={tm(errors.settlementNotes?.message)}
               {...form.register('settlementNotes')}
             />
           </div>
@@ -1263,7 +1257,7 @@ export function VehicleFormDialog({
           <Button type="button" variant="secondary" onClick={onClose} disabled={submitting}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" loading={submitting}>
+          <Button type="submit" loading={submitting} disabled={editDataBlocked}>
             {isEdit ? t('vehicles.edit.submit') : t('vehicles.create.submit')}
           </Button>
         </ModalActions>

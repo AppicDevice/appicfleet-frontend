@@ -5,9 +5,110 @@
   gap: 1rem;
 }
 
-.fleet-calendar-page .fleet-cal-filters button[aria-haspopup='listbox'] {
+.fleet-cal-toolbar {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 0.9rem 1rem 1rem;
+}
+
+.fleet-cal-toolbar-head {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+}
+
+.fleet-cal-views {
+  display: inline-flex;
+  width: 100%;
+  max-width: 100%;
+  align-items: center;
+  padding: 0.2rem;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 0.75rem;
+}
+
+.fleet-cal-view {
+  flex: 1 1 0;
+  min-width: 4.5rem;
+  border: 0;
+  border-radius: 0.55rem;
+  padding: 0.45rem 0.9rem;
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1.2;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.fleet-cal-legend {
+  justify-content: flex-end;
+}
+
+.fleet-cal-filters {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.fleet-cal-search,
+.fleet-cal-search > div {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}
+
+.fleet-cal-filters input,
+.fleet-cal-filters button[aria-haspopup='listbox'] {
+  height: 2.5rem;
   border-radius: 0.75rem;
   background: var(--ui-surface);
+}
+
+.fleet-cal-clear {
+  display: flex;
+  justify-content: flex-start;
+}
+
+@media (min-width: 640px) {
+  .fleet-cal-views {
+    width: auto;
+  }
+
+  .fleet-cal-view {
+    flex: 0 0 auto;
+  }
+
+  .fleet-cal-filters.has-branch,
+  .fleet-cal-filters.no-branch {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1280px) {
+  .fleet-cal-filters.has-branch {
+    grid-template-columns: minmax(16rem, 1.4fr) repeat(3, minmax(10rem, 1fr));
+  }
+
+  .fleet-cal-filters.no-branch {
+    grid-template-columns: minmax(16rem, 1.4fr) repeat(2, minmax(10rem, 1fr));
+  }
+}
+
+@media (max-width: 1279px) {
+  .fleet-cal-legend {
+    width: 100%;
+    justify-content: flex-start;
+  }
 }
 
 .fleet-tl-scroll {
@@ -229,6 +330,13 @@
   box-shadow: 0 0 10px color-mix(in srgb, #64748b 12%, transparent);
 }
 
+.fleet-tl-event-not-in-fleet {
+  background: color-mix(in srgb, #a8a29e 16%, var(--ui-surface));
+  border-color: color-mix(in srgb, #78716c 35%, transparent);
+  color: #57534e;
+  box-shadow: none;
+}
+
 .dark .fleet-tl-event-contract {
   background: color-mix(in srgb, #3b82f6 24%, var(--ui-surface));
   border-color: color-mix(in srgb, #60a5fa 45%, transparent);
@@ -261,6 +369,12 @@
   background: color-mix(in srgb, #64748b 26%, var(--ui-surface));
   border-color: color-mix(in srgb, #94a3b8 40%, transparent);
   color: #cbd5e1;
+}
+
+.dark .fleet-tl-event-not-in-fleet {
+  background: color-mix(in srgb, #78716c 24%, var(--ui-surface));
+  border-color: color-mix(in srgb, #a8a29e 40%, transparent);
+  color: #d6d3d1;
 }
 
 @media (max-width: 1023px) {

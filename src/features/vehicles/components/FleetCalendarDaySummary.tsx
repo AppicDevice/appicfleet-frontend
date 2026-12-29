@@ -12,7 +12,8 @@ import { cn } from '@/utils/cn'
 
 function overlapsDay(event: FleetCalendarEvent, day: Date, timeZone: string): boolean {
   const start = new Date(event.startsAt).getTime()
-  const end = new Date(event.endsAt).getTime()
+  const end =
+    event.openEnded || !event.endsAt ? Number.POSITIVE_INFINITY : new Date(event.endsAt).getTime()
   const dayStart = startOfZonedDay(day, timeZone).getTime()
   const dayEnd = addZonedDays(day, 1, timeZone).getTime()
   return start < dayEnd && end > dayStart
@@ -143,10 +144,14 @@ export function FleetCalendarDaySummary({
                   <span className="min-w-0 flex-1">
                     <span className="text-muted block text-[0.6rem] font-medium tabular-nums">
                       {formatZonedTime(event.startsAt, timeZone, locale)} –{' '}
-                      {formatZonedTime(event.endsAt, timeZone, locale)}
-                      {isSameZonedDay(new Date(event.startsAt), new Date(event.endsAt), timeZone)
+                      {event.openEnded || !event.endsAt
+                        ? t('vehicles.calendar.details.ongoing')
+                        : formatZonedTime(event.endsAt, timeZone, locale)}
+                      {event.openEnded || !event.endsAt
                         ? ''
-                        : ` · ${formatZoned(event.endsAt, timeZone, locale, { day: '2-digit', month: 'short' })}`}
+                        : isSameZonedDay(new Date(event.startsAt), new Date(event.endsAt), timeZone)
+                          ? ''
+                          : ` · ${formatZoned(event.endsAt, timeZone, locale, { day: '2-digit', month: 'short' })}`}
                     </span>
                     <span className="text-ink block truncate text-[0.75rem] font-semibold">
                       {event.vehicleName}

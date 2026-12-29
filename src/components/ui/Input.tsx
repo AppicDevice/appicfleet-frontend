@@ -30,6 +30,11 @@ type InputProps = ComponentProps<'input'> & {
    * Also inferred from `inputMode` / `type="number"` when omitted.
    */
   numeric?: NumericInputMode
+  /**
+   * When false, keep the typed or pasted text unchanged.
+   * Validation then rejects unsupported decimals or signs instead of rewriting the value.
+   */
+  sanitizeNumeric?: boolean
 }
 
 function resolveNumericMode(
@@ -50,6 +55,7 @@ export function Input({
   id,
   className,
   numeric,
+  sanitizeNumeric = true,
   inputMode,
   type,
   onChange,
@@ -61,7 +67,7 @@ export function Input({
   const inputId = id ?? generatedId
   const errorId = error ? `${inputId}-error` : undefined
   const hintId = hint && !error ? `${inputId}-hint` : undefined
-  const mode = resolveNumericMode(numeric, inputMode, type)
+  const mode = sanitizeNumeric ? resolveNumericMode(numeric, inputMode, type) : undefined
   const resolvedInputMode =
     inputMode ??
     (mode === 'integer' ? 'numeric' : mode === 'decimal' || mode === 'signed-decimal' ? 'decimal' : undefined)

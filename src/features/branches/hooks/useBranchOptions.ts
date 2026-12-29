@@ -33,10 +33,13 @@ export function useBranchOptions({
   )
 
   const items = query.data?.items ?? []
+  const pending = allowed && !query.isSuccess && !query.isError
 
   return {
     allowed,
-    isLoading: query.isLoading,
+    isLoading: query.isLoading || pending,
+    isSuccess: query.isSuccess,
+    isError: query.isError,
     items,
     nameById: new Map(items.map((branch) => [branch.id, branch.name])),
   }

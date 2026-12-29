@@ -150,5 +150,6 @@ export type BookingWriteBody = {
   addVat?: boolean
   amountContainsVat?: boolean
   paid?: boolean
+  unitAmount?: string
   addons?: Array<{ code: string; qty?: number }>
 }

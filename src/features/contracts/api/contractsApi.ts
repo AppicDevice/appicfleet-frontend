@@ -72,9 +72,20 @@ export const contractsApi = baseApi.injectEndpoints({
     }),
     getContractQuote: builder.query<
       { currency: string; unitAmount: string; quantityDays: number; totalAmount: string; rateType: string; kind: string } | null,
-      { vehicleId: string; startsAt: string; endsAt: string; organizationId?: string }
+      {
+        vehicleId: string
+        startsAt: string
+        endsAt: string
+        organizationId?: string
+        rentalPeriod?: string
+      }
     >({
-      query: (params) => ({ url: `${API_ENDPOINTS.contracts}/quote`, params }),
+      query: (params) => ({
+        url: `${API_ENDPOINTS.contracts}/quote`,
+        params: Object.fromEntries(
+          Object.entries(params).filter(([, value]) => value !== undefined && value !== ''),
+        ),
+      }),
       transformResponse: (response: unknown) => parseResource(quoteSchema, response, LOAD_ERROR),
     }),
     createContract: builder.mutation<ContractDetail, ContractWriteBody>({

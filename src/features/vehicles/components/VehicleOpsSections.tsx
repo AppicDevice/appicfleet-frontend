@@ -38,7 +38,7 @@ import {
   useUpdateVehicleAcquisitionMutation,
   useUpdateVehicleGpsMutation,
 } from '@/features/vehicles/api/vehiclesApi'
-import { localDateTimeToIso } from '@/features/vehicles/schemas/vehicle.schema'
+import { localDateTimeToIso, vehicleGpsSchema } from '@/features/vehicles/schemas/vehicle.schema'
 import type { VehicleDetail } from '@/features/vehicles/schemas/vehicle.schema'
 import { useTranslation } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
@@ -82,6 +82,8 @@ export function VehicleLifecyclePanel({ vehicle }: { vehicle: VehicleDetail }) {
   const [error, setError] = useState<string | null>(null)
   const [latitude, setLatitude] = useState(vehicle.gps?.latitude ?? vehicle.latitude ?? '')
   const [longitude, setLongitude] = useState(vehicle.gps?.longitude ?? vehicle.longitude ?? '')
+  const [latitudeError, setLatitudeError] = useState<string>()
+  const [longitudeError, setLongitudeError] = useState<string>()
   const [acquisition, setAcquisition] = useState({
     purchaseOrderId: vehicle.acquisition?.purchaseOrderId ?? '',
     goodsReceiptId: vehicle.acquisition?.goodsReceiptId ?? '',
@@ -107,13 +109,29 @@ export function VehicleLifecyclePanel({ vehicle }: { vehicle: VehicleDetail }) {
   async function onSaveGps(event: FormEvent) {
     event.preventDefault()
     setError(null)
+    setLatitudeError(undefined)
+    setLongitudeError(undefined)
+    const parsed = vehicleGpsSchema.safeParse({ latitude, longitude })
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        const field = issue.path[0]
+        if (field === 'latitude') setLatitudeError(issue.message)
+        if (field === 'longitude') setLongitudeError(issue.message)
+      }
+      return
+    }
     try {
       await updateGps({
         id: vehicle.id,
-        body: { latitude: latitude.trim(), longitude: longitude.trim() },
+        body: parsed.data,
       }).unwrap()
     } catch (err) {
-      setError(normalizeApiError(err).message)
+      const normalized = normalizeApiError(err)
+      if (normalized.fieldErrors?.latitude) setLatitudeError(normalized.fieldErrors.latitude)
+      if (normalized.fieldErrors?.longitude) setLongitudeError(normalized.fieldErrors.longitude)
+      if (!normalized.fieldErrors?.latitude && !normalized.fieldErrors?.longitude) {
+        setError(normalized.message)
+      }
     }
   }
 
@@ -216,17 +234,29 @@ export function VehicleLifecyclePanel({ vehicle }: { vehicle: VehicleDetail }) {
           />
         </div>
         {canUpdate ? (
-          <form className="mt-3 grid gap-3 sm:grid-cols-2" onSubmit={onSaveGps}>
+          <form className="mt-3 grid gap-3 sm:grid-cols-2" noValidate onSubmit={onSaveGps}>
             <Input
               label={t('vehicles.form.latitude')}
+              dir="ltr"
+              numeric="signed-decimal"
               value={latitude}
-              onChange={(event) => setLatitude(event.target.value)}
+              error={tm(latitudeError)}
+              onChange={(event) => {
+                setLatitude(event.target.value)
+                setLatitudeError(undefined)
+              }}
               required
             />
             <Input
               label={t('vehicles.form.longitude')}
+              dir="ltr"
+              numeric="signed-decimal"
               value={longitude}
-              onChange={(event) => setLongitude(event.target.value)}
+              error={tm(longitudeError)}
+              onChange={(event) => {
+                setLongitude(event.target.value)
+                setLongitudeError(undefined)
+              }}
               required
             />
             <div className="sm:col-span-2">
@@ -339,13 +369,22 @@ export function VehicleLifecyclePanel({ vehicle }: { vehicle: VehicleDetail }) {
         description={t('vehicles.ops.plateHistory.description')}
         className="xl:col-span-2"
       >
-        {plateHistory.isLoading ? <LoadingState label={t('common.loading')} /> : null}
+        {plateHistory.isLoading ||
+        plateHistory.isUninitialized ||
+        (plateHistory.isFetching && !plateHistory.data) ? (
+          <LoadingState label={t('common.loading')} />
+        ) : null}
         {plateHistory.error ? (
           <ErrorState error={plateHistory.error} onRetry={plateHistory.refetch} />
         ) : null}
-        {asItems(plateHistory.data).length === 0 && !plateHistory.isLoading ? (
+        {!plateHistory.isLoading &&
+        !plateHistory.isUninitialized &&
+        !plateHistory.isFetching &&
+        !plateHistory.error &&
+        asItems(plateHistory.data).length === 0 ? (
           <p className="text-muted text-sm">{t('vehicles.ops.plateHistory.empty')}</p>
-        ) : (
+        ) : null}
+        {asItems(plateHistory.data).length > 0 ? (
           <ul className="divide-line divide-y">
             {asItems(plateHistory.data).map((row) => (
               <li key={readString(row, 'id')} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
@@ -361,7 +400,7 @@ export function VehicleLifecyclePanel({ vehicle }: { vehicle: VehicleDetail }) {
               </li>
             ))}
           </ul>
-        )}
+        ) : null}
       </Card>
     </div>
   )

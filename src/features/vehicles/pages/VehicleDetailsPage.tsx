@@ -301,6 +301,13 @@ function OverviewPanel({
   }, [ratesQuery.data])
 
   const branchName = branches.nameById.get(vehicle.branchId)
+  const ratesPending =
+    ratesQuery.isLoading || ratesQuery.isUninitialized || (ratesQuery.isFetching && !ratesQuery.data)
+  const branchPending = branches.allowed && branches.isLoading
+  const historyPending =
+    historyQuery.isLoading ||
+    historyQuery.isUninitialized ||
+    (historyQuery.isFetching && !historyQuery.data)
   const statusLabel =
     statusOptions.find((option) => option.value === vehicle.status)?.label ?? vehicle.status
   const statusTone =
@@ -379,13 +386,23 @@ function OverviewPanel({
           icon={<CalendarIcon className="size-5" />}
           label={t('vehicles.detail.metrics.dailyRate')}
           value={
-            dailyRate ? `${dailyRate.currency} ${dailyRate.amount}` : t('common.notSet')
+            ratesPending
+              ? t('common.loading')
+              : ratesQuery.isError
+                ? t('errors.requestFailed')
+                : dailyRate
+                  ? `${dailyRate.currency} ${dailyRate.amount}`
+                  : t('common.notSet')
           }
         />
         <MetricCard
           icon={<MapPinIcon className="size-5" />}
           label={t('vehicles.detail.metrics.branch')}
-          value={branchName ?? vehicle.branchId}
+          value={
+            branchPending
+              ? t('common.loading')
+              : (branchName ?? (branches.allowed ? t('common.notSet') : vehicle.branchId))
+          }
         />
         <MetricCard
           icon={<FuelIcon className="size-5" />}
@@ -427,7 +444,8 @@ function OverviewPanel({
         </InfoCard>
 
         <InfoCard title={t('vehicles.detail.panels.vehicleDetails')}>
-          <InfoRow label={t('vehicles.form.make')} value={`${vehicle.make} ${vehicle.model}`} />
+          <InfoRow label={t('vehicles.form.make')} value={vehicle.make} />
+          <InfoRow label={t('vehicles.form.model')} value={vehicle.model} />
           <InfoRow label={t('vehicles.form.year')} value={String(vehicle.year)} ltr />
           <InfoRow label={t('vehicles.form.vin')} value={vehicle.vin ?? '—'} ltr />
           <InfoRow
@@ -478,7 +496,11 @@ function OverviewPanel({
             </button>
           }
         >
-          {activity.length === 0 ? (
+          {historyPending ? (
+            <p className="text-muted text-sm">{t('common.loading')}</p>
+          ) : historyQuery.isError ? (
+            <p className="text-muted text-sm">{t('errors.requestFailed')}</p>
+          ) : activity.length === 0 ? (
             <p className="text-muted text-sm">{t('vehicles.detail.noActivity')}</p>
           ) : (
             <ul className="grid gap-3">

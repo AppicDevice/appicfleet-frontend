@@ -283,6 +283,7 @@ export const vehiclesApi = baseApi.injectEndpoints({
               history(argument.id),
               { type: 'Vehicles', id: 'LIST' },
               { type: 'Vehicles', id: 'STATS' },
+              { type: 'Vehicles', id: 'CALENDAR' },
             ],
     }),
     deleteVehicle: builder.mutation<unknown, string>({
@@ -467,20 +468,27 @@ export const vehiclesApi = baseApi.injectEndpoints({
     }),
     applyPriceRule: builder.mutation<unknown, Record<string, unknown>>({
       query: (body) => ({ url: `${API_ENDPOINTS.vehicles}/price-rules`, method: 'POST', body }),
-      invalidatesTags: [{ type: 'Vehicle', id: 'price-rules' }],
+      invalidatesTags: [
+        { type: 'Vehicle', id: 'price-rules' },
+        { type: 'Vehicles', id: 'LIST' },
+      ],
     }),
     disablePriceRule: builder.mutation<unknown, string>({
       query: (id) => ({
         url: `${API_ENDPOINTS.vehicles}/price-rules/${encodeURIComponent(id)}/disable`,
         method: 'POST',
       }),
-      invalidatesTags: [{ type: 'Vehicle', id: 'price-rules' }],
+      invalidatesTags: [
+        { type: 'Vehicle', id: 'price-rules' },
+        { type: 'Vehicles', id: 'LIST' },
+      ],
     }),
   }),
 })
 
 export const {
   useGetVehiclesQuery,
+  useLazyGetVehiclesQuery,
   useGetVehicleStatsQuery,
   useGetVehicleQuery,
   useLazyGetVehicleQuery,

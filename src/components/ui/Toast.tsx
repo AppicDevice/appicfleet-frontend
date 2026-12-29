@@ -84,7 +84,7 @@ function ToastViewport({
 
   return createPortal(
     <div
-      className="pointer-events-none fixed end-4 bottom-4 z-[var(--z-toast)] flex w-[min(24rem,calc(100%-2rem))] flex-col gap-2"
+      className="pointer-events-none fixed top-4 right-4 z-[var(--z-toast)] flex w-[min(24rem,calc(100%-2rem))] flex-col gap-2"
       aria-live="polite"
     >
       {toasts.map((toast) => (

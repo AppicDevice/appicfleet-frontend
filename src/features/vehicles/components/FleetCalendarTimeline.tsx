@@ -6,6 +6,7 @@ import {
   addZonedDays,
   formatZoned,
   formatZonedTime,
+  getZonedYmd,
   isSameZonedDay,
   startOfZonedDay,
   zonedDayDifference,
@@ -19,6 +20,8 @@ export type TimelineVehicle = {
   plateNumber: string
   hasPhoto: boolean
   status: string
+  /** Fleet-entry instant. Days before this calendar day are not shown as available. */
+  availableFrom?: string
 }
 
 type LaneEvent = {
@@ -27,6 +30,7 @@ type LaneEvent = {
   endIndex: number
   lane: number
   synthetic?: boolean
+  notInFleet?: boolean
 }
 
 function clampRange(
@@ -73,15 +77,16 @@ function packLanes(
   return { lanes, laneCount: Math.max(1, laneEnds.length) }
 }
 
-function eventTone(kind: FleetCalendarEvent['kind'] | 'free'): string {
+function eventTone(kind: FleetCalendarEvent['kind'] | 'free' | 'not_in_fleet'): string {
   if (kind === 'in_use') return 'fleet-tl-event-contract'
   if (kind === 'available') return 'fleet-tl-event-reserved'
   if (kind === 'maintenance') return 'fleet-tl-event-maintenance'
   if (kind === 'blocked') return 'fleet-tl-event-blocked'
+  if (kind === 'not_in_fleet') return 'fleet-tl-event-not-in-fleet'
   return 'fleet-tl-event-available'
 }
 
-function EventIcon({ kind }: { kind: FleetCalendarEvent['kind'] | 'free' }) {
+function EventIcon({ kind }: { kind: FleetCalendarEvent['kind'] | 'free' | 'not_in_fleet' }) {
   if (kind === 'maintenance') return <WrenchIcon className="size-3.5 shrink-0" />
   if (kind === 'available' || kind === 'free') return <CheckCircleIcon className="size-3.5 shrink-0" />
   return <CalendarIcon className="size-3.5 shrink-0" />
@@ -151,49 +156,86 @@ export function FleetCalendarTimeline({
       const placed: Array<Omit<LaneEvent, 'lane'>> = []
 
       for (const event of vehicleEvents) {
-        const range = clampRange(event.startsAt, event.endsAt, rangeStart, rangeEnd, timeZone)
+        const renderEndsAt =
+          event.openEnded || !event.endsAt
+            ? addZonedDays(rangeEnd, 1, timeZone).toISOString()
+            : event.endsAt
+        const range = clampRange(event.startsAt, renderEndsAt, rangeStart, rangeEnd, timeZone)
         if (!range) continue
         placed.push({ event, ...range })
       }
 
-      const status = vehicle.status.toLowerCase()
-      if (status === 'available' || status === '') {
-        const occupied = new Array(dayCount).fill(false)
-        for (const item of placed) {
-          for (let i = item.startIndex; i <= item.endIndex; i += 1) occupied[i] = true
+      const occupied = new Array(dayCount).fill(false)
+      for (const item of placed) {
+        for (let i = item.startIndex; i <= item.endIndex; i += 1) occupied[i] = true
+      }
+
+      const entryInstant = vehicle.availableFrom ? new Date(vehicle.availableFrom) : null
+      const entryYmd =
+        entryInstant && Number.isFinite(entryInstant.getTime())
+          ? getZonedYmd(entryInstant, timeZone)
+          : null
+      const beforeFleet = (index: number) => {
+        if (!entryYmd) return false
+        return getZonedYmd(addZonedDays(rangeStart, index, timeZone), timeZone) < entryYmd
+      }
+
+      const pushGap = (
+        start: number,
+        end: number,
+        kind: 'available' | 'not_in_fleet',
+      ) => {
+        const synthetic: FleetCalendarEvent = {
+          id: `${kind}-${vehicle.id}-${start}`,
+          kind: kind === 'available' ? 'available' : 'blocked',
+          vehicleId: vehicle.id,
+          vehicleName: vehicle.name,
+          plateNumber: vehicle.plateNumber,
+          category: '',
+          vehicleStatus: vehicle.status,
+          hasPhoto: vehicle.hasPhoto,
+          startsAt: addZonedDays(rangeStart, start, timeZone).toISOString(),
+          endsAt: addZonedDays(rangeStart, end + 1, timeZone).toISOString(),
+          title:
+            kind === 'available'
+              ? `${vehicle.name} · Available`
+              : `${vehicle.name} · Not in fleet`,
         }
+        placed.push({
+          event: synthetic,
+          startIndex: start,
+          endIndex: end,
+          synthetic: true,
+          notInFleet: kind === 'not_in_fleet',
+        })
+      }
+
+      const fillGaps = (kind: 'available' | 'not_in_fleet', include: (index: number) => boolean) => {
         let gapStart: number | null = null
         const flush = (end: number) => {
           if (gapStart == null) return
-          const synthetic: FleetCalendarEvent = {
-            id: `free-${vehicle.id}-${gapStart}`,
-            kind: 'available',
-            vehicleId: vehicle.id,
-            vehicleName: vehicle.name,
-            plateNumber: vehicle.plateNumber,
-            category: '',
-            vehicleStatus: vehicle.status,
-            hasPhoto: vehicle.hasPhoto,
-            startsAt: addZonedDays(rangeStart, gapStart, timeZone).toISOString(),
-            endsAt: addZonedDays(rangeStart, end + 1, timeZone).toISOString(),
-            title: `${vehicle.name} · Available`,
-          }
-          placed.push({
-            event: synthetic,
-            startIndex: gapStart,
-            endIndex: end,
-            synthetic: true,
-          })
+          pushGap(gapStart, end, kind)
           gapStart = null
         }
         for (let i = 0; i < dayCount; i += 1) {
-          if (!occupied[i]) {
+          if (!occupied[i] && include(i)) {
             if (gapStart == null) gapStart = i
           } else {
             flush(i - 1)
           }
         }
         flush(dayCount - 1)
+      }
+
+      fillGaps('not_in_fleet', (index) => beforeFleet(index))
+      for (const item of placed) {
+        if (!item.notInFleet) continue
+        for (let i = item.startIndex; i <= item.endIndex; i += 1) occupied[i] = true
+      }
+
+      const status = vehicle.status.toLowerCase()
+      if (status === 'available' || status === '') {
+        fillGaps('available', (index) => !beforeFleet(index))
       }
 
       const packed = packLanes(placed)
@@ -316,10 +358,16 @@ export function FleetCalendarTimeline({
 
                 {lanes.map((item) => {
                   const span = item.endIndex - item.startIndex + 1
-                  const kind = item.synthetic ? 'free' : item.event.kind
-                  const timeLabel = item.synthetic
-                    ? t('vehicles.calendar.legend.available')
-                    : `${formatZonedTime(item.event.startsAt, timeZone, locale)} – ${formatZonedTime(item.event.endsAt, timeZone, locale)}`
+                  const kind = item.notInFleet ? 'not_in_fleet' : item.synthetic ? 'free' : item.event.kind
+                  const timeLabel = item.notInFleet
+                    ? t('vehicles.calendar.legend.not_in_fleet')
+                    : item.synthetic
+                      ? t('vehicles.calendar.legend.available')
+                      : `${formatZonedTime(item.event.startsAt, timeZone, locale)} – ${
+                          item.event.openEnded || !item.event.endsAt
+                            ? t('vehicles.calendar.details.ongoing')
+                            : formatZonedTime(item.event.endsAt, timeZone, locale)
+                        }`
                   return (
                     <button
                       key={item.event.id}
@@ -340,9 +388,11 @@ export function FleetCalendarTimeline({
                       <EventIcon kind={kind} />
                       <span className="fleet-tl-event-text">
                         <span className="fleet-tl-event-title">
-                          {item.synthetic
-                            ? t('vehicles.calendar.legend.available')
-                            : eventLabel(item.event, t)}
+                          {item.notInFleet
+                            ? t('vehicles.calendar.legend.not_in_fleet')
+                            : item.synthetic
+                              ? t('vehicles.calendar.legend.available')
+                              : eventLabel(item.event, t)}
                         </span>
                         <span className="fleet-tl-event-sub">{timeLabel}</span>
                       </span>

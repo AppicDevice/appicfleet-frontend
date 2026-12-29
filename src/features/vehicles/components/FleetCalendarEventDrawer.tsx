@@ -45,7 +45,8 @@ export function FleetCalendarEventDrawer({
   const { t, locale } = useTranslation()
   if (!event) return null
 
-  const days = durationDays(event.startsAt, event.endsAt)
+  const openEnded = Boolean(event.openEnded) || !event.endsAt
+  const days = openEnded || !event.endsAt ? 0 : durationDays(event.startsAt, event.endsAt)
   const currency = event.currency || 'AED'
   const amount = event.rateAmount || event.dailyRate
   const periodKey = ratePeriodKey(event.ratePeriod || event.rentalPeriod)
@@ -152,14 +153,22 @@ export function FleetCalendarEventDrawer({
             />
             <Row
               label={t('vehicles.calendar.details.return')}
-              value={formatZonedDateTime(event.endsAt, timeZone, locale)}
+              value={
+                openEnded
+                  ? t('vehicles.calendar.details.ongoing')
+                  : event.endsAt
+                    ? formatZonedDateTime(event.endsAt, timeZone, locale)
+                    : t('vehicles.calendar.details.unknown')
+              }
             />
             <Row
               label={t('vehicles.calendar.details.duration')}
               value={
-                days > 0
-                  ? `${days} ${t('vehicles.calendar.details.days')}`
-                  : t('common.notSet')
+                openEnded
+                  ? t('vehicles.calendar.details.ongoing')
+                  : days > 0
+                    ? `${days} ${t('vehicles.calendar.details.days')}`
+                    : t('vehicles.calendar.details.unknown')
               }
             />
             <Row label={t(`vehicles.calendar.details.${periodKey}`)} value={rate} />

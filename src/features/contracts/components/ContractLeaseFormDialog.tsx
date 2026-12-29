@@ -180,7 +180,6 @@ const DATE_RULES: Partial<Record<TextKey, { rule: 'past' | 'future'; message: Me
   tradeLicenseExpiry: { rule: 'future', message: 'contracts.form.tradeLicenseExpired' },
 }
 
-const today = () => localToday()
 const MS_PER_DAY = 86_400_000
 type CustomerTextKey = Exclude<keyof CustomerFormValues, 'type'>
 
@@ -275,9 +274,9 @@ function defaultsFromContract(contract: ContractDetail | undefined, timeZone: st
       customerId: '',
       branchId: '',
       vehicleId: '',
-      pickupDate: today(),
+      pickupDate: '',
       pickupTime: '10:00',
-      returnDate: today(),
+      returnDate: '',
       returnTime: '18:00',
       terms: '',
       signerName: '',
@@ -308,9 +307,9 @@ function defaultsFromContract(contract: ContractDetail | undefined, timeZone: st
     customerId: contract.customerId,
     branchId: contract.branchId,
     vehicleId: contract.currentVehicleId ?? '',
-    pickupDate: pickup.date || today(),
+    pickupDate: pickup.date || '',
     pickupTime: pickup.time || '10:00',
-    returnDate: returning.date || today(),
+    returnDate: returning.date || '',
     returnTime: returning.time || '18:00',
     terms: contract.terms[0]?.content ?? '',
     signerName: '',
@@ -355,9 +354,9 @@ export function ContractLeaseFormDialog({
   const [customerId, setCustomerId] = useState('')
   const [branchId, setBranchId] = useState('')
   const [vehicleId, setVehicleId] = useState('')
-  const [pickupDate, setPickupDate] = useState(today())
+  const [pickupDate, setPickupDate] = useState('')
   const [pickupTime, setPickupTime] = useState('10:00')
-  const [returnDate, setReturnDate] = useState(today())
+  const [returnDate, setReturnDate] = useState('')
   const [returnTime, setReturnTime] = useState('18:00')
   const [terms, setTerms] = useState('')
   const [authorizedContactName, setAuthorizedContactName] = useState('')
@@ -600,6 +599,7 @@ export function ContractLeaseFormDialog({
       startsAt: window?.startsAt ?? '',
       endsAt: window?.endsAt ?? '',
       organizationId: organizationId || undefined,
+      rentalPeriod: details.rentalPeriod,
     },
     { skip: !open || !vehicleId || !window },
   )
@@ -607,10 +607,10 @@ export function ContractLeaseFormDialog({
   // Pre-fill the rate from the quote (also when the vehicle changes), but never overwrite what staff typed.
   const quotedRate = quote.data?.unitAmount
   useEffect(() => {
-    if (quotedRate === undefined || rateEdited) return
+    if (!quotedRate || rateEdited) return
     // Returning the same object when nothing changed lets React skip the re-render (no loops).
     setDetails((previous) => (previous.dailyRate === quotedRate ? previous : { ...previous, dailyRate: quotedRate }))
-  }, [quotedRate, rateEdited])
+  }, [quotedRate, rateEdited, vehicleId])
 
   const customerOptions = [
     { value: '', label: t('contracts.form.customerPlaceholder') },
@@ -2055,103 +2055,6 @@ export function ContractLeaseFormDialog({
               <Select label={t('contracts.form.rentalType')} {...text('rentalType')} options={formOptions.rentalTypeOptions} />
             </Section>
 
-            {/* ---------------------------------------------------- vehicle */}
-            <Section title={t('contracts.steps.vehicle')} wide>
-              <FieldGrid>
-                <Select
-                  label={t('contracts.columns.vehicle')}
-                  value={vehicleId}
-                  disabled={activeEdit || !window}
-                  onChange={(event) => {
-                    const id = event.target.value
-                    setVehicleId(id)
-                    const selected = vehicles.data?.items.find((vehicle) => vehicle.id === id)
-                    if (selected) {
-                      setBranchId(selected.branchId)
-                      if (selected.mileageKm !== undefined && selected.mileageKm !== null) {
-                        set('mileage', String(selected.mileageKm))
-                      }
-                      setRateEdited(false)
-                    }
-                  }}
-                  options={vehicleOptions}
-                />
-                {branches.allowed && selectedVehicle ? (
-                  <Input
-                    label={t('contracts.form.branch')}
-                    readOnly
-                    value={branches.items.find((branch) => branch.id === selectedVehicle.branchId)?.name ?? ''}
-                  />
-                ) : null}
-              </FieldGrid>
-              {!activeEdit && !window ? (
-                <p className="text-muted text-sm">{t('contracts.form.datesFirst')}</p>
-              ) : null}
-              {!activeEdit && window && !vehicles.isLoading && !vehicles.isFetching && fleetVehicles.length === 0 ? (
-                <p className="text-muted text-sm">{t('contracts.form.noVehiclesForPeriod')}</p>
-              ) : null}
-              {vehicleId ? (
-                <Link
-                  className="text-brand w-fit text-sm font-medium hover:underline"
-                  to={`${appConfig.routes.vehicles}/${encodeURIComponent(vehicleId)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {t('contracts.form.openVehicle')}
-                </Link>
-              ) : null}
-              {vehicles.isLoading ? <p className="text-muted text-sm">{t('common.loading')}</p> : null}
-
-              {selectedVehicle ? (
-                <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                  <Input label={t('contracts.form.vehicleName')} readOnly value={`${selectedVehicle.make} ${selectedVehicle.model}`} />
-                  <Input label={t('contracts.form.make')} readOnly value={selectedVehicle.make} />
-                  <Input label={t('contracts.form.model')} readOnly value={selectedVehicle.model} />
-                  <Input label={t('contracts.form.year')} readOnly dir="ltr" value={vehicleYear ? String(vehicleYear) : ''} />
-                  <Input label={t('contracts.form.plate')} readOnly dir="ltr" value={selectedVehicle.plateNumber} />
-                </div>
-              ) : null}
-
-              <SubHeading>{t('contracts.form.handover')}</SubHeading>
-              <FieldGrid>
-                <Input label={t('contracts.form.mileage')} type="number" inputMode="numeric" min={0} dir="ltr" {...text('mileage')} />
-                <div className="grid min-w-0 gap-2">
-                  <FileField label={t('contracts.form.mileageImage')} {...file(fileKeys.mileageImage)} />
-                  {existingDocumentCards(fileKeys.mileageImage)}
-                </div>
-                <PercentSlider label={t('contracts.form.fuel')} value={details.fuel} onChange={(value) => set('fuel', value)} />
-                <div className="grid min-w-0 gap-2">
-                  <FileField label={t('contracts.form.fuelImage')} {...file(fileKeys.fuelImage)} />
-                  {existingDocumentCards(fileKeys.fuelImage)}
-                </div>
-              </FieldGrid>
-
-              <SubHeading>{t('contracts.form.kmLimits')}</SubHeading>
-              <FieldGrid cols={4}>
-                <Input label={t('contracts.form.extraKm', { currency })} type="number" inputMode="decimal" min={0} step="0.01" dir="ltr" {...text('extraKmCharge')} />
-                <Input label={t('contracts.form.dailyKm')} type="number" inputMode="numeric" min={0} dir="ltr" {...text('dailyKmLimit')} />
-                <Input label={t('contracts.form.weeklyKm')} type="number" inputMode="numeric" min={0} dir="ltr" {...text('weeklyKmLimit')} />
-                <Input label={t('contracts.form.monthlyKm')} type="number" inputMode="numeric" min={0} dir="ltr" {...text('monthlyKmLimit')} />
-              </FieldGrid>
-
-              {type === 'borrow' ? (
-                <FieldGrid cols={2}>
-                  <Input
-                    label={t('contracts.form.lender')}
-                    value={lenderName}
-                    onChange={(event) => setLenderName(event.target.value)}
-                  />
-                  <Input
-                    label={t('contracts.form.borrowCost')}
-                    value={borrowCost}
-                    onChange={(event) => setBorrowCost(event.target.value)}
-                    numeric="decimal"
-                    dir="ltr"
-                  />
-                </FieldGrid>
-              ) : null}
-            </Section>
-
             {/* ------------------------------------------------- booking/pricing */}
             <Section title={t('contracts.form.booking')} wide>
               <FieldGrid cols={4}>
@@ -2179,6 +2082,8 @@ export function ContractLeaseFormDialog({
                 onChange={(value) => {
                   const nextPeriod = value as RentalPeriod
                   set('rentalPeriod', nextPeriod)
+                  setRateEdited(false)
+                  set('dailyRate', '')
                   // Refresh catalog unit fees for the new billing period.
                   if (details.deliver && contractAddons.deliver) {
                     set(
@@ -2318,6 +2223,104 @@ export function ContractLeaseFormDialog({
                   </div>
                 </div>
               </div>
+            </Section>
+
+            {/* ---------------------------------------------------- vehicle */}
+            <Section title={t('contracts.steps.vehicle')} wide>
+              <FieldGrid>
+                <Select
+                  label={t('contracts.columns.vehicle')}
+                  value={vehicleId}
+                  disabled={activeEdit || !window}
+                  onChange={(event) => {
+                    const id = event.target.value
+                    setVehicleId(id)
+                    const selected = vehicles.data?.items.find((vehicle) => vehicle.id === id)
+                    if (selected) {
+                      setBranchId(selected.branchId)
+                      if (selected.mileageKm !== undefined && selected.mileageKm !== null) {
+                        set('mileage', String(selected.mileageKm))
+                      }
+                      setRateEdited(false)
+                      set('dailyRate', '')
+                    }
+                  }}
+                  options={vehicleOptions}
+                />
+                {branches.allowed && selectedVehicle ? (
+                  <Input
+                    label={t('contracts.form.branch')}
+                    readOnly
+                    value={branches.items.find((branch) => branch.id === selectedVehicle.branchId)?.name ?? ''}
+                  />
+                ) : null}
+              </FieldGrid>
+              {!activeEdit && !window ? (
+                <p className="text-muted text-sm">{t('contracts.form.datesFirst')}</p>
+              ) : null}
+              {!activeEdit && window && !vehicles.isLoading && !vehicles.isFetching && fleetVehicles.length === 0 ? (
+                <p className="text-muted text-sm">{t('contracts.form.noVehiclesForPeriod')}</p>
+              ) : null}
+              {vehicleId ? (
+                <Link
+                  className="text-brand w-fit text-sm font-medium hover:underline"
+                  to={`${appConfig.routes.vehicles}/${encodeURIComponent(vehicleId)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {t('contracts.form.openVehicle')}
+                </Link>
+              ) : null}
+              {vehicles.isLoading ? <p className="text-muted text-sm">{t('common.loading')}</p> : null}
+
+              {selectedVehicle ? (
+                <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                  <Input label={t('contracts.form.vehicleName')} readOnly value={`${selectedVehicle.make} ${selectedVehicle.model}`} />
+                  <Input label={t('contracts.form.make')} readOnly value={selectedVehicle.make} />
+                  <Input label={t('contracts.form.model')} readOnly value={selectedVehicle.model} />
+                  <Input label={t('contracts.form.year')} readOnly dir="ltr" value={vehicleYear ? String(vehicleYear) : ''} />
+                  <Input label={t('contracts.form.plate')} readOnly dir="ltr" value={selectedVehicle.plateNumber} />
+                </div>
+              ) : null}
+
+              <SubHeading>{t('contracts.form.handover')}</SubHeading>
+              <FieldGrid>
+                <Input label={t('contracts.form.mileage')} type="number" inputMode="numeric" min={0} dir="ltr" {...text('mileage')} />
+                <div className="grid min-w-0 gap-2">
+                  <FileField label={t('contracts.form.mileageImage')} {...file(fileKeys.mileageImage)} />
+                  {existingDocumentCards(fileKeys.mileageImage)}
+                </div>
+                <PercentSlider label={t('contracts.form.fuel')} value={details.fuel} onChange={(value) => set('fuel', value)} />
+                <div className="grid min-w-0 gap-2">
+                  <FileField label={t('contracts.form.fuelImage')} {...file(fileKeys.fuelImage)} />
+                  {existingDocumentCards(fileKeys.fuelImage)}
+                </div>
+              </FieldGrid>
+
+              <SubHeading>{t('contracts.form.kmLimits')}</SubHeading>
+              <FieldGrid cols={4}>
+                <Input label={t('contracts.form.extraKm', { currency })} type="number" inputMode="decimal" min={0} step="0.01" dir="ltr" {...text('extraKmCharge')} />
+                <Input label={t('contracts.form.dailyKm')} type="number" inputMode="numeric" min={0} dir="ltr" {...text('dailyKmLimit')} />
+                <Input label={t('contracts.form.weeklyKm')} type="number" inputMode="numeric" min={0} dir="ltr" {...text('weeklyKmLimit')} />
+                <Input label={t('contracts.form.monthlyKm')} type="number" inputMode="numeric" min={0} dir="ltr" {...text('monthlyKmLimit')} />
+              </FieldGrid>
+
+              {type === 'borrow' ? (
+                <FieldGrid cols={2}>
+                  <Input
+                    label={t('contracts.form.lender')}
+                    value={lenderName}
+                    onChange={(event) => setLenderName(event.target.value)}
+                  />
+                  <Input
+                    label={t('contracts.form.borrowCost')}
+                    value={borrowCost}
+                    onChange={(event) => setBorrowCost(event.target.value)}
+                    numeric="decimal"
+                    dir="ltr"
+                  />
+                </FieldGrid>
+              ) : null}
             </Section>
 
             {/* --------------------------------------------------- payments */}

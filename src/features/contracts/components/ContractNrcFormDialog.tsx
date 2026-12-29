@@ -365,54 +365,6 @@ export function ContractNrcFormDialog({ open, contract, onClose, onSubmit }: Pro
             ) : null}
           </Section>
 
-          <Section title={t('contracts.nrc.vehicleSection')} hint={t('contracts.nrc.vehicleHint')} wide>
-            <FieldGrid cols={2}>
-              <Select
-                label={t('contracts.columns.vehicle')}
-                value={form.vehicleId}
-                required
-                disabled={locked || !period}
-                onChange={(event) => update({ vehicleId: event.target.value })}
-                options={vehicleOptions}
-              />
-              {selectedVehicle ? (
-                <Input
-                  label={t('contracts.form.branch')}
-                  readOnly
-                  value={
-                    branches.items.find((branch) => branch.id === selectedVehicle.branchId)?.name ?? ''
-                  }
-                />
-              ) : null}
-            </FieldGrid>
-            {!locked && !period ? (
-              <p className="text-muted text-sm">{t('contracts.form.datesFirst')}</p>
-            ) : null}
-            {form.vehicleId ? (
-              <Link
-                className="text-brand w-fit text-sm font-medium hover:underline"
-                to={`${appConfig.routes.vehicles}/${encodeURIComponent(form.vehicleId)}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                {t('contracts.form.openVehicle')}
-              </Link>
-            ) : null}
-            {vehiclesQuery.isLoading ? <p className="text-muted text-sm">{t('common.loading')}</p> : null}
-            {selectedVehicle ? (
-              <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <Input
-                  label={t('contracts.form.vehicleName')}
-                  readOnly
-                  value={`${selectedVehicle.make} ${selectedVehicle.model}`}
-                />
-                <Input label={t('contracts.form.make')} readOnly value={selectedVehicle.make} />
-                <Input label={t('contracts.form.model')} readOnly value={selectedVehicle.model} />
-                <Input label={t('contracts.form.plate')} readOnly dir="ltr" value={selectedVehicle.plateNumber} />
-              </div>
-            ) : null}
-          </Section>
-
           <Section title={t('contracts.nrc.bookingSection')} hint={t('contracts.nrc.bookingHint')} wide>
             <FieldGrid>
               <Input
@@ -467,6 +419,54 @@ export function ContractNrcFormDialog({ open, contract, onClose, onSubmit }: Pro
               maxLength={2000}
               onChange={(event) => update({ remarks: event.target.value })}
             />
+          </Section>
+
+          <Section title={t('contracts.nrc.vehicleSection')} hint={t('contracts.nrc.vehicleHint')} wide>
+            <FieldGrid cols={2}>
+              <Select
+                label={t('contracts.columns.vehicle')}
+                value={form.vehicleId}
+                required
+                disabled={locked || !period}
+                onChange={(event) => update({ vehicleId: event.target.value })}
+                options={vehicleOptions}
+              />
+              {selectedVehicle ? (
+                <Input
+                  label={t('contracts.form.branch')}
+                  readOnly
+                  value={
+                    branches.items.find((branch) => branch.id === selectedVehicle.branchId)?.name ?? ''
+                  }
+                />
+              ) : null}
+            </FieldGrid>
+            {!locked && !period ? (
+              <p className="text-muted text-sm">{t('contracts.form.datesFirst')}</p>
+            ) : null}
+            {form.vehicleId ? (
+              <Link
+                className="text-brand w-fit text-sm font-medium hover:underline"
+                to={`${appConfig.routes.vehicles}/${encodeURIComponent(form.vehicleId)}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {t('contracts.form.openVehicle')}
+              </Link>
+            ) : null}
+            {vehiclesQuery.isLoading ? <p className="text-muted text-sm">{t('common.loading')}</p> : null}
+            {selectedVehicle ? (
+              <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <Input
+                  label={t('contracts.form.vehicleName')}
+                  readOnly
+                  value={`${selectedVehicle.make} ${selectedVehicle.model}`}
+                />
+                <Input label={t('contracts.form.make')} readOnly value={selectedVehicle.make} />
+                <Input label={t('contracts.form.model')} readOnly value={selectedVehicle.model} />
+                <Input label={t('contracts.form.plate')} readOnly dir="ltr" value={selectedVehicle.plateNumber} />
+              </div>
+            ) : null}
           </Section>
         </form>
       </FormErrorBoundary>

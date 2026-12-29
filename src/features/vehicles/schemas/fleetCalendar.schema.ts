@@ -21,7 +21,8 @@ export const fleetCalendarEventSchema = z.object({
   branchId: z.string().optional(),
   branchName: z.string().optional(),
   startsAt: z.string(),
-  endsAt: z.string(),
+  endsAt: z.string().nullable().optional().default(null),
+  openEnded: z.boolean().optional().default(false),
   contractId: z.string().optional(),
   contractNumber: z.string().optional(),
   contractStatus: z.string().optional(),
@@ -56,6 +57,16 @@ export const fleetCalendarSummarySchema = z.object({
 })
 export type FleetCalendarSummary = z.infer<typeof fleetCalendarSummarySchema>
 
+export const fleetCalendarVehicleSchema = z.object({
+  id: z.string(),
+  name: z.string().optional().default(''),
+  plateNumber: z.string().optional().default(''),
+  status: z.string().optional().default(''),
+  hasPhoto: z.boolean().optional().default(false),
+  availableFrom: z.string().optional(),
+})
+export type FleetCalendarVehicle = z.infer<typeof fleetCalendarVehicleSchema>
+
 export const fleetCalendarResultSchema = z.object({
   from: z.string(),
   to: z.string(),
@@ -69,6 +80,7 @@ export const fleetCalendarResultSchema = z.object({
     upcomingReservations: 0,
   }),
   events: z.array(fleetCalendarEventSchema).default([]),
+  vehicles: z.array(fleetCalendarVehicleSchema).optional().default([]),
   items: z.array(z.record(z.string(), z.unknown())).optional(),
 })
 export type FleetCalendarResult = z.infer<typeof fleetCalendarResultSchema>
