@@ -19,7 +19,6 @@ import {
   useCreateBookingMutation,
   useExpireHoldsMutation,
   useGetBookingsQuery,
-  useHoldBookingMutation,
 } from '@/features/bookings/api/bookingsApi'
 import { BookingFormDialog } from '@/features/bookings/components/BookingFormDialog'
 import { useBookingOptions } from '@/features/bookings/hooks/useBookingOptions'
@@ -56,7 +55,6 @@ export function BookingsPage() {
   const [sort, setSort] = useState<'startsAt' | 'endsAt' | 'createdAt' | 'bookingNumber' | 'status'>('startsAt')
   const [creating, setCreating] = useState(false)
   const [createBooking] = useCreateBookingMutation()
-  const [holdBooking] = useHoldBookingMutation()
   const [expireHolds, expireState] = useExpireHoldsMutation()
 
   const canCreate = can(PERMISSIONS.bookingCreate) || hasAnyRole(roles, bookingDirectoryRoles)
@@ -131,6 +129,12 @@ export function BookingsPage() {
       cell: (row) => <StatusBadge value={row.status} options={options.statusOptions} />,
     },
     {
+      id: 'paid',
+      header: t('bookings.columns.paid'),
+      className: 'whitespace-nowrap',
+      cell: (row) => (row.paid ? t('bookings.paid') : t('bookings.unpaid')),
+    },
+    {
       id: 'source',
       header: t('bookings.columns.source'),
       cell: (row) => options.labelOf(options.sourceOptions, row.source),
@@ -167,9 +171,8 @@ export function BookingsPage() {
     },
   ]
 
-  async function save(body: BookingWriteBody, hold: boolean) {
+  async function save(body: BookingWriteBody) {
     const created = await createBooking(body).unwrap()
-    if (hold) await holdBooking({ id: created.id }).unwrap()
     navigate(detailPath(created.id))
   }
 

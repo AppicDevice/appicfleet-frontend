@@ -1,10 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useForm, type UseFormSetError } from 'react-hook-form'
+import { useForm, type FieldErrors, type UseFormSetError } from 'react-hook-form'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Input, Select } from '@/components/ui/Input'
 import { Modal, ModalActions } from '@/components/ui/Modal'
+import { useToast } from '@/components/ui/Toast'
 import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
 import { useOrganizationOptions } from '@/features/organizations/hooks/useOrganizationOptions'
 import {
@@ -32,7 +33,7 @@ import {
   type VehicleFuelType,
   type VehicleTransmission,
 } from '@/features/vehicles/schemas/vehicle.schema'
-import { useTranslation } from '@/i18n'
+import { useTranslation, type MessageKey } from '@/i18n'
 import { normalizeApiError, type NormalizedApiError } from '@/lib/api/apiError'
 import { todayDateInput } from '@/utils/dates'
 import { fileToBase64 } from '@/utils/file'
@@ -244,7 +245,8 @@ function applyVehicleFieldErrors(
 
   const unmapped: string[] = []
   for (const [path, message] of Object.entries(error.fieldErrors)) {
-    const field = path.split('.').pop() ?? path
+    const rawField = path.split('.').pop() ?? path
+    const field = rawField === 'engineNumber' ? 'chassisNumber' : rawField
     if (vehicleFormFields.has(field)) {
       setError(field as keyof VehicleFormValues, { message })
     } else {
@@ -253,6 +255,98 @@ function applyVehicleFieldErrors(
   }
   if (unmapped.length > 0) setError('root', { message: unmapped.join(' ') })
   return true
+}
+
+const VEHICLE_FIELD_LABELS: Partial<Record<keyof VehicleFormValues | 'root', MessageKey>> = {
+  organizationId: 'vehicles.form.organization',
+  branchId: 'vehicles.form.branch',
+  legalEntityId: 'vehicles.form.legalEntity',
+  plateNumber: 'vehicles.form.plateNumber',
+  vin: 'vehicles.form.vin',
+  make: 'vehicles.form.make',
+  model: 'vehicles.form.model',
+  year: 'vehicles.form.year',
+  color: 'vehicles.form.color',
+  category: 'vehicles.form.vehicleType',
+  transmission: 'vehicles.form.transmission',
+  fuelType: 'vehicles.form.fuelType',
+  seatingCapacity: 'vehicles.form.seatingCapacity',
+  engineNumber: 'vehicles.form.chassisNumber',
+  chassisNumber: 'vehicles.form.chassisNumber',
+  mileageKm: 'vehicles.form.mileageKm',
+  ownershipType: 'vehicles.form.ownershipType',
+  investorName: 'vehicles.form.investorName',
+  investorReference: 'vehicles.form.investorReference',
+  investmentAgreement: 'vehicles.form.investmentAgreement',
+  ownershipPercentage: 'vehicles.form.ownershipPercentage',
+  revenueSharePercent: 'vehicles.form.revenueSharePercent',
+  profitDistribution: 'vehicles.form.profitDistribution',
+  settlementNotes: 'vehicles.form.settlementNotes',
+  lenderName: 'vehicles.form.lenderName',
+  borrowingAgreement: 'vehicles.form.borrowingAgreement',
+  borrowStartsOn: 'vehicles.form.borrowStartsOn',
+  expectedReturnOn: 'vehicles.form.expectedReturnOn',
+  agreedCharges: 'vehicles.form.agreedCharges',
+  returnConditions: 'vehicles.form.returnConditions',
+  lessorName: 'vehicles.form.lessorName',
+  leaseAgreement: 'vehicles.form.leaseAgreement',
+  leaseStartsOn: 'vehicles.form.leaseStartsOn',
+  leaseEndsOn: 'vehicles.form.leaseEndsOn',
+  leaseAmount: 'vehicles.form.leaseAmount',
+  securityDeposit: 'vehicles.form.securityDeposit',
+  paymentFrequency: 'vehicles.form.paymentFrequency',
+  financingCompany: 'vehicles.form.financingCompany',
+  purchasePrice: 'vehicles.form.purchasePrice',
+  downPayment: 'vehicles.form.downPayment',
+  financedAmount: 'vehicles.form.financedAmount',
+  interestRate: 'vehicles.form.interestRate',
+  financingStartsOn: 'vehicles.form.financingStartsOn',
+  financingEndsOn: 'vehicles.form.financingEndsOn',
+  installmentAmount: 'vehicles.form.installmentAmount',
+  numberOfInstallments: 'vehicles.form.numberOfInstallments',
+  outstandingBalance: 'vehicles.form.outstandingBalance',
+  installmentPrincipal: 'vehicles.form.installmentPrincipal',
+  installmentInterest: 'vehicles.form.installmentInterest',
+  repaymentSchedule: 'vehicles.form.repaymentSchedule',
+  supplierName: 'vehicles.form.supplierName',
+  acquisitionExpenses: 'vehicles.form.acquisitionExpenses',
+  depreciationMethod: 'vehicles.form.depreciationMethod',
+  usefulLifeMonths: 'vehicles.form.usefulLifeMonths',
+  residualValue: 'vehicles.form.residualValue',
+  decliningRatePercent: 'vehicles.form.decliningRatePercent',
+  registrationExpiresOn: 'vehicles.form.registrationExpiresOn',
+  insuranceExpiresOn: 'vehicles.form.insuranceExpiresOn',
+  inspectionExpiresOn: 'vehicles.form.inspectionExpiresOn',
+  salikTagNumber: 'vehicles.form.salikTagNumber',
+  mulkiyaNumber: 'vehicles.form.mulkiyaNumber',
+  latitude: 'vehicles.form.latitude',
+  longitude: 'vehicles.form.longitude',
+  dailyRent: 'vehicles.form.dailyRent',
+  weeklyRent: 'vehicles.form.weeklyRent',
+  monthlyRent: 'vehicles.form.monthlyRent',
+  dailyKmLimit: 'vehicles.form.dailyKmLimit',
+  vehicleCost: 'vehicles.form.vehicleCost',
+  purchasingDate: 'vehicles.form.purchasingDate',
+}
+
+function fieldErrorMessage(error: unknown): string | undefined {
+  if (!error || typeof error !== 'object') return undefined
+  if ('message' in error && typeof error.message === 'string' && error.message.trim()) {
+    return error.message
+  }
+  return undefined
+}
+
+function collectFormFieldErrors(
+  errors: FieldErrors<VehicleFormValues>,
+): Array<{ field: string; message: string }> {
+  const collected: Array<{ field: string; message: string }> = []
+  for (const [field, error] of Object.entries(errors)) {
+    if (field === 'root') continue
+    const message = fieldErrorMessage(error)
+    if (message) collected.push({ field, message })
+  }
+  return collected
 }
 
 /** Creates a vehicle, or edits one when `vehicle` is provided. Status is never edited here. */
@@ -269,6 +363,21 @@ export function VehicleFormDialog({
   onSaved?: (id?: string) => void
 }) {
   const { t, tm } = useTranslation()
+
+  const fieldLabel = (field: string) => {
+    const key = VEHICLE_FIELD_LABELS[field as keyof typeof VEHICLE_FIELD_LABELS]
+    return key ? t(key) : field
+  }
+
+  const formatNamedErrors = (items: Array<{ field: string; message: string }>) =>
+    items
+      .map(({ field, message }) =>
+        t('vehicles.create.fieldError', {
+          field: fieldLabel(field),
+          error: tm(message) ?? message,
+        }),
+      )
+      .join('\n')
   const options = useVehicleOptions()
   const organizations = useOrganizationOptions()
   const [createVehicle] = useCreateVehicleMutation()
@@ -276,6 +385,7 @@ export function VehicleFormDialog({
   const [uploadVehiclePhoto] = useUploadVehiclePhotoMutation()
   const [createRate] = useCreateVehicleRateMutation()
   const [photoFile, setPhotoFile] = useState<File | null>(null)
+  const { showToast } = useToast()
   const [baselineRents, setBaselineRents] = useState({
     daily: '',
     weekly: '',
@@ -462,9 +572,24 @@ export function VehicleFormDialog({
     }
   }
 
+  const showErrorToast = (message: string, title: string) => {
+    form.setError('root', { message })
+    showToast({
+      tone: 'danger',
+      title,
+      message: tm(message) ?? message,
+    })
+  }
+
   const onSubmit = form.handleSubmit(async (values) => {
     if (showOrganization && !values.organizationId) {
-      form.setError('organizationId', { message: 'validation.selectRequired' })
+      form.setError('organizationId', { message: 'vehicles.validation.organizationRequired' })
+      showErrorToast(
+        formatNamedErrors([
+          { field: 'organizationId', message: 'vehicles.validation.organizationRequired' },
+        ]),
+        t('vehicles.create.invalidTitle'),
+      )
       return
     }
 
@@ -475,16 +600,17 @@ export function VehicleFormDialog({
           await persistRentRates(vehicle.id, values, { onlyChanged: true })
         } catch (rateError) {
           const normalized = normalizeApiError(rateError)
-          form.setError('root', { message: normalized.message })
+          showErrorToast(normalized.message, t('vehicles.create.errorTitle'))
           return
         }
         try {
           await persistPhoto(vehicle.id)
         } catch (photoError) {
           const normalized = normalizeApiError(photoError)
-          form.setError('root', {
-            message: normalized.message || t('vehicles.validation.photoUploadFailed'),
-          })
+          showErrorToast(
+            normalized.message || t('vehicles.validation.photoUploadFailed'),
+            t('vehicles.create.errorTitle'),
+          )
           return
         }
         onSaved?.(vehicle.id)
@@ -500,9 +626,10 @@ export function VehicleFormDialog({
             await persistPhoto(created.id)
           } catch (photoError) {
             const normalized = normalizeApiError(photoError)
-            form.setError('root', {
-              message: normalized.message || t('vehicles.validation.photoUploadFailed'),
-            })
+            showErrorToast(
+              normalized.message || t('vehicles.validation.photoUploadFailed'),
+              t('vehicles.create.errorTitle'),
+            )
             onSaved?.(created.id)
             return
           }
@@ -514,10 +641,24 @@ export function VehicleFormDialog({
       onClose()
     } catch (error) {
       const normalized = normalizeApiError(error)
-      if (!applyVehicleFieldErrors(form.setError, normalized)) {
-        form.setError('root', { message: normalized.message })
-      }
+      applyVehicleFieldErrors(form.setError, normalized)
+      const apiFieldErrors = normalized.fieldErrors
+        ? Object.entries(normalized.fieldErrors).map(([path, message]) => ({
+            field: path.split('.').pop() ?? path,
+            message,
+          }))
+        : []
+      showErrorToast(
+        apiFieldErrors.length > 0 ? formatNamedErrors(apiFieldErrors) : normalized.message,
+        t('vehicles.create.errorTitle'),
+      )
     }
+  }, (fieldErrors) => {
+    const namedErrors = collectFormFieldErrors(fieldErrors)
+    showErrorToast(
+      namedErrors.length > 0 ? formatNamedErrors(namedErrors) : t('vehicles.create.invalidTitle'),
+      t('vehicles.create.invalidTitle'),
+    )
   })
 
   const errors = form.formState.errors
@@ -539,7 +680,11 @@ export function VehicleFormDialog({
       onClose={onClose}
     >
       <form className="grid gap-5" noValidate onSubmit={onSubmit}>
-        {errors.root ? <Alert tone="danger">{tm(errors.root.message)}</Alert> : null}
+        {errors.root ? (
+          <Alert tone="danger">
+            <span className="whitespace-pre-line">{tm(errors.root.message)}</span>
+          </Alert>
+        ) : null}
 
         {showOrganization ? (
           <Select

@@ -85,7 +85,7 @@ export const bookingsApi = baseApi.injectEndpoints({
     createBooking: builder.mutation<Booking, BookingWriteBody>({
       query: (body) => ({ url: API_ENDPOINTS.bookings, method: 'POST', body }),
       transformResponse: (response: unknown) => parseResource(bookingSchema, response, LOAD_ERROR),
-      invalidatesTags: [listTag, calendarTag],
+      invalidatesTags: [listTag, calendarTag, { type: 'Vehicles', id: 'LIST' }],
     }),
     updateBooking: builder.mutation<Booking, { id: string; body: Partial<BookingWriteBody> }>({
       query: ({ id, body }) => ({ url: bookingUrl(id), method: 'PATCH', body }),

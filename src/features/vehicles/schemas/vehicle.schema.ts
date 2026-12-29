@@ -375,7 +375,7 @@ export const moneyField = z
 const vehicleFormObjectSchema = z.object({
   /** Required in the UI for platform-wide accounts when creating; ignored otherwise. */
   organizationId: z.string(),
-  branchId: z.string().trim().min(1, 'validation.selectRequired'),
+  branchId: z.string().trim().min(1, 'vehicles.validation.branchRequired'),
   legalEntityId: z.string(),
   plateNumber: z
     .string()

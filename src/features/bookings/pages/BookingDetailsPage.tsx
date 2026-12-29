@@ -128,10 +128,9 @@ export function BookingDetailsPage() {
                     {t('bookings.actions.cancel')}
                   </Button>
                 ) : null}
-                {row.status === 'confirmed' && canConvert ? (
+                {row.status === 'confirmed' && canConvert && Date.parse(row.startsAt) <= Date.now() ? (
                   <Button
                     type="button"
-                    variant="secondary"
                     loading={pending}
                     onClick={() =>
                       void run(async () => {
@@ -154,6 +153,9 @@ export function BookingDetailsPage() {
           {actionError ? <Alert tone="danger">{tm(actionError)}</Alert> : null}
           {row.status === 'hold' ? (
             <Alert tone="info">{t('bookings.confirmRevalidateHint')}</Alert>
+          ) : null}
+          {row.status === 'confirmed' && Date.parse(row.startsAt) > Date.now() ? (
+            <Alert tone="info">{t('bookings.convertWhenStarts')}</Alert>
           ) : null}
           {row.conversionKey ? (
             <p className="text-muted text-sm">
@@ -193,12 +195,61 @@ export function BookingDetailsPage() {
                 <span dir="ltr">{formatInZone(row.holdExpiresAt, zone, locale)}</span>
               </Item>
             ) : null}
+            {row.emirate ? <Item label={t('bookings.form.emirate')}>{row.emirate}</Item> : null}
+            {row.addons && row.addons.length > 0 ? (
+              <Item label={t('bookings.form.addons')}>
+                <ul className="grid gap-1">
+                  {row.addons.map((addon) => (
+                    <li key={addon.code}>
+                      {addon.name} × {addon.qty}{' '}
+                      <span className="text-muted" dir="ltr">
+                        {addon.amount} {row.pricing?.currency ?? ''}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </Item>
+            ) : null}
             {row.pricing ? (
               <Item label={t('bookings.fields.quote')}>
                 <span dir="ltr">
-                  {row.pricing.totalAmount} {row.pricing.currency}
+                  {row.pricing.grandTotal ?? row.pricing.totalAmount} {row.pricing.currency}
+                  {row.pricing.vatAmount ? ` · ${t('bookings.form.vat')} ${row.pricing.vatAmount}` : ''}
                 </span>
               </Item>
+            ) : null}
+            <Item label={t('bookings.form.paid')}>
+              {['draft', 'confirmed'].includes(row.status) && canUpdate ? (
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={row.paid === true}
+                    disabled={pending}
+                    onChange={(event) =>
+                      void run(() => updateBooking({ id: row.id, body: { paid: event.target.checked } }).unwrap())
+                    }
+                  />
+                  {row.paid ? t('bookings.paid') : t('bookings.unpaid')}
+                </label>
+              ) : row.paid ? (
+                t('bookings.paid')
+              ) : (
+                t('bookings.unpaid')
+              )}
+            </Item>
+            {row.pricing ? (
+              <>
+                <Item label={t('bookings.form.paidTotal')}>
+                  <span dir="ltr">
+                    {row.paid ? (row.pricing.grandTotal ?? row.pricing.totalAmount) : '0.00'} {row.pricing.currency}
+                  </span>
+                </Item>
+                <Item label={t('bookings.form.balanceDue')}>
+                  <span dir="ltr">
+                    {row.paid ? '0.00' : (row.pricing.grandTotal ?? row.pricing.totalAmount)} {row.pricing.currency}
+                  </span>
+                </Item>
+              </>
             ) : null}
             {row.externalReference ? (
               <Item label={t('bookings.fields.externalReference')}>
@@ -266,6 +317,11 @@ export function BookingDetailsPage() {
                 vehicleId: row.vehicleId,
                 source: row.source,
                 notes: row.notes,
+                emirate: row.emirate,
+                addVat: row.addVat,
+                amountContainsVat: row.amountContainsVat,
+                paid: row.paid,
+                addons: row.addons?.map((addon) => ({ code: addon.code, qty: addon.qty })),
                 pickupDate: pickup.date,
                 pickupTime: pickup.time,
                 returnDate: returning.date,
@@ -273,9 +329,8 @@ export function BookingDetailsPage() {
                 organizationId: row.organizationId,
               }}
               onClose={() => setEditing(false)}
-              onSubmit={async (body: BookingWriteBody, holdAfter: boolean) => {
+              onSubmit={async (body: BookingWriteBody) => {
                 await updateBooking({ id: row.id, body }).unwrap()
-                if (holdAfter) await holdBooking({ id: row.id }).unwrap()
               }}
             />
           ) : null}

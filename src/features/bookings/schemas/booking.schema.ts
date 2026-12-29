@@ -27,6 +27,23 @@ const pricingSchema = z.object({
   quantityDays: z.number(),
   totalAmount: z.string(),
   rateType: z.string(),
+  extrasTotal: z.string().optional(),
+  taxableAmount: z.string().optional(),
+  vatRatePercent: z.string().optional(),
+  vatAmount: z.string().optional(),
+  netAmount: z.string().optional(),
+  grandTotal: z.string().optional(),
+})
+
+const bookingAddonSchema = z.object({
+  code: z.string(),
+  name: z.string(),
+  category: z.string(),
+  chargeType: z.string(),
+  qty: z.number(),
+  fee: z.string(),
+  amount: z.string(),
+  oneTime: z.boolean(),
 })
 
 export const bookingSchema = z.object({
@@ -49,6 +66,11 @@ export const bookingSchema = z.object({
   campaignReference: z.string().optional(),
   externalReference: z.string().optional(),
   notes: z.string().optional(),
+  emirate: z.string().optional(),
+  addVat: z.boolean().optional(),
+  amountContainsVat: z.boolean().optional(),
+  paid: z.boolean().optional(),
+  addons: z.array(bookingAddonSchema).optional(),
   pricing: pricingSchema.optional(),
   holdExpiresAt: z.string().optional(),
   conversionKey: z.string().optional(),
@@ -78,6 +100,8 @@ export const availableVehicleSchema = z.object({
   status: z.string(),
   ownershipType: z.string(),
   branchId: z.string(),
+  dailyRate: z.string().optional(),
+  currency: z.string().optional(),
 })
 export type AvailableVehicle = z.infer<typeof availableVehicleSchema>
 
@@ -111,17 +135,20 @@ export type BookingListQuery = PageQuery & {
   sort?: 'bookingNumber' | 'startsAt' | 'endsAt' | 'createdAt' | 'status'
   order?: 'asc' | 'desc'
   organizationId?: string
-  pickupFrom?: string
-  pickupTo?: string
 }
 
 export type BookingWriteBody = {
   organizationId?: string
   customerId: string
-  vehicleId?: string
+  vehicleId: string
   returnBranchId?: string
   startsAt: string
   endsAt: string
   source?: string
   notes?: string
+  emirate: string
+  addVat?: boolean
+  amountContainsVat?: boolean
+  paid?: boolean
+  addons?: Array<{ code: string; qty?: number }>
 }
