@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { SparklesIcon } from '@/components/ui/icons'
 import {
-  useAbortContractCreateMutation,
   useContractAiAssistantCreateMutation,
   useContractAiAssistantTurnMutation,
   useGetContractAiAssistantStatusQuery,
@@ -36,24 +35,26 @@ function displayPhone(value?: string): string | undefined {
   return value.trim()
 }
 
-function assistantInstantIso(value?: string): string | undefined {
+function assistantInstantIso(value?: string, timeZone = FLEET_TIMEZONE): string | undefined {
   if (!value?.trim()) return undefined
   const raw = value.trim()
   if (/[zZ]|[+-]\d{2}:\d{2}$/.test(raw)) return raw
   const match = raw.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/)
   if (!match) return raw
-  const instant = zonedLocalToUtc(match[1]!, match[2]!, FLEET_TIMEZONE)
+  const instant = zonedLocalToUtc(match[1]!, match[2]!, timeZone)
   return Number.isNaN(instant.getTime()) ? raw : instant.toISOString()
 }
 
-function assistantInstantMs(value?: string): number {
-  const iso = assistantInstantIso(value)
+function assistantInstantMs(value?: string, timeZone = FLEET_TIMEZONE): number {
+  const iso = assistantInstantIso(value, timeZone)
   return iso ? Date.parse(iso) : Number.NaN
 }
 
-function formatAssistantInstant(value: string | undefined, locale: string): string {
-  const iso = assistantInstantIso(value)
-  return iso ? formatInZone(iso, FLEET_TIMEZONE, locale) : ''
+function formatAssistantInstant(value: string | undefined, locale: string, timeZone = FLEET_TIMEZONE): string {
+  const iso = assistantInstantIso(value, timeZone)
+  if (!iso) return ''
+  const formatted = formatInZone(iso, timeZone, locale)
+  return formatted ? `${formatted} (${timeZone})` : ''
 }
 
 const CURRENCY = 'AED'
@@ -135,6 +136,9 @@ function computeMissing(draft: ContractAiAssistantDraft): string[] {
     Boolean(displayPhone(draft.customerPhone)) &&
     (!isCorporate(draft.type) || Boolean(draft.companyName?.trim() || draft.customerName?.trim()))
   if (!existingReady && !newReady) missing.push('customer')
+  if ((existingReady || newReady) && !isCorporate(draft.type) && !draft.identityNumber?.trim()) {
+    missing.push('identity')
+  }
   if (draft.createNewVehicle) {
     if (
       !draft.vehiclePlate?.trim() ||
@@ -152,6 +156,7 @@ function computeMissing(draft: ContractAiAssistantDraft): string[] {
     missing.push('vehicle')
   }
   if (draft.driverConfirmed !== true || !draft.driverName?.trim()) missing.push('driver')
+  if (draft.driverConfirmed === true && !draft.licenseNumber?.trim()) missing.push('license')
   if (!draft.startsAt || Number.isNaN(assistantInstantMs(draft.startsAt))) missing.push('startsAt')
   if (!draft.endsAt || Number.isNaN(assistantInstantMs(draft.endsAt))) missing.push('endsAt')
   if (
@@ -171,6 +176,9 @@ function computeMissing(draft: ContractAiAssistantDraft): string[] {
   }
   if (draft.wantAddons === undefined || !draft.addonsConfirmed) missing.push('addons')
   if (draft.paymentConfirmed !== true) missing.push('payment')
+  if (draft.selectedAddons?.some((row) => row.code.trim().toUpperCase() === 'DELIVER') && !draft.staffDriverEmployeeId) {
+    missing.push('deliveryDriver')
+  }
   return missing
 }
 
@@ -180,8 +188,11 @@ function nextMissingPrompt(missing: string[], t: (key: MessageKey) => string): s
   if (first === 'emirate') return t('contracts.aiAssistant.next.emirate')
   if (first === 'ocr') return t('contracts.aiAssistant.next.ocr')
   if (first === 'customer') return t('contracts.aiAssistant.next.customer')
+  if (first === 'identity') return t('contracts.aiAssistant.next.identity')
   if (first === 'vehicle') return t('contracts.aiAssistant.next.vehicle')
   if (first === 'driver') return t('contracts.aiAssistant.next.driver')
+  if (first === 'license') return t('contracts.aiAssistant.next.license')
+  if (first === 'deliveryDriver') return t('contracts.aiAssistant.next.deliveryDriver')
   if (first === 'startsAt' || first === 'endsAt') return t('contracts.aiAssistant.next.start')
   if (first === 'rentalPeriod') return t('contracts.aiAssistant.next.rentalPeriod')
   if (first === 'rate') return t('contracts.aiAssistant.next.rate')
@@ -226,6 +237,7 @@ function sanitizeDraftForApi(input: ContractAiAssistantDraft): ContractAiAssista
   const next = { ...input }
   if (next.customerId && !objectId.test(next.customerId)) next.customerId = undefined
   if (next.vehicleId && !objectId.test(next.vehicleId)) next.vehicleId = undefined
+  if (next.staffDriverEmployeeId && !objectId.test(next.staffDriverEmployeeId)) next.staffDriverEmployeeId = undefined
   if (next.createNewCustomer) next.customerId = undefined
   if (next.createNewVehicle) next.vehicleId = undefined
   if (isCustomerReference(next.customerPhone)) next.customerPhone = undefined
@@ -239,7 +251,6 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
   const statusQuery = useGetContractAiAssistantStatusQuery(undefined, { skip: !open })
   const [turn, turnState] = useContractAiAssistantTurnMutation()
   const [createContract, createState] = useContractAiAssistantCreateMutation()
-  const [abortContractCreate] = useAbortContractCreateMutation()
   const [messages, setMessages] = useState<ChatRow[]>([])
   const [draft, setDraft] = useState<ContractAiAssistantDraft>(emptyDraft)
   const [missingFields, setMissingFields] = useState<string[]>([])
@@ -251,9 +262,28 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
     customers: Array<{ id: string; label: string }>
     vehicles: Array<{ id: string; label: string }>
     addons: Array<{ id: string; label: string; fee?: string; category?: string }>
-  }>({ customers: [], vehicles: [], addons: [] })
+    drivers: Array<{ id: string; label: string }>
+  }>({ customers: [], vehicles: [], addons: [], drivers: [] })
+  const [lookup, setLookup] = useState<ContractAiAssistantTurnResult['lookup']>()
+  const [checklist, setChecklist] = useState<NonNullable<ContractAiAssistantTurnResult['checklist']>>([])
+  const [lastRetry, setLastRetry] = useState<{ content: string; draft: ContractAiAssistantDraft } | null>(null)
+  const [identityInput, setIdentityInput] = useState('')
+  const [licenseInput, setLicenseInput] = useState('')
+  const createKeyRef = useRef<string | undefined>(undefined)
   const [input, setInput] = useState('')
   const [customerSearch, setCustomerSearch] = useState('')
+  const [pickupDate, setPickupDate] = useState('')
+  const [pickupTime, setPickupTime] = useState('10:00')
+  const [returnDate, setReturnDate] = useState('')
+  const [returnTime, setReturnTime] = useState('10:00')
+  const [rateAmount, setRateAmount] = useState('')
+  const [discountAmount, setDiscountAmount] = useState('')
+  const [driverNameInput, setDriverNameInput] = useState('')
+  const [driverPhoneInput, setDriverPhoneInput] = useState('')
+  const [newCustomerName, setNewCustomerName] = useState('')
+  const [newCustomerPhone, setNewCustomerPhone] = useState('')
+  const [newCustomerCompany, setNewCustomerCompany] = useState('')
+  const [advanceAmount, setAdvanceAmount] = useState('')
   const [error, setError] = useState<string>()
   const [ocrKind, setOcrKind] = useState<ContractOcrKind | null>(null)
   const scrollerRef = useRef<HTMLDivElement>(null)
@@ -282,9 +312,27 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
     setReadyToCreate(false)
     setPricing(null)
     setCustomerVerification(null)
-    setSuggestions({ customers: [], vehicles: [], addons: [] })
+    setSuggestions({ customers: [], vehicles: [], addons: [], drivers: [] })
+    setLookup(undefined)
+    setChecklist([])
+    setLastRetry(null)
+    setIdentityInput('')
+    setLicenseInput('')
+    createKeyRef.current = undefined
     setInput('')
     setCustomerSearch('')
+    setPickupDate('')
+    setPickupTime('10:00')
+    setReturnDate('')
+    setReturnTime('10:00')
+    setRateAmount('')
+    setDiscountAmount('')
+    setDriverNameInput('')
+    setDriverPhoneInput('')
+    setNewCustomerName('')
+    setNewCustomerPhone('')
+    setNewCustomerCompany('')
+    setAdvanceAmount('')
     setError(undefined)
     const timer = window.setTimeout(() => inputRef.current?.focus(), 80)
     return () => window.clearTimeout(timer)
@@ -369,6 +417,13 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
         draft.licenseNumber
           ? { key: 'license', label: t('contracts.aiAssistant.fields.license'), value: draft.licenseNumber }
           : null,
+        draft.staffDriverName || draft.staffDriverEmployeeId
+          ? {
+              key: 'deliveryDriver',
+              label: t('contracts.aiAssistant.fields.deliveryDriver'),
+              value: draft.staffDriverName || draft.staffDriverEmployeeId || '',
+            }
+          : null,
         draft.nationality
           ? { key: 'nationality', label: t('contracts.aiAssistant.fields.nationality'), value: draft.nationality }
           : null,
@@ -389,10 +444,13 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
             }
           : null,
         draft.startsAt
-          ? { key: 'start', label: t('contracts.aiAssistant.fields.start'), value: formatAssistantInstant(draft.startsAt, locale) }
+          ? { key: 'start', label: t('contracts.aiAssistant.fields.start'), value: formatAssistantInstant(draft.startsAt, locale, draft.timezone || FLEET_TIMEZONE) }
           : null,
         draft.endsAt
-          ? { key: 'end', label: t('contracts.aiAssistant.fields.end'), value: formatAssistantInstant(draft.endsAt, locale) }
+          ? { key: 'end', label: t('contracts.aiAssistant.fields.end'), value: formatAssistantInstant(draft.endsAt, locale, draft.timezone || FLEET_TIMEZONE) }
+          : null,
+        draft.startsAt || draft.endsAt
+          ? { key: 'timezone', label: t('contracts.aiAssistant.fields.timezone'), value: draft.timezone || FLEET_TIMEZONE }
           : null,
         draft.rentalPeriod
           ? {
@@ -516,9 +574,12 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
       merged.creditLimitAmount = result.customerVerification.creditLimitAmount ?? merged.creditLimitAmount
       merged.companyName = result.customerVerification.companyName ?? merged.companyName
     }
-    if (merged.startsAt) merged.startsAt = assistantInstantIso(merged.startsAt)
-    if (merged.endsAt) merged.endsAt = assistantInstantIso(merged.endsAt)
-    const missing = result.missingFields?.length ? result.missingFields : computeMissing(merged)
+    if (!merged.startsAt?.trim() && fallback.startsAt) merged.startsAt = fallback.startsAt
+    if (!merged.endsAt?.trim() && fallback.endsAt) merged.endsAt = fallback.endsAt
+    const zone = merged.timezone || fallback.timezone || FLEET_TIMEZONE
+    if (merged.startsAt) merged.startsAt = assistantInstantIso(merged.startsAt, zone)
+    if (merged.endsAt) merged.endsAt = assistantInstantIso(merged.endsAt, zone)
+    const missing = computeMissing(merged)
     setDraft(merged)
     setMissingFields(missing)
     setReadyToCreate(missing.length === 0 && (Boolean(merged.vehicleId) || Boolean(merged.createNewVehicle)))
@@ -530,7 +591,10 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
       vehicles:
         missing[0] === 'vehicle' && !merged.createNewVehicle ? (result.suggestions?.vehicles ?? []) : [],
       addons: missing[0] === 'addons' ? (result.suggestions?.addons ?? []) : [],
+      drivers: missing[0] === 'deliveryDriver' ? (result.suggestions?.drivers ?? []) : [],
     })
+    setLookup(result.lookup)
+    setChecklist(result.checklist ?? [])
     setMessages((prev) => [
       ...prev,
       {
@@ -541,24 +605,31 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
     ])
   }
 
-  async function runTurn(content: string, nextDraft?: ContractAiAssistantDraft) {
+  async function runTurn(content: string, nextDraft?: ContractAiAssistantDraft, appendUser = true) {
     const activeDraft = nextDraft ?? draftRef.current
     const history = [
       ...messages
         .filter((row) => row.id !== 'welcome')
         .map((row) => ({ role: row.role, content: row.content })),
-      { role: 'user' as const, content },
+      ...(appendUser ? [{ role: 'user' as const, content }] : []),
     ]
-    setMessages((prev) => [...prev, { id: `user-${Date.now()}`, role: 'user', content }])
+    if (appendUser) {
+      setMessages((prev) => [...prev, { id: `user-${Date.now()}`, role: 'user', content }])
+    }
     const safeDraft = sanitizeDraftForApi(activeDraft)
     const result = await turn({
       organizationId: organizationScope.organizationId,
       locale: locale === 'ar' ? 'ar' : 'en',
-      timezone: FLEET_TIMEZONE,
+      timezone: draft.timezone || FLEET_TIMEZONE,
       messages: history,
       draft: safeDraft,
     }).unwrap()
     applyTurnResult(result, safeDraft)
+    if (result.lookup?.retryable) {
+      setLastRetry({ content, draft: safeDraft })
+    } else {
+      setLastRetry(null)
+    }
   }
 
   async function sendMessage(raw: string) {
@@ -569,6 +640,18 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
     try {
       await runTurn(content)
     } catch (caught) {
+      setLastRetry({ content, draft: sanitizeDraftForApi(draftRef.current) })
+      setError(normalizeApiError(caught).message)
+    }
+  }
+
+  async function retryLastTurn() {
+    if (!lastRetry || busy) return
+    setError(undefined)
+    try {
+      await runTurn(lastRetry.content, lastRetry.draft, false)
+    } catch (caught) {
+      setLastRetry(lastRetry)
       setError(normalizeApiError(caught).message)
     }
   }
@@ -606,6 +689,24 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
     try {
       await runTurn(prompt, nextDraft)
     } catch (caught) {
+      setLastRetry({ content: prompt, draft: sanitizeDraftForApi(nextDraft) })
+      setError(normalizeApiError(caught).message)
+    }
+  }
+
+  async function applyDriverSuggestion(id: string, label: string) {
+    const prompt = t('contracts.aiAssistant.useDriver', { label })
+    const nextDraft: ContractAiAssistantDraft = {
+      ...draftRef.current,
+      staffDriverEmployeeId: id,
+      staffDriverName: label,
+    }
+    setDraft(nextDraft)
+    setError(undefined)
+    try {
+      await runTurn(prompt, nextDraft)
+    } catch (caught) {
+      setLastRetry({ content: prompt, draft: sanitizeDraftForApi(nextDraft) })
       setError(normalizeApiError(caught).message)
     }
   }
@@ -749,11 +850,16 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
     }
   }
 
-  async function choosePayment(method: (typeof PAYMENT_METHODS)[number], advanceType: (typeof ADVANCE_TYPES)[number]) {
+  async function choosePayment(
+    method: (typeof PAYMENT_METHODS)[number],
+    advanceType: (typeof ADVANCE_TYPES)[number],
+    customAdvance?: string,
+  ) {
     const nextDraft: ContractAiAssistantDraft = {
       ...draftRef.current,
       advanceMethod: method,
       advanceType,
+      advanceAmount: advanceType === 'custom' ? customAdvance : draftRef.current.advanceAmount,
       depositMethod: draftRef.current.depositMethod ?? method,
       depositAmount: draftRef.current.depositAmount ?? '0.00',
       paymentConfirmed: true,
@@ -762,6 +868,107 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
     setError(undefined)
     try {
       await runTurn(`${method} · ${advanceType}`, nextDraft)
+    } catch (caught) {
+      setError(normalizeApiError(caught).message)
+    }
+  }
+
+  async function confirmDates() {
+    if (!pickupDate || !returnDate || !pickupTime || !returnTime) return
+    const zone = draftRef.current.timezone || FLEET_TIMEZONE
+    const startsAt = zonedLocalToUtc(pickupDate, pickupTime, zone)
+    const endsAt = zonedLocalToUtc(returnDate, returnTime, zone)
+    if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime()) || !(endsAt > startsAt)) {
+      setError(t('contracts.aiAssistant.datesInvalid'))
+      return
+    }
+    const nextDraft: ContractAiAssistantDraft = {
+      ...draftRef.current,
+      startsAt: startsAt.toISOString(),
+      endsAt: endsAt.toISOString(),
+      timezone: zone,
+    }
+    setDraft(nextDraft)
+    setError(undefined)
+    try {
+      await runTurn(
+        t('contracts.aiAssistant.confirmDatesMessage', {
+          pickup: `${pickupDate} ${pickupTime}`,
+          returning: `${returnDate} ${returnTime}`,
+          timezone: zone,
+        }),
+        nextDraft,
+      )
+    } catch (caught) {
+      setError(normalizeApiError(caught).message)
+    }
+  }
+
+  async function confirmRate() {
+    const amount = Number(rateAmount)
+    if (!(amount > 0)) return
+    const nextDraft = { ...draftRef.current, dailyRate: amount.toFixed(2) }
+    setDraft(nextDraft)
+    setError(undefined)
+    try {
+      await runTurn(`${nextDraft.dailyRate} AED`, nextDraft)
+    } catch (caught) {
+      setError(normalizeApiError(caught).message)
+    }
+  }
+
+  async function confirmDiscountAmount() {
+    const amount = Number(discountAmount)
+    if (!(amount >= 0) || discountAmount.trim() === '') return
+    const nextDraft = { ...draftRef.current, discount: amount.toFixed(2), discountConfirmed: true }
+    setDraft(nextDraft)
+    setError(undefined)
+    try {
+      await runTurn(`${nextDraft.discount} AED`, nextDraft)
+    } catch (caught) {
+      setError(normalizeApiError(caught).message)
+    }
+  }
+
+  async function confirmDriverDetails() {
+    const name = driverNameInput.trim()
+    const phone = driverPhoneInput.trim()
+    if (!name || !phone) return
+    const nextDraft: ContractAiAssistantDraft = {
+      ...draftRef.current,
+      hirerActingAsDriver: false,
+      driverName: name,
+      driverPhone: phone,
+      driverConfirmed: true,
+    }
+    setDraft(nextDraft)
+    setError(undefined)
+    try {
+      await runTurn(`${name} ${phone}`, nextDraft)
+    } catch (caught) {
+      setError(normalizeApiError(caught).message)
+    }
+  }
+
+  async function confirmNewCustomerDetails() {
+    const name = newCustomerName.trim()
+    const phone = newCustomerPhone.trim()
+    const company = newCustomerCompany.trim()
+    if (!name || !phone) return
+    if (isCorporate(draftRef.current.type) && !company && !name) return
+    const nextDraft: ContractAiAssistantDraft = {
+      ...draftRef.current,
+      createNewCustomer: true,
+      customerId: undefined,
+      customerName: name,
+      customerPhone: phone,
+      companyName: company || draftRef.current.companyName,
+      customerVerified: true,
+    }
+    setDraft(nextDraft)
+    setError(undefined)
+    try {
+      await runTurn(`Confirm new customer ${company || name} ${phone}`, nextDraft)
     } catch (caught) {
       setError(normalizeApiError(caught).message)
     }
@@ -966,7 +1173,8 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
       return
     }
     setError(undefined)
-    const createKey = crypto.randomUUID()
+    if (!createKeyRef.current) createKeyRef.current = crypto.randomUUID()
+    const createKey = createKeyRef.current
     try {
       const contract = await createContract({
         organizationId: organizationScope.organizationId,
@@ -974,15 +1182,10 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
         action,
         createKey,
       }).unwrap()
+      createKeyRef.current = undefined
       onCreated(contract.id)
       onClose()
     } catch (caught) {
-      await abortContractCreate({
-        organizationId: organizationScope.organizationId || undefined,
-        createKey,
-      })
-        .unwrap()
-        .catch(() => undefined)
       setError(normalizeApiError(caught).message)
     }
   }
@@ -1036,6 +1239,15 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
                   {row.content}
                 </div>
               ))}
+
+              {showChatChoices && nextMissing ? (
+                <p className="text-muted text-xs font-medium">
+                  {t('contracts.aiAssistant.currentStep')}:{' '}
+                  {nextMissing === 'startsAt' || nextMissing === 'endsAt'
+                    ? t('contracts.aiAssistant.step.dates')
+                    : t(`contracts.aiAssistant.step.${nextMissing}` as MessageKey)}
+                </p>
+              ) : null}
 
               {showChatChoices && nextMissing === 'type' ? (
                 <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
@@ -1091,12 +1303,12 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
 
               {showChatChoices && nextMissing === 'customer' && !draft.createNewCustomer ? (
                 <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
-                  <p className="text-muted text-xs font-medium">{t('contracts.aiAssistant.customerSearch')}</p>
+                  <p className="text-muted text-xs font-medium">{t('contracts.aiAssistant.customerList')}</p>
                   <form
                     className="flex gap-2"
                     onSubmit={(event) => {
                       event.preventDefault()
-                      void sendMessage(customerSearch)
+                      void sendMessage(customerSearch.trim() || t('contracts.aiAssistant.showCustomers'))
                     }}
                   >
                     <input
@@ -1106,10 +1318,11 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
                       disabled={busy}
                       className="border-line bg-surface text-ink placeholder:text-muted h-9 min-w-0 flex-1 rounded-xl border px-3 text-sm outline-none"
                     />
-                    <Button type="submit" size="sm" disabled={busy || customerSearch.trim().length < 2}>
+                    <Button type="submit" size="sm" disabled={busy}>
                       {t('common.search')}
                     </Button>
                   </form>
+                  <p className="text-muted text-xs">{t('contracts.aiAssistant.customerSearchHint')}</p>
                   {suggestions.customers.length ? (
                     <div className="flex flex-wrap gap-1.5">
                       {suggestions.customers.map((item) => (
@@ -1122,13 +1335,55 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
                       ))}
                     </div>
                   ) : (
-                    <p className="text-muted text-xs">{t('contracts.aiAssistant.customerSearchHint')}</p>
+                    <p className="text-muted text-xs">{t('contracts.aiAssistant.noCustomers')}</p>
                   )}
                   <ChoiceChip
                     label={t('contracts.aiAssistant.addNewCustomer')}
                     disabled={busy}
                     onClick={() => void startNewCustomer()}
                   />
+                </div>
+              ) : null}
+
+              {showChatChoices && nextMissing === 'customer' && draft.createNewCustomer ? (
+                <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
+                  <p className="text-muted text-xs font-medium">{t('contracts.aiAssistant.addNewCustomer')}</p>
+                  {isCorporate(draft.type) ? (
+                    <input
+                      value={newCustomerCompany}
+                      onChange={(event) => setNewCustomerCompany(event.target.value)}
+                      placeholder={t('contracts.aiAssistant.newCustomerCompany')}
+                      disabled={busy}
+                      className="border-line bg-surface text-ink placeholder:text-muted h-9 w-full rounded-xl border px-3 text-sm outline-none"
+                    />
+                  ) : null}
+                  <input
+                    value={newCustomerName}
+                    onChange={(event) => setNewCustomerName(event.target.value)}
+                    placeholder={t('contracts.aiAssistant.newCustomerName')}
+                    disabled={busy}
+                    className="border-line bg-surface text-ink placeholder:text-muted h-9 w-full rounded-xl border px-3 text-sm outline-none"
+                  />
+                  <input
+                    value={newCustomerPhone}
+                    onChange={(event) => setNewCustomerPhone(event.target.value)}
+                    placeholder={t('contracts.aiAssistant.newCustomerPhone')}
+                    disabled={busy}
+                    className="border-line bg-surface text-ink placeholder:text-muted h-9 w-full rounded-xl border px-3 text-sm outline-none"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={
+                      busy ||
+                      !newCustomerName.trim() ||
+                      !newCustomerPhone.trim() ||
+                      (isCorporate(draft.type) && !newCustomerCompany.trim() && !newCustomerName.trim())
+                    }
+                    onClick={() => void confirmNewCustomerDetails()}
+                  >
+                    {t('contracts.aiAssistant.confirmNewCustomer')}
+                  </Button>
                 </div>
               ) : null}
 
@@ -1154,6 +1409,34 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
                   </p>
                   <Button type="button" size="sm" disabled={busy} onClick={() => void confirmCustomer()}>
                     {t('contracts.aiAssistant.confirmCustomer')}
+                  </Button>
+                </div>
+              ) : null}
+
+              {showChatChoices && nextMissing === 'identity' ? (
+                <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
+                  <p className="text-muted text-xs font-medium">{t('contracts.aiAssistant.fields.identity')}</p>
+                  <input
+                    value={identityInput}
+                    onChange={(event) => setIdentityInput(event.target.value)}
+                    placeholder={t('contracts.aiAssistant.identityPlaceholder')}
+                    disabled={busy}
+                    className="border-line bg-surface text-ink placeholder:text-muted h-9 w-full rounded-xl border px-3 text-sm outline-none"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={busy || !identityInput.trim()}
+                    onClick={() => {
+                      const nextDraft = { ...draftRef.current, identityNumber: identityInput.trim() }
+                      setDraft(nextDraft)
+                      void runTurn(identityInput.trim(), nextDraft).catch((caught) => {
+                        setLastRetry({ content: identityInput.trim(), draft: sanitizeDraftForApi(nextDraft) })
+                        setError(normalizeApiError(caught).message)
+                      })
+                    }}
+                  >
+                    {t('contracts.aiAssistant.confirmIdentity')}
                   </Button>
                 </div>
               ) : null}
@@ -1192,7 +1475,30 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
                 <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
                   <p className="text-muted text-xs font-medium">{t('contracts.aiAssistant.fields.driver')}</p>
                   {draft.hirerActingAsDriver === false ? (
-                    <p className="text-sm">{t('contracts.aiAssistant.driverNameHint')}</p>
+                    <div className="grid gap-2">
+                      <input
+                        value={driverNameInput}
+                        onChange={(event) => setDriverNameInput(event.target.value)}
+                        placeholder={t('contracts.aiAssistant.driverName')}
+                        disabled={busy}
+                        className="border-line bg-surface text-ink placeholder:text-muted h-9 w-full rounded-xl border px-3 text-sm outline-none"
+                      />
+                      <input
+                        value={driverPhoneInput}
+                        onChange={(event) => setDriverPhoneInput(event.target.value)}
+                        placeholder={t('contracts.aiAssistant.driverPhone')}
+                        disabled={busy}
+                        className="border-line bg-surface text-ink placeholder:text-muted h-9 w-full rounded-xl border px-3 text-sm outline-none"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={busy || !driverNameInput.trim() || !driverPhoneInput.trim()}
+                        onClick={() => void confirmDriverDetails()}
+                      >
+                        {t('contracts.aiAssistant.confirmDriver')}
+                      </Button>
+                    </div>
                   ) : (
                     <div className="flex flex-wrap gap-1.5">
                       <ChoiceChip
@@ -1207,6 +1513,114 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
                       />
                     </div>
                   )}
+                </div>
+              ) : null}
+
+              {showChatChoices && nextMissing === 'license' ? (
+                <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
+                  <p className="text-muted text-xs font-medium">{t('contracts.aiAssistant.fields.license')}</p>
+                  <input
+                    value={licenseInput}
+                    onChange={(event) => setLicenseInput(event.target.value)}
+                    placeholder={t('contracts.aiAssistant.licensePlaceholder')}
+                    disabled={busy}
+                    className="border-line bg-surface text-ink placeholder:text-muted h-9 w-full rounded-xl border px-3 text-sm outline-none"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={busy || !licenseInput.trim()}
+                    onClick={() => {
+                      const nextDraft = { ...draftRef.current, licenseNumber: licenseInput.trim() }
+                      const content = `licence ${licenseInput.trim()}`
+                      setDraft(nextDraft)
+                      void runTurn(content, nextDraft).catch((caught) => {
+                        setLastRetry({ content, draft: sanitizeDraftForApi(nextDraft) })
+                        setError(normalizeApiError(caught).message)
+                      })
+                    }}
+                  >
+                    {t('contracts.aiAssistant.confirmLicense')}
+                  </Button>
+                </div>
+              ) : null}
+
+              {showChatChoices && nextMissing === 'deliveryDriver' ? (
+                <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
+                  <p className="text-muted text-xs font-medium">{t('contracts.aiAssistant.fields.deliveryDriver')}</p>
+                  {suggestions.drivers.length ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {suggestions.drivers.map((item) => (
+                        <ChoiceChip
+                          key={item.id}
+                          label={item.label}
+                          disabled={busy}
+                          onClick={() => void applyDriverSuggestion(item.id, item.label)}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-muted text-xs">{t('contracts.aiAssistant.noDrivers')}</p>
+                  )}
+                </div>
+              ) : null}
+
+              {showChatChoices && (nextMissing === 'startsAt' || nextMissing === 'endsAt') ? (
+                <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
+                  <p className="text-muted text-xs font-medium">{t('contracts.aiAssistant.step.dates')}</p>
+                  <p className="text-muted text-xs">
+                    {t('contracts.aiAssistant.datesHint', { timezone: draft.timezone || FLEET_TIMEZONE })}
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <label className="grid gap-1 text-xs">
+                      <span className="text-muted">{t('contracts.aiAssistant.pickupDate')}</span>
+                      <input
+                        type="date"
+                        value={pickupDate}
+                        onChange={(event) => setPickupDate(event.target.value)}
+                        disabled={busy}
+                        className="border-line bg-surface text-ink h-9 rounded-xl border px-3 text-sm outline-none"
+                      />
+                    </label>
+                    <label className="grid gap-1 text-xs">
+                      <span className="text-muted">{t('contracts.aiAssistant.pickupTime')}</span>
+                      <input
+                        type="time"
+                        value={pickupTime}
+                        onChange={(event) => setPickupTime(event.target.value)}
+                        disabled={busy}
+                        className="border-line bg-surface text-ink h-9 rounded-xl border px-3 text-sm outline-none"
+                      />
+                    </label>
+                    <label className="grid gap-1 text-xs">
+                      <span className="text-muted">{t('contracts.aiAssistant.returnDate')}</span>
+                      <input
+                        type="date"
+                        value={returnDate}
+                        onChange={(event) => setReturnDate(event.target.value)}
+                        disabled={busy}
+                        className="border-line bg-surface text-ink h-9 rounded-xl border px-3 text-sm outline-none"
+                      />
+                    </label>
+                    <label className="grid gap-1 text-xs">
+                      <span className="text-muted">{t('contracts.aiAssistant.returnTime')}</span>
+                      <input
+                        type="time"
+                        value={returnTime}
+                        onChange={(event) => setReturnTime(event.target.value)}
+                        disabled={busy}
+                        className="border-line bg-surface text-ink h-9 rounded-xl border px-3 text-sm outline-none"
+                      />
+                    </label>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={busy || !pickupDate || !returnDate || !pickupTime || !returnTime}
+                    onClick={() => void confirmDates()}
+                  >
+                    {t('contracts.aiAssistant.confirmDates')}
+                  </Button>
                 </div>
               ) : null}
 
@@ -1226,13 +1640,58 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
                 </div>
               ) : null}
 
+              {showChatChoices && nextMissing === 'rate' ? (
+                <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
+                  <p className="text-muted text-xs font-medium">{t('contracts.aiAssistant.fields.rate')}</p>
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={rateAmount}
+                    onChange={(event) => setRateAmount(event.target.value)}
+                    placeholder={t('contracts.aiAssistant.rateAmount')}
+                    disabled={busy}
+                    className="border-line bg-surface text-ink placeholder:text-muted h-9 w-full rounded-xl border px-3 text-sm outline-none"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={busy || !(Number(rateAmount) > 0)}
+                    onClick={() => void confirmRate()}
+                  >
+                    {t('contracts.aiAssistant.confirmRate')}
+                  </Button>
+                </div>
+              ) : null}
+
               {showChatChoices && nextMissing === 'discount' ? (
                 <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
-                  <ChoiceChip
-                    label={t('contracts.aiAssistant.noDiscount')}
+                  <p className="text-muted text-xs font-medium">{t('contracts.aiAssistant.fields.discount')}</p>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={discountAmount}
+                    onChange={(event) => setDiscountAmount(event.target.value)}
+                    placeholder={t('contracts.aiAssistant.discountAmount')}
                     disabled={busy}
-                    onClick={() => void confirmNoDiscount()}
+                    className="border-line bg-surface text-ink placeholder:text-muted h-9 w-full rounded-xl border px-3 text-sm outline-none"
                   />
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={busy || discountAmount.trim() === '' || !(Number(discountAmount) >= 0)}
+                      onClick={() => void confirmDiscountAmount()}
+                    >
+                      {t('contracts.aiAssistant.confirmDiscount')}
+                    </Button>
+                    <ChoiceChip
+                      label={t('contracts.aiAssistant.noDiscount')}
+                      disabled={busy}
+                      onClick={() => void confirmNoDiscount()}
+                    />
+                  </div>
                 </div>
               ) : null}
 
@@ -1282,6 +1741,7 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
               {showChatChoices && nextMissing === 'payment' ? (
                 <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
                   <p className="text-muted text-xs font-medium">{t('contracts.aiAssistant.fields.payment')}</p>
+                  <p className="text-muted text-xs">{t('contracts.aiAssistant.advanceFull')}</p>
                   <div className="flex flex-wrap gap-1.5">
                     {PAYMENT_METHODS.map((method) => (
                       <ChoiceChip
@@ -1289,6 +1749,27 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
                         label={method}
                         disabled={busy}
                         onClick={() => void choosePayment(method, 'full')}
+                      />
+                    ))}
+                  </div>
+                  <p className="text-muted text-xs">{t('contracts.aiAssistant.advanceCustom')}</p>
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={advanceAmount}
+                    onChange={(event) => setAdvanceAmount(event.target.value)}
+                    placeholder={t('contracts.aiAssistant.advanceAmount')}
+                    disabled={busy}
+                    className="border-line bg-surface text-ink placeholder:text-muted h-9 w-full rounded-xl border px-3 text-sm outline-none"
+                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    {PAYMENT_METHODS.map((method) => (
+                      <ChoiceChip
+                        key={`custom-${method}`}
+                        label={`${method} · ${t('contracts.aiAssistant.advanceCustom')}`}
+                        disabled={busy || !(Number(advanceAmount) > 0)}
+                        onClick={() => void choosePayment(method, 'custom', Number(advanceAmount).toFixed(2))}
                       />
                     ))}
                     <ChoiceChip
@@ -1308,6 +1789,14 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
                 <Alert tone="warning">{t('contracts.aiAssistant.notConfigured')}</Alert>
               ) : null}
               {error ? <Alert tone="danger">{tm(error)}</Alert> : null}
+              {lookup?.message && lookup.status !== 'ok' ? (
+                <Alert tone={lookup.retryable ? 'warning' : 'info'}>{lookup.message}</Alert>
+              ) : null}
+              {error || lookup?.retryable ? (
+                <Button type="button" variant="secondary" size="sm" disabled={busy || !lastRetry} onClick={() => void retryLastTurn()}>
+                  {t('contracts.aiAssistant.retry')}
+                </Button>
+              ) : null}
               <div className="flex flex-wrap gap-2">
                 <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => setOcrKind('identity')}>
                   {t('contracts.aiAssistant.uploadId')}
@@ -1421,25 +1910,56 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
                 </div>
               </div>
             ) : null}
+            {checklist.length ? (
+              <div className="border-line grid gap-1 rounded-xl border p-3 text-xs">
+                <p className="font-semibold tracking-wide uppercase">{t('contracts.aiAssistant.checklistTitle')}</p>
+                {checklist.map((row) => (
+                  <p key={row.key} className={row.complete ? 'text-ink' : 'text-muted'}>
+                    {row.complete ? '✓' : '○'} {t(`contracts.aiAssistant.fields.${row.key}` as MessageKey)}
+                  </p>
+                ))}
+              </div>
+            ) : null}
             {readyToCreate ? (
               <div className="border-line grid gap-1 rounded-xl border p-3 text-sm">
                 <p className="text-xs font-semibold tracking-wide uppercase">{t('contracts.aiAssistant.reviewTitle')}</p>
+                <p>
+                  {[draft.type, draft.emirate].filter(Boolean).join(' · ')}
+                </p>
                 <p>
                   {[draft.customerName, draft.customerNumber, displayPhone(draft.customerPhone), draft.customerEmail]
                     .filter(Boolean)
                     .join(' · ')}
                 </p>
                 {draft.billingAddress ? <p>{draft.billingAddress}</p> : null}
-                <p>{draft.driverName}</p>
+                {draft.identityNumber ? <p>{draft.identityNumber}</p> : null}
+                <p>
+                  {draft.hirerActingAsDriver === false
+                    ? t('contracts.aiAssistant.otherDriver')
+                    : t('contracts.aiAssistant.hirerIsDriver')}
+                  {draft.driverName ? ` · ${draft.driverName}` : ''}
+                </p>
+                {draft.licenseNumber ? <p>{draft.licenseNumber}</p> : null}
                 <p>{[draft.vehiclePlate, draft.vehicleName].filter(Boolean).join(' · ')}</p>
                 <p>
-                  {formatAssistantInstant(draft.startsAt, locale)} →{' '}
-                  {formatAssistantInstant(draft.endsAt, locale)}
+                  {formatAssistantInstant(draft.startsAt, locale, draft.timezone || FLEET_TIMEZONE)} →{' '}
+                  {formatAssistantInstant(draft.endsAt, locale, draft.timezone || FLEET_TIMEZONE)}
                 </p>
+                <p>{draft.timezone || FLEET_TIMEZONE}</p>
                 <p>
                   {draft.dailyRate} · {draft.rentalPeriod}
+                  {draft.discountConfirmed ? ` · ${draft.discount ?? '0.00'}` : ''}
+                  {draft.vatMode ? ` · ${draft.vatMode}` : ''}
                 </p>
-                <p>{draft.paymentConfirmed ? draft.advanceMethod : null}</p>
+                {draft.addonsConfirmed ? (
+                  <p>
+                    {draft.wantAddons && (draft.selectedAddons?.length ?? 0) > 0
+                      ? (draft.selectedAddons ?? []).map((row) => row.name).join(', ')
+                      : t('contracts.aiAssistant.noAddons')}
+                  </p>
+                ) : null}
+                {draft.staffDriverName ? <p>{draft.staffDriverName}</p> : null}
+                <p>{draft.paymentConfirmed ? [draft.advanceMethod, draft.depositMethod, draft.depositAmount].filter(Boolean).join(' · ') : null}</p>
               </div>
             ) : null}
             {missingFields.length ? (

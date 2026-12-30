@@ -7,7 +7,8 @@ import { Button } from '@/components/ui/Button'
 import { Input, Select } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
 import { partsInZone, zonedLocalToUtc } from '@/features/bookings/utils/zonedTime'
-import { browserTimeZone } from '@/utils/browserTime'
+import { branchTimeZone } from '@/features/bookings/utils/operationalTime'
+import { getZonedYmd } from '@/features/vehicles/utils/fleetTimezone'
 import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
 import { CameraIcon, PencilIcon } from '@/components/ui/icons'
 import {
@@ -161,10 +162,7 @@ const ACTIVE_LOCKED_DETAIL_KEYS = new Set([
 ])
 const SUPPORTED_FILE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
 /** Today as YYYY-MM-DD in the user's own timezone (toISOString would give the UTC date). */
-const localToday = () => {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-}
+const localToday = (timeZone: string) => getZonedYmd(new Date(), timeZone)
 /** past = birth / issue dates (no future). future = expiry dates (no past). */
 const DATE_RULES: Partial<Record<TextKey, { rule: 'past' | 'future'; message: MessageKey }>> = {
   custDob: { rule: 'past', message: 'contracts.form.dobFuture' },
@@ -278,7 +276,6 @@ function defaultsFromContract(contract: ContractDetail | undefined, timeZone: st
       pickupTime: '10:00',
       returnDate: '',
       returnTime: '18:00',
-      terms: '',
       signerName: '',
       driverName: '',
       authorizedContactName: '',
@@ -311,7 +308,6 @@ function defaultsFromContract(contract: ContractDetail | undefined, timeZone: st
     pickupTime: pickup.time || '10:00',
     returnDate: returning.date || '',
     returnTime: returning.time || '18:00',
-    terms: contract.terms[0]?.content ?? '',
     signerName: '',
     driverName: contract.driverName ?? '',
     authorizedContactName: contract.authorizedContactName ?? '',
@@ -358,7 +354,6 @@ export function ContractLeaseFormDialog({
   const [pickupTime, setPickupTime] = useState('10:00')
   const [returnDate, setReturnDate] = useState('')
   const [returnTime, setReturnTime] = useState('18:00')
-  const [terms, setTerms] = useState('')
   const [authorizedContactName, setAuthorizedContactName] = useState('')
   const [lenderName, setLenderName] = useState('')
   const [borrowCost, setBorrowCost] = useState('')
@@ -395,7 +390,7 @@ export function ContractLeaseFormDialog({
     can(PERMISSIONS.contractUpdate) &&
     ['draft', 'active'].includes(savedContract?.status ?? contract?.status ?? '')
 
-  const timeZone = browserTimeZone()
+  const timeZone = branchTimeZone(branches.items, branchId, contract?.timezone)
   const needsOrganization = !isEdit && organizations.required && !organizationId
   const pricingOrganizationId = organizationId || contract?.organizationId || user?.organizationId || ''
   const organizationQuery = useGetOrganizationQuery(pricingOrganizationId, {
@@ -421,7 +416,7 @@ export function ContractLeaseFormDialog({
     onChange: (next: File[]) => setFiles((previous) => ({ ...previous, [key]: next })),
   })
 
-  const todayLocal = localToday()
+  const todayLocal = localToday(timeZone)
   const dateErrors: Partial<Record<TextKey, string>> = {}
   for (const [key, { rule, message }] of Object.entries(DATE_RULES) as [TextKey, (typeof DATE_RULES)[TextKey] & object][]) {
     const value = details[key]
@@ -450,7 +445,7 @@ export function ContractLeaseFormDialog({
   const contractId = contract?.id
   useEffect(() => {
     if (!open) return
-    const zone = browserTimeZone()
+    const zone = branchTimeZone(branches.items, contract?.branchId, contract?.timezone)
     const next = defaultsFromContract(contract, zone)
     const defaultType = initialType ?? (isB2bVariant ? 'b2b' : 'b2c')
     const nextType = contract ? next.type : defaultType
@@ -463,7 +458,6 @@ export function ContractLeaseFormDialog({
     setPickupTime(next.pickupTime)
     setReturnDate(next.returnDate)
     setReturnTime(next.returnTime)
-    setTerms(next.terms)
     setAuthorizedContactName(next.authorizedContactName)
     setLenderName(next.lenderName)
     setBorrowCost(next.borrowCost)
@@ -924,7 +918,7 @@ export function ContractLeaseFormDialog({
       setErrorFields([])
       return
     }
-    if (needsOrganization || (activeEdit && (!vehicleId || !window || terms.trim().length < 3))) {
+    if (needsOrganization || (activeEdit && (!vehicleId || !window))) {
       const missing: ContractFieldErrorItem[] = []
       if (needsOrganization) {
         missing.push({
@@ -944,13 +938,6 @@ export function ContractLeaseFormDialog({
         missing.push({
           path: 'startsAt',
           labelKey: 'contracts.form.pickupDate',
-          message: t('contracts.form.required'),
-        })
-      }
-      if (activeEdit && terms.trim().length < 3) {
-        missing.push({
-          path: 'terms',
-          labelKey: 'contracts.form.terms',
           message: t('contracts.form.required'),
         })
       }
@@ -1194,7 +1181,6 @@ export function ContractLeaseFormDialog({
               vehicleId: vehicleId || undefined,
               startsAt: window?.startsAt,
               endsAt: window?.endsAt,
-              terms: terms.trim() || undefined,
               // Signer defaults to the customer name; the Signature section was removed from this form.
               signerName: resolvedCustomerName.trim() || undefined,
             }),
@@ -2637,19 +2623,8 @@ export function ContractLeaseFormDialog({
               ) : null}
             </Section>
 
-            {/* ------------------------------------------- terms + documents */}
-            <Section title={t('contracts.steps.terms')} wide>
-              <label className="grid gap-1.5 text-sm font-medium">
-                {t('contracts.form.terms')}
-                <textarea
-                  className="border-line bg-surface focus-visible:border-brand focus-visible:ring-brand/30 min-h-28 rounded-md border px-3 py-2 text-sm outline-none focus-visible:ring-2"
-                  value={terms}
-                  required
-                  minLength={3}
-                  disabled={activeEdit}
-                  onChange={(event) => setTerms(event.target.value)}
-                />
-              </label>
+            {/* ------------------------------------------- documents */}
+            <Section title={t('contracts.form.documents')} wide>
               <div className="grid min-w-0 gap-2">
                 <FileField label={t('contracts.form.documents')} multiple accept="image/jpeg,image/png,image/webp,application/pdf" {...file(fileKeys.documents)} />
                 {existingDocumentCards(fileKeys.documents)}

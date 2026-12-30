@@ -1,4 +1,5 @@
 import { API_ENDPOINTS } from '@/config/constants'
+import { financialPostHeaders } from '@/features/finance/utils/financialIdempotency'
 import { baseApi } from '@/lib/api/baseApi'
 import { parsePage, parseResource, unwrapEnvelope } from '@/lib/api/envelope'
 import { buildListParams } from '@/lib/api/params'
@@ -101,6 +102,7 @@ export const adjustmentsApi = baseApi.injectEndpoints({
         url: `${API_ENDPOINTS.financialAdjustments}/${encodeURIComponent(id)}/${action}`,
         method: 'POST',
         body,
+        headers: action === 'post' ? financialPostHeaders('financial_adjustment.post', id) : undefined,
       }),
       transformResponse: (response: unknown) => {
         const payload = unwrapEnvelope(response)

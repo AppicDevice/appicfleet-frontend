@@ -28,7 +28,7 @@ import { useOrganizationOptions } from '@/features/organizations/hooks/useOrgani
 import { useGetVehiclesQuery } from '@/features/vehicles/api/vehiclesApi'
 import { useTranslation } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
-import { browserTimeZone } from '@/utils/browserTime'
+import { branchTimeZone } from '@/features/bookings/utils/operationalTime'
 
 type Props = {
   open: boolean
@@ -57,7 +57,7 @@ export function ContractNrcFormDialog({ open, contract, onClose, onSubmit }: Pro
 
   const [form, setForm] = useState<NrcFormState>(() =>
     contract
-      ? hydrateNrc(contract.details, contract.startsAt, contract.endsAt, browserTimeZone(), {
+      ? hydrateNrc(contract.details, contract.startsAt, contract.endsAt, branchTimeZone([], contract.branchId, contract.timezone), {
           staffDriverEmployeeId: contract.staffDriverEmployeeId,
           driverName: contract.driverName,
           vehicleId: contract.currentVehicleId,
@@ -69,7 +69,7 @@ export function ContractNrcFormDialog({ open, contract, onClose, onSubmit }: Pro
   const [formKey, setFormKey] = useState(0)
   const dirty = useRef(false)
 
-  const timeZone = browserTimeZone()
+  const timeZone = branchTimeZone(branches.items, contract?.branchId, contract?.timezone)
   const period = useMemo(() => {
     const window = nrcWindow(form, timeZone)
     if (!window) return undefined
@@ -175,8 +175,6 @@ export function ContractNrcFormDialog({ open, contract, onClose, onSubmit }: Pro
       staffDriverName: staffName,
     }
     const details = nrcDetails(working)
-    const reasonLabel = t(NRC_REASON_KEYS[working.reason as keyof typeof NRC_REASON_KEYS])
-    const plate = vehicle?.plateNumber || contract?.currentPlate || working.vehicleId
     const organizationName =
       organizations.options.find((option) => option.value === organizationId)?.label ||
       t('contracts.nrc.internalCustomerName')
@@ -210,11 +208,6 @@ export function ContractNrcFormDialog({ open, contract, onClose, onSubmit }: Pro
           vehicleId: working.vehicleId,
           startsAt: window.start.toISOString(),
           endsAt: window.end.toISOString(),
-          terms: t('contracts.nrc.termsText', {
-            reason: reasonLabel,
-            driver: staffName || t('common.notSet'),
-            plate,
-          }),
           driverName: staffName || undefined,
           notes: working.remarks.trim() || undefined,
           details,

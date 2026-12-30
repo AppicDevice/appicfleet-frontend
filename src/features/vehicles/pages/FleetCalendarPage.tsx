@@ -31,7 +31,7 @@ import {
   startOfZonedMonth,
   startOfZonedWeek,
 } from '@/features/vehicles/utils/fleetTimezone'
-import { browserTimeZone } from '@/utils/browserTime'
+import { FLEET_DEFAULT_TIMEZONE } from '@/features/vehicles/utils/fleetTimezone'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
@@ -152,7 +152,7 @@ export function FleetCalendarPage() {
 
   const [branchId, setBranchId] = useState('')
   const [calendarTimeZone, setCalendarTimeZone] = useState('Asia/Dubai')
-  const timeZone = calendarTimeZone || browserTimeZone()
+  const timeZone = calendarTimeZone || FLEET_DEFAULT_TIMEZONE
   const [anchor, setAnchor] = useState(() => startOfZonedDay(new Date(), timeZone))
   const [mode, setMode] = useState<RangeMode>('month')
   const [selectedDay, setSelectedDay] = useState(() => startOfZonedDay(new Date(), timeZone))

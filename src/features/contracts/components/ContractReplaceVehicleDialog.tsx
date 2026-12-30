@@ -390,15 +390,29 @@ export function ContractReplaceVehicleDialog({
       const amount = toNumber(row.amount)
       return sum + (row.type.trim() && amount > 0 ? amount : 0)
     }, 0)
+    const pricing =
+      contractDetails?.replacementPricing && typeof contractDetails.replacementPricing === 'object'
+        ? (contractDetails.replacementPricing as {
+            originalUnitRate?: string
+            segments?: Array<{
+              startsAt: string
+              endsAt: string
+              unitRate: string
+              rentalPeriod?: string
+              agreedAmount?: string
+            }>
+          })
+        : undefined
     return previewReplacementBilling({
       billingMethod,
       contractStartsAt,
       contractEndsAt: availableTo || contractEndsAt,
       occurredAt,
       originalRentalAmount: original,
-      originalUnitRate: toNumber(String(contractDetails?.dailyRate ?? '0')),
+      originalUnitRate: toNumber(String(pricing?.originalUnitRate ?? contractDetails?.originalDailyRate ?? contractDetails?.dailyRate ?? '0')),
       rentalPeriod,
-      replacementUnitRate: toNumber(replacementUnitRate || String(contractDetails?.dailyRate ?? '0')),
+      replacementUnitRate: toNumber(replacementUnitRate || String(pricing?.originalUnitRate ?? contractDetails?.dailyRate ?? '0')),
+      segments: pricing?.segments,
       additionalCalcType,
       additionalAmount: toNumber(additionalAmount),
       addVat: contractDetails?.addVat === true || contractDetails?.addVat === 'true',

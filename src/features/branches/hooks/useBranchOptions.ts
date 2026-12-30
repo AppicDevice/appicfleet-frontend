@@ -42,5 +42,6 @@ export function useBranchOptions({
     isError: query.isError,
     items,
     nameById: new Map(items.map((branch) => [branch.id, branch.name])),
+    timezoneById: new Map(items.map((branch) => [branch.id, branch.timezone])),
   }
 }

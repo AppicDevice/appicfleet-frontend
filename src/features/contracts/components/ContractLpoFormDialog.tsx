@@ -66,7 +66,7 @@ import {
 } from '@/features/vehicles/api/vehiclesApi'
 import { useTranslation, type MessageKey } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
-import { browserTimeZone } from '@/utils/browserTime'
+import { branchTimeZone } from '@/features/bookings/utils/operationalTime'
 import { fileToBase64 } from '@/utils/file'
 
 type Props = {
@@ -148,10 +148,17 @@ export function ContractLpoFormDialog({ open, contract, onClose, onSubmit }: Pro
   const locked = contract?.status === 'active'
   const [form, setForm] = useState<LpoFormState>(() =>
     contract
-      ? hydrateLpo(contract.details, contract.startsAt, contract.endsAt, browserTimeZone(), contract.customerName, contract.notes)
+      ? hydrateLpo(
+          contract.details,
+          contract.startsAt,
+          contract.endsAt,
+          branchTimeZone([], contract.branchId, contract.timezone),
+          contract.customerName,
+          contract.notes,
+        )
       : emptyLpoForm(),
   )
-  const queryTimeZone = browserTimeZone()
+  const queryTimeZone = branchTimeZone(branches.items, contract?.branchId, contract?.timezone)
   const availabilityWindow = useMemo(() => {
     let start: Date | undefined
     let end: Date | undefined
@@ -203,7 +210,11 @@ export function ContractLpoFormDialog({ open, contract, onClose, onSubmit }: Pro
   const persistedId = useRef(contract?.id)
   const listEnd = useRef<HTMLDivElement>(null)
 
-  const timeZone = browserTimeZone()
+  const timeZone = branchTimeZone(
+    branches.items,
+    fleet.find((item) => form.vehicles.some((line) => line.vehicleId === item.id))?.branchId || contract?.branchId,
+    contract?.timezone,
+  )
   const totals = orderTotals(form.vehicles)
 
   useEffect(() => {

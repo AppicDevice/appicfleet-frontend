@@ -63,6 +63,7 @@ export const contractAiAssistantDraftSchema = z.object({
   vehicleVerified: z.boolean().optional(),
   startsAt: z.string().optional(),
   endsAt: z.string().optional(),
+  timezone: z.string().optional(),
   dailyRate: z.string().optional(),
   rentalPeriod: z.enum(['daily', 'weekly', 'monthly', 'yearly']).optional().catch(undefined),
   vatMode: z.enum(['none', 'add', 'included']).optional().catch(undefined),
@@ -105,6 +106,8 @@ export const contractAiAssistantDraftSchema = z.object({
   depositMethod: z.string().optional(),
   depositAmount: z.string().optional(),
   paymentConfirmed: z.boolean().optional(),
+  staffDriverEmployeeId: z.string().optional(),
+  staffDriverName: z.string().optional(),
 })
 export type ContractAiAssistantDraft = z.infer<typeof contractAiAssistantDraftSchema>
 
@@ -158,7 +161,23 @@ export const contractAiAssistantTurnResultSchema = z.object({
     customers: z.array(contractAiAssistantSuggestionSchema),
     vehicles: z.array(contractAiAssistantSuggestionSchema),
     addons: z.array(contractAiAssistantAddonSuggestionSchema).optional().default([]),
+    drivers: z.array(contractAiAssistantSuggestionSchema).optional().default([]),
   }),
+  lookup: z
+    .object({
+      status: z.enum(['ok', 'empty', 'multiple', 'invalid', 'forbidden', 'error', 'timeout']),
+      message: z.string().optional(),
+      retryable: z.boolean(),
+    })
+    .optional(),
+  checklist: z
+    .array(
+      z.object({
+        key: z.string(),
+        complete: z.boolean(),
+      }),
+    )
+    .optional(),
 })
 export type ContractAiAssistantTurnResult = z.infer<typeof contractAiAssistantTurnResultSchema>
 

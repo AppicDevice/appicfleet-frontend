@@ -1,4 +1,5 @@
 import { API_ENDPOINTS } from '@/config/constants'
+import { financialPostHeaders } from '@/features/finance/utils/financialIdempotency'
 import {
   fineDetailSchema,
   fineSchema,
@@ -109,6 +110,7 @@ export const chargesApi = baseApi.injectEndpoints({
         url: `${API_ENDPOINTS.refunds}/${encodeURIComponent(id)}/${action}`,
         method: 'POST',
         body,
+        headers: action === 'execute' ? financialPostHeaders('refund.execute', id) : undefined,
       }),
       transformResponse: (response: unknown) => parseResource(refundDetailSchema, response, 'charges.loadError'),
       invalidatesTags: (_r, _e, { id }) => [{ type: 'Refund', id }, refundsTag],

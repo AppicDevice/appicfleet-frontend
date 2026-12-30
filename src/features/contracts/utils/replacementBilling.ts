@@ -34,6 +34,14 @@ function allocateByDays(total: number, totalDays: number, takeDays: number): num
   return (base * takeDays + extra) / 100
 }
 
+export type ReplacementPricingSegment = {
+  startsAt: string
+  endsAt: string
+  unitRate: string
+  rentalPeriod?: string
+  agreedAmount?: string
+}
+
 export type ReplacementBillingPreviewInput = {
   billingMethod: ReplacementBillingMethod
   contractStartsAt: string
@@ -48,6 +56,7 @@ export type ReplacementBillingPreviewInput = {
   addVat: boolean
   amountContainsVat: boolean
   otherChargesTotal: number
+  segments?: ReplacementPricingSegment[]
 }
 
 export type ReplacementBillingPreview = {
@@ -100,11 +109,34 @@ export function previewReplacementBilling(input: ReplacementBillingPreviewInput)
       additional = extensionRentalAmount(Math.max(0, input.additionalAmount), remainingDays, ratePeriod)
     }
     revised = original + additional
+  } else if (input.segments?.length) {
+    const occurred = Date.parse(input.occurredAt)
+    previousAllocation = 0
+    for (const segment of input.segments) {
+      const start = Date.parse(segment.startsAt)
+      const end = Date.parse(segment.endsAt)
+      if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue
+      const days = Math.max(1, Math.ceil((end - start) / MS_PER_DAY))
+      const ratePeriod = (segment.rentalPeriod as RentalPeriod) || period
+      if (end <= occurred) {
+        previousAllocation += segment.agreedAmount
+          ? toNumber(segment.agreedAmount)
+          : extensionRentalAmount(toNumber(segment.unitRate), days, ratePeriod)
+        continue
+      }
+      if (start >= occurred) continue
+      const elapsedDays = Math.min(days, Math.max(1, Math.ceil((occurred - start) / MS_PER_DAY)))
+      previousAllocation += segment.agreedAmount
+        ? allocateByDays(toNumber(segment.agreedAmount), days, elapsedDays)
+        : extensionRentalAmount(toNumber(segment.unitRate), elapsedDays, ratePeriod)
+    }
+    previousAllocation = Math.round(previousAllocation * 100) / 100
+    replacementAllocation = extensionRentalAmount(input.replacementUnitRate, remainingDays, period)
+    revised = Math.round((previousAllocation + replacementAllocation) * 100) / 100
+    if (revised > original) additional = Math.round((revised - original) * 100) / 100
+    else if (revised < original) credit = Math.round((original - revised) * 100) / 100
   } else {
-    previousAllocation =
-      totalDays > 0 && original > 0
-        ? allocateByDays(original, totalDays, previousDays)
-        : extensionRentalAmount(input.originalUnitRate, previousDays, period)
+    previousAllocation = extensionRentalAmount(input.originalUnitRate, previousDays, period)
     replacementAllocation = extensionRentalAmount(
       input.replacementUnitRate,
       remainingDays,
@@ -146,16 +178,24 @@ export function resolveOriginalRentalFromDetails(
   period: RentalPeriod,
 ): number {
   if (!details) return 0
+  const pricing = details.replacementPricing
+  if (pricing && typeof pricing === 'object' && 'obligationNet' in pricing) {
+    const obligation = toNumber(String((pricing as { obligationNet?: unknown }).obligationNet ?? ''))
+    if (obligation > 0) return obligation
+  }
+  const obligation = toNumber(String(details.rentalObligationNet ?? ''))
+  if (obligation > 0) return obligation
+  const originalNet = toNumber(String(details.originalNetAmount ?? ''))
+  if (originalNet > 0) return originalNet
+  const replacementAlreadyApplied =
+    details.replacementBillingMethod != null || details.replacementRevisedRental != null
   const override = toNumber(String(details.amountOverride ?? ''))
-  if (override > 0) return override
+  if (!replacementAlreadyApplied && override > 0) return override
   const amount = toNumber(String(details.amount ?? ''))
   if (amount > 0) return amount
-  const net = toNumber(String(details.netAmount ?? ''))
-  if (net > 0) return net
-  const rate = toNumber(String(details.dailyRate ?? ''))
+  const rate = toNumber(String(details.originalDailyRate ?? details.dailyRate ?? ''))
   if (rate > 0) return extensionRentalAmount(rate, Math.max(1, fallbackDays), period)
-  const grand = toNumber(String(details.grandTotal ?? ''))
-  return grand > 0 ? grand : 0
+  return 0
 }
 
 export { money, periodUnits, periodDayBasis, toNumber }

@@ -44,6 +44,10 @@ export const fleetCalendarEventSchema = z.object({
   fuelOut: z.number().optional(),
   fuelIn: z.number().optional(),
   overdue: z.boolean().optional(),
+  reason: z.string().optional(),
+  serviceReference: z.string().optional(),
+  maintenanceCost: z.string().optional(),
+  serviceStatus: z.string().optional(),
   title: z.string(),
 })
 export type FleetCalendarEvent = z.infer<typeof fleetCalendarEventSchema>

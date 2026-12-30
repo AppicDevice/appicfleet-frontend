@@ -60,6 +60,7 @@ export const bookingSchema = z.object({
   vehicleCategory: z.string().optional(),
   startsAt: z.string(),
   endsAt: z.string(),
+  timezone: z.string().optional(),
   status: z.string(),
   source: z.string(),
   sourceChannel: z.string().optional(),

@@ -16,15 +16,22 @@ import { useChargesOptions } from '@/features/charges/hooks/useChargesOptions'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
+import { useReconciledFinancialAction } from '@/features/finance/hooks/useReconciledFinancialAction'
 
 export function RefundDetailsPage() {
-  const { t } = useTranslation()
+  const { t, tm } = useTranslation()
   const { refundId = '' } = useParams()
   const options = useChargesOptions()
   const { can } = usePermissions()
   const roles = useAppSelector((state) => state.auth.user?.roles)
   const query = useGetRefundQuery(refundId, { skip: !refundId })
   const [action, actionState] = useRefundActionMutation()
+  const posting = useReconciledFinancialAction({
+    operationType: 'refund.execute',
+    sourceId: refundId,
+    refetch: () => query.refetch(),
+    isPosted: (status) => status === 'completed',
+  })
   const [rejectReason, setRejectReason] = useState('')
   const [actionError, setActionError] = useState('')
   useDocumentTitle(query.data?.documentNumber ?? t('charges.refunds.title'))
@@ -32,6 +39,10 @@ export function RefundDetailsPage() {
 
   async function runAction(id: string, nextAction: string, body?: unknown) {
     setActionError('')
+    if (nextAction === 'execute') {
+      await posting.run(() => action({ id, action: nextAction, body }).unwrap())
+      return
+    }
     try {
       await action({ id, action: nextAction, body }).unwrap()
     } catch (caught) {
@@ -68,12 +79,13 @@ export function RefundDetailsPage() {
                   </Button>
                 ) : null}
                 {['approved', 'failed'].includes(refund.status) && (can(PERMISSIONS.refundExecute) || roleOk) ? (
-                  <Button disabled={actionState.isLoading} onClick={() => void runAction(refund.id, 'execute')}>{t('charges.actions.execute')}</Button>
+                  <Button disabled={actionState.isLoading || posting.busy} onClick={() => void runAction(refund.id, 'execute')}>{t('charges.actions.execute')}</Button>
                 ) : null}
               </div>
             }
           />
           {actionError ? <Alert tone="danger">{actionError}</Alert> : null}
+          {posting.message ? <Alert tone={posting.tone}>{tm(posting.message)}</Alert> : null}
           <div className="grid gap-4 md:grid-cols-3">
             <div><p className="text-muted text-sm">{t('common.status')}</p><StatusBadge value={refund.status} options={options.refundStatusOptions} /></div>
             <div><p className="text-muted text-sm">{t('charges.fields.amount')}</p><p dir="ltr">{refund.currency} {refund.amount}</p></div>

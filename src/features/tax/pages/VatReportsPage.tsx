@@ -3,7 +3,7 @@ import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable'
 import { Select } from '@/components/ui/Input'
-import { useGetTaxPeriodsQuery, useGetVatReportQuery } from '@/features/tax/api/taxApi'
+import { useGetTaxCodeMismatchesQuery, useGetTaxPeriodsQuery, useGetVatReportQuery } from '@/features/tax/api/taxApi'
 import { useLegalEntityOptions } from '@/features/legal-entities/hooks/useLegalEntityOptions'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
@@ -16,6 +16,7 @@ export function VatReportsPage() {
   const [taxPeriodId, setTaxPeriodId] = useState('')
   const periodsQuery = useGetTaxPeriodsQuery({ legalEntityId }, { skip: !legalEntityId })
   const query = useGetVatReportQuery({ legalEntityId, taxPeriodId: taxPeriodId || undefined }, { skip: !legalEntityId })
+  const mismatchQuery = useGetTaxCodeMismatchesQuery({ legalEntityId }, { skip: !legalEntityId })
 
   type Row = { taxCode: string; taxTreatment: string; sourceType: string; taxableAmount: string; taxAmount: string; grossAmount: string; count: number }
   const columns: DataTableColumn<Row>[] = [
@@ -26,6 +27,23 @@ export function VatReportsPage() {
     { id: 'vat', header: t('tax.fields.vat'), cell: (row) => <span dir="ltr">{String(row.taxAmount)}</span> },
     { id: 'gross', header: t('tax.fields.gross'), cell: (row) => <span dir="ltr">{String(row.grossAmount)}</span> },
     { id: 'count', header: t('tax.fields.count'), cell: (row) => String(row.count) },
+  ]
+
+  type MismatchRow = {
+    documentType: string
+    documentNumber?: string
+    documentDate: string
+    invoiceTaxCode: string
+    registerTaxCode?: string
+    issue: string
+  }
+  const mismatchColumns: DataTableColumn<MismatchRow>[] = [
+    { id: 'doc', header: t('tax.fields.documentNumber'), cell: (row) => <span dir="ltr">{row.documentNumber ?? '—'}</span> },
+    { id: 'type', header: t('tax.fields.source'), cell: (row) => row.documentType },
+    { id: 'date', header: t('tax.fields.date'), cell: (row) => <span dir="ltr">{row.documentDate.slice(0, 10)}</span> },
+    { id: 'invoiceCode', header: t('tax.reports.invoiceTaxCode'), cell: (row) => <span dir="ltr">{row.invoiceTaxCode}</span> },
+    { id: 'registerCode', header: t('tax.reports.registerTaxCode'), cell: (row) => <span dir="ltr">{row.registerTaxCode ?? '—'}</span> },
+    { id: 'issue', header: t('tax.reports.issue'), cell: (row) => row.issue },
   ]
 
   return (
@@ -54,6 +72,33 @@ export function VatReportsPage() {
       ) : (
         <p className="text-muted text-sm">{t('tax.reports.selectEntity')}</p>
       )}
+      {legalEntityId ? (
+        <section className="mt-6 space-y-3">
+          <h2 className="text-lg font-semibold">{t('tax.reports.mismatchesTitle')}</h2>
+          <p className="text-muted text-sm">{t('tax.reports.mismatchesDescription')}</p>
+          <QueryState
+            data={mismatchQuery.data}
+            isLoading={mismatchQuery.isLoading}
+            error={mismatchQuery.error}
+            onRetry={mismatchQuery.refetch}
+            isEmpty={(d) => d.items.length === 0}
+            emptyTitle={t('tax.reports.mismatchesEmpty')}
+          >
+            {(data) => (
+              <div className="space-y-3">
+                <div className="border-line bg-surface min-w-0 overflow-x-auto rounded-lg border">
+                  <DataTable
+                    columns={mismatchColumns}
+                    rows={data.items}
+                    rowKey={(row, i) => `${row.documentType}-${row.documentNumber ?? i}-${i}`}
+                  />
+                </div>
+                {data.note ? <p className="text-muted text-sm">{data.note}</p> : null}
+              </div>
+            )}
+          </QueryState>
+        </section>
+      ) : null}
     </>
   )
 }

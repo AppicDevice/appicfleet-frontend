@@ -3,6 +3,7 @@ import { PERMISSIONS, financeDirectoryRoles } from '@/app/router/access'
 import { useAppSelector } from '@/app/hooks'
 import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
+import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { appConfig } from '@/config/app.config'
@@ -10,17 +11,24 @@ import { hasAnyRole } from '@/features/auth/access'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
 import { useDebitNoteActionMutation, useGetDebitNoteQuery } from '@/features/finance/api/financeApi'
 import { useFinanceOptions } from '@/features/finance/hooks/useFinanceOptions'
+import { useReconciledFinancialAction } from '@/features/finance/hooks/useReconciledFinancialAction'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
 
 export function DebitNoteDetailsPage() {
-  const { t } = useTranslation()
+  const { t, tm } = useTranslation()
   const { debitNoteId = '' } = useParams()
   const options = useFinanceOptions()
   const { can } = usePermissions()
   const roles = useAppSelector((state) => state.auth.user?.roles)
   const query = useGetDebitNoteQuery(debitNoteId, { skip: !debitNoteId })
-  const [action, actionState] = useDebitNoteActionMutation()
+  const [action] = useDebitNoteActionMutation()
+  const posting = useReconciledFinancialAction({
+    operationType: 'debit_note.post',
+    sourceId: debitNoteId,
+    refetch: () => query.refetch(),
+    isPosted: (status) => status === 'posted',
+  })
   useDocumentTitle(query.data?.documentNumber ?? t('finance.debitNotes.title'))
   const canPost = can(PERMISSIONS.debitNotePost) || hasAnyRole(roles, financeDirectoryRoles)
 
@@ -45,13 +53,24 @@ export function DebitNoteDetailsPage() {
             action={
               <div className="flex flex-wrap gap-2">
                 {note.status === 'draft' && canPost ? (
-                  <Button disabled={actionState.isLoading} onClick={() => void action({ id: note.id, action: 'post' })}>
+                  <Button
+                    disabled={posting.busy}
+                    onClick={() =>
+                      void posting.run(() => action({ id: note.id, action: 'post' }).unwrap())
+                    }
+                  >
                     {t('finance.actions.post')}
                   </Button>
                 ) : null}
               </div>
             }
           />
+          {posting.message ? <Alert tone={posting.tone}>{tm(posting.message)}</Alert> : null}
+          {note.accountingJournalId ? (
+            <p className="text-muted text-sm">
+              {t('finance.accountingLink.journal')}: <span dir="ltr">{note.accountingJournalId}</span>
+            </p>
+          ) : null}
           <div className="grid gap-4 md:grid-cols-3">
             <div>
               <p className="text-muted text-sm">{t('common.status')}</p>

@@ -22,6 +22,7 @@ import { useAdjustmentStatusOptions } from '@/features/financial-adjustments/hoo
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
+import { useReconciledFinancialAction } from '@/features/finance/hooks/useReconciledFinancialAction'
 
 export function AdjustmentDetailsPage() {
   const { t, tm } = useTranslation()
@@ -35,6 +36,13 @@ export function AdjustmentDetailsPage() {
     { skip: !query.data?.customerId },
   )
   const [action, actionState] = useAdjustmentActionMutation()
+  const posting = useReconciledFinancialAction({
+    operationType: 'financial_adjustment.post',
+    sourceId: adjustmentId,
+    refetch: () => query.refetch(),
+    isPosted: (status) =>
+      status === 'posted' || status === 'partially_allocated' || status === 'fully_allocated',
+  })
   const [downloadPdf] = useLazyGetAdjustmentPdfQuery()
   const [reason, setReason] = useState('')
   const [allocateInvoiceId, setAllocateInvoiceId] = useState('')
@@ -47,6 +55,10 @@ export function AdjustmentDetailsPage() {
 
   async function runAction(id: string, nextAction: string, body?: unknown) {
     setActionError('')
+    if (nextAction === 'post') {
+      await posting.run(() => action({ id, action: nextAction, body }).unwrap())
+      return
+    }
     try {
       await action({ id, action: nextAction, body }).unwrap()
     } catch (caught) {
@@ -117,7 +129,7 @@ export function AdjustmentDetailsPage() {
                     </Button>
                   ) : null}
                   {row.status === 'issued' && can(PERMISSIONS.financialAdjustmentPost) ? (
-                    <Button disabled={actionState.isLoading} onClick={() => void runAction(row.id, 'post')}>
+                    <Button disabled={actionState.isLoading || posting.busy} onClick={() => void runAction(row.id, 'post')}>
                       {t('financialAdjustments.actions.post')}
                     </Button>
                   ) : null}
@@ -133,6 +145,7 @@ export function AdjustmentDetailsPage() {
               }
             />
             {actionError ? <Alert tone="danger">{tm(actionError)}</Alert> : null}
+            {posting.message ? <Alert tone={posting.tone}>{tm(posting.message)}</Alert> : null}
             <div className="grid gap-4 md:grid-cols-3">
               <div>
                 <p className="text-muted text-sm">{t('financialAdjustments.columns.type')}</p>

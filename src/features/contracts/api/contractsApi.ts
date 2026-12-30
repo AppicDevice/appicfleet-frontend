@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { appConfig } from '@/config/app.config'
 import { API_ENDPOINTS } from '@/config/constants'
+import { financialPostHeaders } from '@/features/finance/utils/financialIdempotency'
 import {
   contractClosureBundleSchema,
   contractDamageSchema,
@@ -168,6 +169,12 @@ export const contractsApi = baseApi.injectEndpoints({
         url: url(id, action),
         method: 'POST',
         body,
+        headers:
+          action === '/extend'
+            ? financialPostHeaders('contract.extend', id)
+            : action === '/replace-vehicle'
+              ? financialPostHeaders('contract.replace', id)
+              : undefined,
         ...(action === '/extend' ||
         action === '/replace-vehicle' ||
         action === '/amend-pricing' ||
@@ -444,7 +451,11 @@ export const contractsApi = baseApi.injectEndpoints({
       providesTags: (_result, _error, id) => [detailTag(id)],
     }),
     issueFinalStatement: builder.mutation<ContractSettlement, string>({
-      query: (id) => ({ url: url(id, '/final-statement'), method: 'POST' }),
+      query: (id) => ({
+        url: url(id, '/final-statement'),
+        method: 'POST',
+        headers: financialPostHeaders('contract.close', id),
+      }),
       transformResponse: (response: unknown) =>
         parseResource(contractSettlementSchema, response, LOAD_ERROR),
       invalidatesTags: (_result, _error, id) => invalidates(id),
@@ -474,6 +485,7 @@ export const contractsApi = baseApi.injectEndpoints({
         url: `${API_ENDPOINTS.contracts}/ai-assistant/turn`,
         method: 'POST',
         body,
+        timeout: appConfig.assistantTimeoutMs,
       }),
       transformResponse: (response: unknown) =>
         parseResource(contractAiAssistantTurnResultSchema, response, LOAD_ERROR),

@@ -13,28 +13,20 @@ import { useGetBookingCalendarQuery } from '@/features/bookings/api/bookingsApi'
 import { useBookingOptions } from '@/features/bookings/hooks/useBookingOptions'
 import type { Booking } from '@/features/bookings/schemas/booking.schema'
 import { formatInZone } from '@/features/bookings/utils/zonedTime'
-import { browserTimeZone } from '@/utils/browserTime'
-import { todayDateInput } from '@/utils/dates'
+import { operationalTimeZone } from '@/features/bookings/utils/operationalTime'
+import {
+  addZonedDays,
+  FLEET_DEFAULT_TIMEZONE,
+  getZonedYmd,
+  startOfZonedDay,
+  startOfZonedMonth,
+} from '@/features/vehicles/utils/fleetTimezone'
 import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import { useVehicleOptions } from '@/features/vehicles/hooks/useVehicleOptions'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation, type MessageKey } from '@/i18n'
 
 type Mode = 'month' | 'week' | 'day'
-
-function startOfLocalDay(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate())
-}
-
-function addLocalDays(date: Date, days: number): Date {
-  const next = new Date(date)
-  next.setDate(next.getDate() + days)
-  return next
-}
-
-function startOfLocalMonth(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), 1)
-}
 
 export function BookingCalendarPage() {
   const { t, locale } = useTranslation()
@@ -46,18 +38,19 @@ export function BookingCalendarPage() {
     organizationId: organizationScope.organizationId,
     enabled: !organizationScope.needsOrganization,
   })
-  const [anchor, setAnchor] = useState(() => startOfLocalDay(new Date()))
+  const [anchor, setAnchor] = useState(() => startOfZonedDay(new Date(), FLEET_DEFAULT_TIMEZONE))
   const [mode, setMode] = useState<Mode>('week')
   const [branchId, setBranchId] = useState('')
   const [status, setStatus] = useState('')
   const [category, setCategory] = useState('')
+  const calendarZone = operationalTimeZone(undefined, branches.timezoneById.get(branchId))
 
   const range = useMemo(() => {
-    if (mode === 'day') return { from: anchor, to: addLocalDays(anchor, 1) }
-    if (mode === 'week') return { from: anchor, to: addLocalDays(anchor, 7) }
-    const monthStart = startOfLocalMonth(anchor)
-    return { from: monthStart, to: new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 1) }
-  }, [anchor, mode])
+    if (mode === 'day') return { from: anchor, to: addZonedDays(anchor, 1, calendarZone) }
+    if (mode === 'week') return { from: anchor, to: addZonedDays(anchor, 7, calendarZone) }
+    const monthStart = startOfZonedMonth(anchor, calendarZone)
+    return { from: monthStart, to: startOfZonedMonth(addZonedDays(monthStart, 32, calendarZone), calendarZone) }
+  }, [anchor, mode, calendarZone])
 
   const needsOrganization = organizationScope.needsOrganization
   const query = useGetBookingCalendarQuery(
@@ -74,21 +67,22 @@ export function BookingCalendarPage() {
 
   const days = useMemo(() => {
     const days: Date[] = []
-    for (let cursor = range.from; cursor < range.to; cursor = addLocalDays(cursor, 1)) {
+    for (let cursor = range.from; cursor < range.to; cursor = addZonedDays(cursor, 1, calendarZone)) {
       days.push(cursor)
     }
     return days
-  }, [range])
+  }, [range, calendarZone])
 
   function shift(direction: -1 | 1) {
     if (mode === 'month') {
-      setAnchor(new Date(anchor.getFullYear(), anchor.getMonth() + direction, 1))
+      setAnchor(startOfZonedMonth(addZonedDays(anchor, direction * 32, calendarZone), calendarZone))
       return
     }
-    setAnchor(addLocalDays(anchor, direction * (mode === 'week' ? 7 : 1)))
+    setAnchor(addZonedDays(anchor, direction * (mode === 'week' ? 7 : 1), calendarZone))
   }
 
-  const zone = (_booking: Booking) => browserTimeZone()
+  const zone = (booking: Booking) =>
+    operationalTimeZone(booking.timezone, branches.timezoneById.get(booking.branchId))
 
   return (
     <>
@@ -172,15 +166,14 @@ export function BookingCalendarPage() {
               </div>
               <div className={`hidden gap-2 md:grid ${mode === 'day' ? 'md:grid-cols-1' : 'md:grid-cols-7'}`}>
                 {days.map((day) => {
-                  const next = addLocalDays(day, 1)
+                  const dayKey = getZonedYmd(day, calendarZone)
                   const items = data.items.filter((booking) => {
-                    const start = new Date(booking.startsAt).getTime()
-                    return start >= day.getTime() && start < next.getTime()
+                    return getZonedYmd(new Date(booking.startsAt), zone(booking)) === dayKey
                   })
                   return (
                     <section key={day.toISOString()} className="border-line grid content-start gap-2 rounded-lg border p-2">
                       <h2 className="text-sm font-medium" dir="ltr">
-                        {todayDateInput(day)}
+                        {getZonedYmd(day, calendarZone)}
                       </h2>
                       {items.length === 0 ? (
                         <p className="text-muted text-xs">{t('bookings.calendar.none')}</p>

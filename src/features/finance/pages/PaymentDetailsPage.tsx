@@ -13,6 +13,7 @@ import { hasAnyRole } from '@/features/auth/access'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
 import { useGetInvoicesQuery, useGetPaymentQuery, usePaymentActionMutation } from '@/features/finance/api/financeApi'
 import { useFinanceOptions } from '@/features/finance/hooks/useFinanceOptions'
+import { useReconciledFinancialAction } from '@/features/finance/hooks/useReconciledFinancialAction'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
@@ -29,6 +30,12 @@ export function PaymentDetailsPage() {
     { skip: !query.data?.customerId },
   )
   const [action, actionState] = usePaymentActionMutation()
+  const posting = useReconciledFinancialAction({
+    operationType: 'payment.complete',
+    sourceId: paymentId,
+    refetch: () => query.refetch(),
+    isPosted: (status) => status === 'completed',
+  })
   const [invoiceId, setInvoiceId] = useState('')
   const [amount, setAmount] = useState('')
   const [allocateError, setAllocateError] = useState('')
@@ -61,13 +68,19 @@ export function PaymentDetailsPage() {
               action={
                 <div className="flex flex-wrap gap-2">
                   {payment.status === 'pending' && canComplete ? (
-                    <Button disabled={actionState.isLoading} onClick={() => void action({ id: payment.id, action: 'complete' })}>
+                    <Button
+                      disabled={posting.busy || actionState.isLoading}
+                      onClick={() =>
+                        void posting.run(() => action({ id: payment.id, action: 'complete' }).unwrap())
+                      }
+                    >
                       {t('finance.actions.complete')}
                     </Button>
                   ) : null}
                 </div>
               }
             />
+            {posting.message ? <Alert tone={posting.tone}>{tm(posting.message)}</Alert> : null}
             <div className="grid gap-4 md:grid-cols-3">
               <div>
                 <p className="text-sm text-muted">{t('common.status')}</p>

@@ -20,6 +20,7 @@ import {
   useLazyGetInvoicePdfHistoryContentQuery,
 } from '@/features/finance/api/financeApi'
 import { useFinanceOptions } from '@/features/finance/hooks/useFinanceOptions'
+import { useReconciledFinancialAction } from '@/features/finance/hooks/useReconciledFinancialAction'
 import { useGenerateEInvoiceMutation } from '@/features/tax/api/taxApi'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
@@ -33,7 +34,13 @@ export function InvoiceDetailsPage() {
   const { can } = usePermissions()
   const roles = useAppSelector((state) => state.auth.user?.roles)
   const query = useGetInvoiceQuery(invoiceId, { skip: !invoiceId })
-  const [action, actionState] = useInvoiceActionMutation()
+  const [action] = useInvoiceActionMutation()
+  const posting = useReconciledFinancialAction({
+    operationType: 'invoice.post',
+    sourceId: invoiceId,
+    refetch: () => query.refetch(),
+    isPosted: (status) => status === 'posted',
+  })
   const [generateEInvoice, generateState] = useGenerateEInvoiceMutation()
   const [downloadCurrentPdf, currentPdfState] = useLazyGetInvoicePdfContentQuery()
   const [downloadHistoryPdf, historyPdfState] = useLazyGetInvoicePdfHistoryContentQuery()
@@ -108,7 +115,12 @@ export function InvoiceDetailsPage() {
                   </span>
                 </Button>
                 {invoice.status === 'draft' && canPost ? (
-                  <Button disabled={actionState.isLoading} onClick={() => void action({ id: invoice.id, action: 'post' })}>
+                  <Button
+                    disabled={posting.busy}
+                    onClick={() =>
+                      void posting.run(() => action({ id: invoice.id, action: 'post' }).unwrap())
+                    }
+                  >
                     {t('finance.actions.post')}
                   </Button>
                 ) : null}
@@ -131,6 +143,7 @@ export function InvoiceDetailsPage() {
           />
           {generateError ? <p className="text-danger text-sm">{generateError}</p> : null}
           {pdfError ? <Alert tone="danger">{tm(pdfError)}</Alert> : null}
+          {posting.message ? <Alert tone={posting.tone}>{tm(posting.message)}</Alert> : null}
           <div className="grid gap-4 md:grid-cols-3">
             <div>
               <p className="text-muted text-sm">{t('common.status')}</p>

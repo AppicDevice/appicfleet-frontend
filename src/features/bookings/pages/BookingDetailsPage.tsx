@@ -27,10 +27,10 @@ import { BookingFormDialog } from '@/features/bookings/components/BookingFormDia
 import { useBookingOptions } from '@/features/bookings/hooks/useBookingOptions'
 import type { BookingWriteBody } from '@/features/bookings/schemas/booking.schema'
 import { formatInZone, partsInZone } from '@/features/bookings/utils/zonedTime'
+import { operationalTimeZone } from '@/features/bookings/utils/operationalTime'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
-import { browserTimeZone } from '@/utils/browserTime'
 
 const CONVERT_ROLES = ['admin', 'org_admin', 'super_admin'] as const
 
@@ -58,7 +58,7 @@ export function BookingDetailsPage() {
 
   const row = booking.data
   useDocumentTitle(row?.bookingNumber ?? t('bookings.title'))
-  const zone = browserTimeZone()
+  const zone = operationalTimeZone(row?.timezone, branches.timezoneById.get(row?.branchId ?? ''))
   const staff = hasAnyRole(roles, bookingDirectoryRoles)
   const canHold = can(PERMISSIONS.bookingManageHolds) || staff
   const canConfirm = can(PERMISSIONS.bookingConfirm) || staff

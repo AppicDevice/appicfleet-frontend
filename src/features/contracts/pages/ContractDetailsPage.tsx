@@ -50,10 +50,16 @@ import {
   isNrcFormContractType,
 } from '@/features/contracts/utils/contractTypeGuards'
 import { formatInZone } from '@/features/bookings/utils/zonedTime'
-import { browserTimeZone } from '@/utils/browserTime'
+import { operationalTimeZone } from '@/features/bookings/utils/operationalTime'
+import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation, type MessageKey } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
+import { useLazyLookupFinancialOperationQuery } from '@/features/finance/api/financialOperationsApi'
+import {
+  isUnknownFinancialOutcome,
+  reconcileFinancialOperation,
+} from '@/features/finance/utils/reconcileFinancialAction'
 import { fileToBase64 } from '@/utils/file'
 
 export function ContractDetailsPage() {
@@ -79,13 +85,14 @@ export function ContractDetailsPage() {
   const [act, state] = useContractActionMutation()
   const [updateContract] = useUpdateContractMutation()
   const [issueStatement, statementState] = useIssueFinalStatementMutation()
+  const [lookupFinancialOperation] = useLazyLookupFinancialOperationQuery()
   const [error, setError] = useState<string>()
   const [documentError, setDocumentError] = useState<string>()
   const [editing, setEditing] = useState(false)
   const [updatingContract, setUpdatingContract] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [restoreOpen, setRestoreOpen] = useState(false)
-  const [dialog, setDialog] = useState<'cancel' | 'extend' | 'replace' | 'restoreOriginal' | 'handover' | 'return' | 'amend' | 'terms' | null>(null)
+  const [dialog, setDialog] = useState<'cancel' | 'extend' | 'replace' | 'restoreOriginal' | 'handover' | 'return' | 'amend' | null>(null)
   const [signaturePadOpen, setSignaturePadOpen] = useState(false)
   const [signatureBusy, setSignatureBusy] = useState(false)
   const [generatingDocs, setGeneratingDocs] = useState(false)
@@ -101,7 +108,8 @@ export function ContractDetailsPage() {
   const [openingDocumentId, setOpeningDocumentId] = useState<string>()
   const row = query.data
   useDocumentTitle(row?.contractNumber ?? t('contracts.title'))
-  const zone = browserTimeZone()
+  const branches = useBranchOptions({ organizationId: row?.organizationId })
+  const zone = operationalTimeZone(row?.timezone, branches.timezoneById.get(row?.branchId ?? ''))
   const staff = hasAnyRole(roles, contractDirectoryRoles)
   const canUpdate = can(PERMISSIONS.contractUpdate) || staff
   // Staff fallback matches update — sessions may predate contract.delete.
@@ -117,26 +125,20 @@ export function ContractDetailsPage() {
       setDialog(null)
     } catch (caught) {
       const normalized = normalizeApiError(caught)
-      const processingConflict =
-        normalized.status === 409 && /already being processed/i.test(normalized.message)
-      if (longRunning && (normalized.status === 'TIMEOUT' || processingConflict)) {
-        setError('errors.timeoutProcessing')
+      if (longRunning && isUnknownFinancialOutcome(caught)) {
+        setError('errors.outcomeUnknown')
         try {
           await act({ id: contractId, action, body }).unwrap()
           setError(undefined)
           setDialog(null)
           return
         } catch (retryCaught) {
-          const retry = normalizeApiError(retryCaught)
           await query.refetch()
-          if (
-            retry.status === 'TIMEOUT' ||
-            (retry.status === 409 && /already being processed/i.test(retry.message))
-          ) {
-            setError('errors.timeoutProcessing')
+          if (isUnknownFinancialOutcome(retryCaught)) {
+            setError('errors.outcomeUnknown')
             return
           }
-          setError(retry.message)
+          setError(normalizeApiError(retryCaught).message)
           return
         }
       }
@@ -149,6 +151,24 @@ export function ContractDetailsPage() {
     try {
       await issueStatement(contractId).unwrap()
     } catch (caught) {
+      if (isUnknownFinancialOutcome(caught)) {
+        setError('errors.outcomeUnknown')
+        const outcome = await reconcileFinancialOperation({
+          lookup: () =>
+            lookupFinancialOperation({ operationType: 'contract.close', sourceId: contractId }).unwrap(),
+          refetchDocument: async () => {
+            const refreshed = await query.refetch()
+            return refreshed.data
+          },
+          isComplete: (_document, operation) => operation.status === 'completed',
+        })
+        if (outcome.kind === 'completed') {
+          setError(undefined)
+          return
+        }
+        setError(outcome.kind === 'failed' ? outcome.message : 'errors.outcomeUnknown')
+        return
+      }
       setError(normalizeApiError(caught).message)
     }
   }
@@ -450,7 +470,15 @@ export function ContractDetailsPage() {
           {isTrashed ? <Alert tone="warning">{t('contracts.trash.banner')}</Alert> : null}
           {state.isLoading ? <Alert tone="info">{t('contracts.actions.processing')}</Alert> : null}
           {error ? (
-            <Alert tone={error === 'errors.timeoutProcessing' ? 'warning' : 'danger'}>{tm(error)}</Alert>
+            <Alert
+              tone={
+                error === 'errors.timeoutProcessing' || error === 'errors.outcomeUnknown'
+                  ? 'warning'
+                  : 'danger'
+              }
+            >
+              {tm(error)}
+            </Alert>
           ) : null}
           {isLpoFormContractType(contract.type) ? <ContractLpoSummary details={contract.details} /> : null}
           {isNrcFormContractType(contract.type) ? <ContractNrcSummary details={contract.details} /> : null}
@@ -591,76 +619,6 @@ export function ContractDetailsPage() {
             </Section>
           ) : null}
 
-          <Section title={t('contracts.sections.assignments')}>
-            <ul className="grid gap-2">
-              {contract.assignments.map((assignment) => {
-                const isLiveCustody =
-                  assignment.status === 'active' && assignment.assignmentType !== 'hold'
-                return (
-                  <li
-                    key={assignment.id}
-                    className={`rounded-md border px-3 py-2 text-sm ${
-                      isLiveCustody ? 'border-brand/40 bg-brand/5' : 'border-line'
-                    }`}
-                  >
-                    <Link
-                      className="text-brand font-medium hover:underline"
-                      dir="ltr"
-                      to={`${appConfig.routes.vehicles}/${encodeURIComponent(assignment.vehicleId)}`}
-                    >
-                      {assignment.vehiclePlate ?? assignment.vehicleId}
-                    </Link>
-                    {assignment.vehicleId === contract.currentVehicleId && isLiveCustody ? (
-                      <span className="text-brand ms-2 text-xs font-medium">
-                        {t('contracts.columns.vehicle')}
-                      </span>
-                    ) : null}
-                    <span className="text-muted ms-2" dir="ltr">
-                      {formatInZone(assignment.startsAt, zone, locale)} –{' '}
-                      {formatInZone(assignment.endsAt, zone, locale)}
-                    </span>
-                    <span className="ms-2">{assignment.assignmentType ?? t('contracts.assignmentHistory.contract')}</span>
-                    <span className="ms-2">{assignment.status}</span>
-                    {assignment.kmOut != null || assignment.kmIn != null || assignment.id === originalAssignment?.id ? (
-                      <span className="text-muted ms-2" dir="ltr">
-                        {t('contracts.assignmentHistory.km')}:{' '}
-                        {assignment.kmOut ?? (assignment.id === originalAssignment?.id && Number.isFinite(originalKmOut) ? originalKmOut : '—')} / {assignment.kmIn ?? '—'}
-                      </span>
-                    ) : null}
-                    {assignment.fuelOut != null || assignment.fuelIn != null || assignment.id === originalAssignment?.id ? (
-                      <span className="text-muted ms-2" dir="ltr">
-                        {t('contracts.assignmentHistory.fuel')}:{' '}
-                        {assignment.fuelOut ?? (assignment.id === originalAssignment?.id && Number.isFinite(originalFuelOut) ? originalFuelOut : '—')} / {assignment.fuelIn ?? '—'}
-                      </span>
-                    ) : null}
-                    {assignment.condition || (assignment.id === originalAssignment?.id && originalCondition) ? (
-                      <p className="text-muted mt-1">
-                        {t('contracts.assignmentHistory.condition')}: {assignment.condition ?? originalCondition}
-                      </p>
-                    ) : null}
-                    {assignment.inspectionNotes || (assignment.id === originalAssignment?.id && originalHandoverNotes) ? (
-                      <p className="text-muted mt-1">{assignment.inspectionNotes ?? originalHandoverNotes}</p>
-                    ) : null}
-                    {assignment.damageNotes ? (
-                      <p className="text-muted mt-1">{assignment.damageNotes}</p>
-                    ) : null}
-                  </li>
-                )
-              })}
-            </ul>
-          </Section>
-          <Section title={t('contracts.sections.pricing')}>
-            <ul className="grid gap-2 text-sm">
-              {contract.charges.map((charge) => (
-                <li key={charge.id} dir="ltr">
-                  {charge.kind} {charge.totalAmount} {charge.currency}
-                  {charge.sourceId ? ` · ${charge.sourceId}` : ''}
-                  {charge.billingStatus ? ` · ${t('contracts.billingStatus')}: ${charge.billingStatus}` : ''}
-                  {charge.supersededBy ? ` (${t('contracts.superseded')})` : ''}
-                </li>
-              ))}
-            </ul>
-          </Section>
           <Section title={t('contracts.sections.documents')}>
             {documentError ? <Alert tone="danger">{tm(documentError)}</Alert> : null}
             {(() => {
@@ -745,6 +703,77 @@ export function ContractDetailsPage() {
               )
             })()}
           </Section>
+
+          <Section title={t('contracts.sections.assignments')}>
+            <ul className="grid gap-2">
+              {contract.assignments.map((assignment) => {
+                const isLiveCustody =
+                  assignment.status === 'active' && assignment.assignmentType !== 'hold'
+                return (
+                  <li
+                    key={assignment.id}
+                    className={`rounded-md border px-3 py-2 text-sm ${
+                      isLiveCustody ? 'border-brand/40 bg-brand/5' : 'border-line'
+                    }`}
+                  >
+                    <Link
+                      className="text-brand font-medium hover:underline"
+                      dir="ltr"
+                      to={`${appConfig.routes.vehicles}/${encodeURIComponent(assignment.vehicleId)}`}
+                    >
+                      {assignment.vehiclePlate ?? assignment.vehicleId}
+                    </Link>
+                    {assignment.vehicleId === contract.currentVehicleId && isLiveCustody ? (
+                      <span className="text-brand ms-2 text-xs font-medium">
+                        {t('contracts.columns.vehicle')}
+                      </span>
+                    ) : null}
+                    <span className="text-muted ms-2" dir="ltr">
+                      {formatInZone(assignment.startsAt, zone, locale)} –{' '}
+                      {formatInZone(assignment.endsAt, zone, locale)}
+                    </span>
+                    <span className="ms-2">{assignment.assignmentType ?? t('contracts.assignmentHistory.contract')}</span>
+                    <span className="ms-2">{assignment.status}</span>
+                    {assignment.kmOut != null || assignment.kmIn != null || assignment.id === originalAssignment?.id ? (
+                      <span className="text-muted ms-2" dir="ltr">
+                        {t('contracts.assignmentHistory.km')}:{' '}
+                        {assignment.kmOut ?? (assignment.id === originalAssignment?.id && Number.isFinite(originalKmOut) ? originalKmOut : '—')} / {assignment.kmIn ?? '—'}
+                      </span>
+                    ) : null}
+                    {assignment.fuelOut != null || assignment.fuelIn != null || assignment.id === originalAssignment?.id ? (
+                      <span className="text-muted ms-2" dir="ltr">
+                        {t('contracts.assignmentHistory.fuel')}:{' '}
+                        {assignment.fuelOut ?? (assignment.id === originalAssignment?.id && Number.isFinite(originalFuelOut) ? originalFuelOut : '—')} / {assignment.fuelIn ?? '—'}
+                      </span>
+                    ) : null}
+                    {assignment.condition || (assignment.id === originalAssignment?.id && originalCondition) ? (
+                      <p className="text-muted mt-1">
+                        {t('contracts.assignmentHistory.condition')}: {assignment.condition ?? originalCondition}
+                      </p>
+                    ) : null}
+                    {assignment.inspectionNotes || (assignment.id === originalAssignment?.id && originalHandoverNotes) ? (
+                      <p className="text-muted mt-1">{assignment.inspectionNotes ?? originalHandoverNotes}</p>
+                    ) : null}
+                    {assignment.damageNotes ? (
+                      <p className="text-muted mt-1">{assignment.damageNotes}</p>
+                    ) : null}
+                  </li>
+                )
+              })}
+            </ul>
+          </Section>
+          <Section title={t('contracts.sections.pricing')}>
+            <ul className="grid gap-2 text-sm">
+              {contract.charges.map((charge) => (
+                <li key={charge.id} dir="ltr">
+                  {charge.kind} {charge.totalAmount} {charge.currency}
+                  {charge.sourceId ? ` · ${charge.sourceId}` : ''}
+                  {charge.billingStatus ? ` · ${t('contracts.billingStatus')}: ${charge.billingStatus}` : ''}
+                  {charge.supersededBy ? ` (${t('contracts.superseded')})` : ''}
+                </li>
+              ))}
+            </ul>
+          </Section>
           <Section title={t('contracts.sections.damages')}>
             {contract.damages?.length ? (
               <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -761,19 +790,6 @@ export function ContractDetailsPage() {
             ) : (
               <p className="text-muted text-sm">{t('contracts.damages.empty')}</p>
             )}
-          </Section>
-          <Section title={t('contracts.sections.terms')}>
-            {contract.terms.map((version) => (
-              <article key={version.id} className="border-line rounded-md border px-3 py-2 text-sm">
-                <p className="font-medium">{t('contracts.version', { version: version.version })} · {version.status}</p>
-                <p className="mt-1 whitespace-pre-wrap">{version.content}</p>
-              </article>
-            ))}
-            {staff && !isTrashed ? (
-              <Button type="button" variant="secondary" onClick={() => setDialog('terms')}>
-                {t('contracts.actions.newTerms')}
-              </Button>
-            ) : null}
           </Section>
           <Section title={t('contracts.sections.signatures')}>
             <div className="grid gap-3">
@@ -1071,7 +1087,6 @@ export function ContractDetailsPage() {
                     idempotencyKey: amendIdempotencyKey,
                   })
                 }
-                if (dialog === 'terms') void run('/terms', { content: extra })
                 if (dialog === 'handover' || dialog === 'return') {
                   void run(dialog === 'handover' ? '/handover' : '/return', {
                     occurredAt: new Date().toISOString(),
@@ -1083,14 +1098,12 @@ export function ContractDetailsPage() {
                 }
               }}
             >
-              {dialog === 'amend' || dialog === 'terms' ? (
+              {dialog === 'amend' ? (
                 <Input
-                  label={
-                    dialog === 'amend' ? t('contracts.form.unitAmount') : t('contracts.form.terms')
-                  }
+                  label={t('contracts.form.unitAmount')}
                   value={extra}
                   onChange={(event) => setExtra(event.target.value)}
-                  numeric={dialog === 'amend' ? 'decimal' : undefined}
+                  numeric="decimal"
                   required
                 />
               ) : null}

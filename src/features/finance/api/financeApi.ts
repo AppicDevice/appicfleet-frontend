@@ -1,4 +1,5 @@
 import { API_ENDPOINTS } from '@/config/constants'
+import { financialPostHeaders } from '@/features/finance/utils/financialIdempotency'
 import {
   depositDetailSchema,
   depositSchema,
@@ -91,6 +92,7 @@ export const financeApi = baseApi.injectEndpoints({
         url: `${API_ENDPOINTS.invoices}/${encodeURIComponent(id)}/${action}`,
         method: 'POST',
         body,
+        headers: action === 'post' ? financialPostHeaders('invoice.post', id) : undefined,
       }),
       transformResponse: (response: unknown) => parseResource(invoiceDetailSchema, response, 'finance.loadError'),
       invalidatesTags: (_r, _e, { id }) => [{ type: 'Invoice', id }, invoiceTag],
@@ -116,6 +118,7 @@ export const financeApi = baseApi.injectEndpoints({
         url: `${API_ENDPOINTS.payments}/${encodeURIComponent(id)}/${action}`,
         method: 'POST',
         body,
+        headers: action === 'complete' ? financialPostHeaders('payment.complete', id) : undefined,
       }),
       transformResponse: (response: unknown) => parseResource(paymentDetailSchema, response, 'finance.loadError'),
       invalidatesTags: (_r, _e, { id }) => [{ type: 'Payment', id }, paymentTag, invoiceTag, receiptTag],
@@ -172,6 +175,7 @@ export const financeApi = baseApi.injectEndpoints({
         url: `${API_ENDPOINTS.creditNotes}/${encodeURIComponent(id)}/${action}`,
         method: 'POST',
         body,
+        headers: action === 'post' ? financialPostHeaders('credit_note.post', id) : undefined,
       }),
       transformResponse: (response: unknown) => parseResource(noteDetailSchema, response, 'finance.loadError'),
       invalidatesTags: (_r, _e, { id }) => [{ type: 'CreditNote', id }, creditTag, invoiceTag],
@@ -197,6 +201,7 @@ export const financeApi = baseApi.injectEndpoints({
         url: `${API_ENDPOINTS.debitNotes}/${encodeURIComponent(id)}/${action}`,
         method: 'POST',
         body,
+        headers: action === 'post' ? financialPostHeaders('debit_note.post', id) : undefined,
       }),
       transformResponse: (response: unknown) => parseResource(noteDetailSchema, response, 'finance.loadError'),
       invalidatesTags: (_r, _e, { id }) => [{ type: 'DebitNote', id }, debitTag],

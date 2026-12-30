@@ -24,10 +24,10 @@ import { BookingFormDialog } from '@/features/bookings/components/BookingFormDia
 import { useBookingOptions } from '@/features/bookings/hooks/useBookingOptions'
 import type { Booking, BookingWriteBody } from '@/features/bookings/schemas/booking.schema'
 import { formatCompactInZone } from '@/features/bookings/utils/zonedTime'
+import { operationalTimeZone } from '@/features/bookings/utils/operationalTime'
 import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useSearchPagination } from '@/hooks/useSearchPagination'
-import { browserTimeZone } from '@/utils/browserTime'
 import { useTranslation } from '@/i18n'
 import { formatCompactDateTime } from '@/utils/formatDate'
 
@@ -83,7 +83,8 @@ export function BookingsPage() {
     setPage(1)
   }
 
-  const zoneFor = (_id: string) => browserTimeZone()
+  const zoneFor = (booking: Booking, branchId: string) =>
+    operationalTimeZone(booking.timezone, branches.timezoneById.get(branchId))
   const detailPath = (id: string) => `${appConfig.routes.bookings}/${encodeURIComponent(id)}`
 
   const columns: DataTableColumn<Booking>[] = [
@@ -108,7 +109,7 @@ export function BookingsPage() {
       className: 'whitespace-nowrap',
       cell: (row) => (
         <span className="text-xs" dir="ltr">
-          {formatCompactInZone(row.startsAt, zoneFor(row.branchId), locale)}
+          {formatCompactInZone(row.startsAt, zoneFor(row, row.branchId), locale)}
         </span>
       ),
     },
@@ -118,7 +119,7 @@ export function BookingsPage() {
       className: 'whitespace-nowrap',
       cell: (row) => (
         <span className="text-xs" dir="ltr">
-          {formatCompactInZone(row.endsAt, zoneFor(row.returnBranchId), locale)}
+          {formatCompactInZone(row.endsAt, zoneFor(row, row.returnBranchId), locale)}
         </span>
       ),
     },

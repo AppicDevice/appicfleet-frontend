@@ -1,14 +1,14 @@
-import { browserTimeZone } from '@/utils/browserTime'
+import { FLEET_DEFAULT_TIMEZONE, resolveFleetTimezone } from '@/features/vehicles/utils/fleetTimezone'
 
-function zoneOrBrowser(timeZone: string): string {
-  return timeZone.trim() || browserTimeZone()
+function zoneOrFleet(timeZone: string): string {
+  return resolveFleetTimezone(timeZone.trim() || FLEET_DEFAULT_TIMEZONE)
 }
 
 function safeFormatToParts(instant: Date, timeZone: string) {
   if (Number.isNaN(instant.getTime())) return null
   try {
     return new Intl.DateTimeFormat('en-US', {
-      timeZone: zoneOrBrowser(timeZone),
+      timeZone: zoneOrFleet(timeZone),
       hourCycle: 'h23',
       year: 'numeric',
       month: '2-digit',
@@ -20,7 +20,7 @@ function safeFormatToParts(instant: Date, timeZone: string) {
   } catch {
     try {
       return new Intl.DateTimeFormat('en-US', {
-        timeZone: browserTimeZone(),
+        timeZone: FLEET_DEFAULT_TIMEZONE,
         hourCycle: 'h23',
         year: 'numeric',
         month: '2-digit',
@@ -56,7 +56,7 @@ function zoneOffsetMs(instant: Date, timeZone: string): number {
 
 /**
  * Interprets a date and time as wall-clock time in `timeZone` and returns the UTC instant.
- * Callers pass the browser timezone so pickup and return match the staff clock.
+ * Callers pass the contract or rental-branch timezone. Browser timezone is never used.
  */
 export function zonedLocalToUtc(date: string, time: string, timeZone: string): Date {
   if (!date || !time) return new Date(NaN)
@@ -69,7 +69,12 @@ export function zonedLocalToUtc(date: string, time: string, timeZone: string): D
   const corrected = new Date(utcGuess.getTime() - offset1)
   if (Number.isNaN(corrected.getTime())) return new Date(NaN)
   const offset2 = zoneOffsetMs(corrected, timeZone)
-  return new Date(utcGuess.getTime() - offset2)
+  const instant = new Date(utcGuess.getTime() - offset2)
+  const parts = partsInZone(instant.toISOString(), timeZone)
+  if (parts.date !== date || parts.time !== `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`) {
+    return new Date(NaN)
+  }
+  return instant
 }
 
 /** Date and time parts of an instant as shown in `timeZone`, for form inputs. */
@@ -78,7 +83,7 @@ export function partsInZone(iso: string, timeZone: string): { date: string; time
   if (Number.isNaN(date.getTime())) return { date: '', time: '' }
   try {
     const formatted = new Intl.DateTimeFormat('en-CA', {
-      timeZone: zoneOrBrowser(timeZone),
+      timeZone: zoneOrFleet(timeZone),
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
@@ -117,13 +122,13 @@ function formatZoned(
   try {
     return new Intl.DateTimeFormat(locale, {
       ...options,
-      timeZone: zoneOrBrowser(timeZone),
+      timeZone: zoneOrFleet(timeZone),
     }).format(date)
   } catch {
     try {
       return new Intl.DateTimeFormat(locale, {
         ...options,
-        timeZone: browserTimeZone(),
+        timeZone: FLEET_DEFAULT_TIMEZONE,
       }).format(date)
     } catch {
       return date.toLocaleString(locale)

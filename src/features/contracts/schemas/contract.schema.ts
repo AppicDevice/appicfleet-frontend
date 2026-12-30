@@ -93,6 +93,7 @@ export const contractSchema = z.object({
   vehicleName: z.string().optional(),
   startsAt: z.string(),
   endsAt: z.string(),
+  timezone: z.string().optional(),
   originalEndsAt: z.string().optional(),
   driverName: z.string().optional(),
   authorizedContactName: z.string().optional(),
@@ -203,6 +204,8 @@ export const contractFinancialsSchema = z.object({
   draftCreditNotes: z.string().optional(),
   draftDebitNotes: z.string().optional(),
   pendingChargeTotals: z.string().optional(),
+  originalRentalRewritten: z.boolean().optional(),
+  correctionPlan: z.array(z.string()).optional(),
   reconciliation: z
     .object({
       totalInvoiced: z.string(),
@@ -230,6 +233,24 @@ export type ContractFinancials = z.infer<typeof contractFinancialsSchema>
 
 export const contractDetailSchema = contractSchema.extend({
   financials: contractFinancialsSchema.optional(),
+  replacementPricing: z
+    .object({
+      obligationNet: z.string(),
+      originalUnitRate: z.string(),
+      currentUnitRate: z.string(),
+      originalEndsAt: z.string().optional(),
+      segments: z.array(
+        z.object({
+          startsAt: z.string(),
+          endsAt: z.string(),
+          unitRate: z.string(),
+          rentalPeriod: z.string().optional(),
+          agreedAmount: z.string().optional(),
+          source: z.string().optional(),
+        }),
+      ),
+    })
+    .optional(),
   documents: z.array(contractDocumentSchema).default([]),
   damages: z.array(contractDamageSchema).default([]),
   agreementHistory: z.array(agreementHistorySchema).default([]),
@@ -254,11 +275,24 @@ export const contractDetailSchema = contractSchema.extend({
   })),
   extensions: z.array(z.object({
     id: z.string(),
+    extensionReference: z.string().optional(),
+    previousEndsAt: z.string().optional(),
+    newEndsAt: z.string().optional(),
     startsAt: z.string().optional(),
     endsAt: z.string().optional(),
     totalAmount: z.string(),
     currency: z.string(),
     quantityDays: z.number(),
+    unitAmount: z.string().optional(),
+    rentalPeriod: z.string().optional(),
+    pricingPolicy: z.string().optional(),
+    discountAmount: z.string().optional(),
+    netAmount: z.string().optional(),
+    vatCode: z.string().optional(),
+    vatAmount: z.string().optional(),
+    grossAmount: z.string().optional(),
+    invoiceId: z.string().optional(),
+    financialEventId: z.string().optional(),
   })),
   replacements: z.array(z.object({
     id: z.string(),

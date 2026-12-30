@@ -26,7 +26,8 @@ import { appConfig } from '@/config/app.config'
 import { hasAnyRole } from '@/features/auth/access'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
 import { partsInZone } from '@/features/bookings/utils/zonedTime'
-import { browserTimeZone } from '@/utils/browserTime'
+import { operationalTimeZone } from '@/features/bookings/utils/operationalTime'
+import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
 import { todayDateInput } from '@/utils/dates'
 import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
@@ -109,6 +110,10 @@ export function ContractsPage() {
   const roles = useAppSelector((state) => state.auth.user?.roles)
   const options = useContractOptions()
   const organizationScope = useOrganizationScope()
+  const branches = useBranchOptions({
+    organizationId: organizationScope.organizationId,
+    enabled: !organizationScope.needsOrganization,
+  })
   const { searchInput, setSearchInput, search, page, setPage } = useSearchPagination()
   const [status, setStatus] = useState('')
   const [type, setType] = useState('')
@@ -214,7 +219,8 @@ export function ContractsPage() {
   const detailPath = (id: string) => `${appConfig.routes.contracts}/${encodeURIComponent(id)}`
   const customerPath = (id: string) => `${appConfig.routes.customers}/${encodeURIComponent(id)}`
   const vehiclePath = (id: string) => `${appConfig.routes.vehicles}/${encodeURIComponent(id)}`
-  const zoneFor = (_id: string) => browserTimeZone()
+  const zoneFor = (row: Contract) =>
+    operationalTimeZone(row.timezone, branches.timezoneById.get(row.branchId))
   const hasFilters = Boolean(search || status || type || plate)
 
   const cellLink =
@@ -321,13 +327,13 @@ export function ContractsPage() {
       id: 'start',
       header: t('contracts.columns.start'),
       className: 'whitespace-nowrap',
-      cell: (row) => dateTimeCell(row.startsAt, zoneFor(row.branchId)),
+      cell: (row) => dateTimeCell(row.startsAt, zoneFor(row)),
     },
     {
       id: 'end',
       header: t('contracts.columns.end'),
       className: 'whitespace-nowrap',
-      cell: (row) => dateTimeCell(row.endsAt, zoneFor(row.branchId)),
+      cell: (row) => dateTimeCell(row.endsAt, zoneFor(row)),
     },
     {
       id: 'status',

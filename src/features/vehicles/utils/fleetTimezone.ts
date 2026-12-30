@@ -1,7 +1,5 @@
-import { browserTimeZone } from '@/utils/browserTime'
-
-/** Browser timezone used by the fleet calendar and other operational clocks. */
-export const FLEET_DEFAULT_TIMEZONE = browserTimeZone()
+/** Operational fleet default. Contract and calendar clocks never follow the browser zone. */
+export const FLEET_DEFAULT_TIMEZONE = 'Asia/Dubai'
 
 export type ZonedParts = {
   year: number
@@ -15,12 +13,12 @@ export type ZonedParts = {
 
 export function resolveFleetTimezone(branchTimezone?: string | null): string {
   const value = branchTimezone?.trim()
-  if (!value) return browserTimeZone()
+  if (!value) return FLEET_DEFAULT_TIMEZONE
   try {
     Intl.DateTimeFormat('en-US', { timeZone: value }).format(new Date())
     return value
   } catch {
-    return browserTimeZone()
+    return FLEET_DEFAULT_TIMEZONE
   }
 }
 
@@ -59,7 +57,7 @@ export function getZonedYmd(date: Date, timeZone: string): string {
   return parseParts(date, timeZone).ymd
 }
 
-export function zonedLocalToUtc(ymd: string, hm: string, timeZone: string): Date {
+function convertZonedLocal(ymd: string, hm: string, timeZone: string): Date {
   const [year, month, day] = ymd.split('-').map(Number)
   const [hour, minute] = hm.split(':').map(Number)
   if (!year || !month || !day || hour === undefined || minute === undefined) {
@@ -73,6 +71,16 @@ export function zonedLocalToUtc(ymd: string, hm: string, timeZone: string): Date
     utcMillis += desired - asUtc
   }
   return new Date(utcMillis)
+}
+
+export function zonedLocalToUtc(ymd: string, hm: string, timeZone: string): Date {
+  const converted = convertZonedLocal(ymd, hm, resolveFleetTimezone(timeZone))
+  const [hour, minute] = hm.split(':').map(Number)
+  const parts = parseParts(converted, timeZone)
+  if (parts.ymd !== ymd || parts.hour !== hour || parts.minute !== minute) {
+    throw new Error('That local time does not exist in this timezone because of a daylight-saving change.')
+  }
+  return converted
 }
 
 export function addCalendarDays(ymd: string, days: number): string {

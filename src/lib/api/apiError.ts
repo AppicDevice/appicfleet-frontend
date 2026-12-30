@@ -40,6 +40,7 @@ const LOCALIZED_ERROR_CODES: ReadonlySet<string> = new Set([
   'RATE_LIMITED',
   'DATABASE_UNAVAILABLE',
   'INTERNAL_ERROR',
+  'OPERATION_IN_PROGRESS',
 ])
 
 function readMessage(data: unknown): string | undefined {

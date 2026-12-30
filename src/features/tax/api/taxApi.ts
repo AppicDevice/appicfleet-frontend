@@ -74,6 +74,46 @@ export const taxApi = baseApi.injectEndpoints({
       query: (query) => ({ url: `${API_ENDPOINTS.tax}/reports/vat`, params: query }),
       transformResponse: (response: unknown) => unwrapEnvelope(response) as { rows: Array<Record<string, string | number>>; note?: string },
     }),
+    getTaxCodeMismatches: builder.query<
+      {
+        items: Array<{
+          documentType: string
+          documentId: string
+          documentNumber?: string
+          documentDate: string
+          lineDescription?: string
+          invoiceTaxCode: string
+          invoiceTaxRatePercent?: string
+          registerTaxCode?: string
+          registerTaxRatePercent?: string
+          issue: string
+        }>
+        count: number
+        note?: string
+        rewritten: boolean
+      },
+      { legalEntityId: string }
+    >({
+      query: (query) => ({ url: `${API_ENDPOINTS.tax}/reports/code-mismatches`, params: query }),
+      transformResponse: (response: unknown) =>
+        unwrapEnvelope(response) as {
+          items: Array<{
+            documentType: string
+            documentId: string
+            documentNumber?: string
+            documentDate: string
+            lineDescription?: string
+            invoiceTaxCode: string
+            invoiceTaxRatePercent?: string
+            registerTaxCode?: string
+            registerTaxRatePercent?: string
+            issue: string
+          }>
+          count: number
+          note?: string
+          rewritten: boolean
+        },
+    }),
     getTaxConfiguration: builder.query<Record<string, unknown>, { legalEntityId: string }>({
       query: (query) => ({ url: `${API_ENDPOINTS.tax}/configuration`, params: query }),
       transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
@@ -119,6 +159,7 @@ export const {
   useTaxPeriodActionMutation,
   useGetTaxTransactionsQuery,
   useGetVatReportQuery,
+  useGetTaxCodeMismatchesQuery,
   useGetTaxConfigurationQuery,
   useUpdateTaxConfigurationMutation,
   useGetEInvoicesQuery,

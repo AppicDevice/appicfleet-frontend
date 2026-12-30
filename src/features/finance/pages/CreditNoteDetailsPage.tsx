@@ -17,6 +17,7 @@ import {
   useLazyGetCreditNotePdfContentQuery,
 } from '@/features/finance/api/financeApi'
 import { useFinanceOptions } from '@/features/finance/hooks/useFinanceOptions'
+import { useReconciledFinancialAction } from '@/features/finance/hooks/useReconciledFinancialAction'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
@@ -28,9 +29,15 @@ export function CreditNoteDetailsPage() {
   const { can } = usePermissions()
   const roles = useAppSelector((state) => state.auth.user?.roles)
   const query = useGetCreditNoteQuery(creditNoteId, { skip: !creditNoteId })
-  const [action, actionState] = useCreditNoteActionMutation()
+  const [action] = useCreditNoteActionMutation()
   const [downloadPdf, pdfState] = useLazyGetCreditNotePdfContentQuery()
   const [pdfError, setPdfError] = useState('')
+  const posting = useReconciledFinancialAction({
+    operationType: 'credit_note.post',
+    sourceId: creditNoteId,
+    refetch: () => query.refetch(),
+    isPosted: (status) => status === 'posted',
+  })
   useDocumentTitle(query.data?.documentNumber ?? t('finance.creditNotes.title'))
   const canPost = can(PERMISSIONS.creditNotePost) || hasAnyRole(roles, financeDirectoryRoles)
 
@@ -76,7 +83,12 @@ export function CreditNoteDetailsPage() {
                   </Button>
                 ) : null}
                 {note.status === 'draft' && canPost ? (
-                  <Button disabled={actionState.isLoading} onClick={() => void action({ id: note.id, action: 'post' })}>
+                  <Button
+                    disabled={posting.busy}
+                    onClick={() =>
+                      void posting.run(() => action({ id: note.id, action: 'post' }).unwrap())
+                    }
+                  >
                     {t('finance.actions.post')}
                   </Button>
                 ) : null}
@@ -84,6 +96,12 @@ export function CreditNoteDetailsPage() {
             }
           />
           {pdfError ? <Alert tone="danger">{tm(pdfError)}</Alert> : null}
+          {posting.message ? <Alert tone={posting.tone}>{tm(posting.message)}</Alert> : null}
+          {note.accountingJournalId ? (
+            <p className="text-muted text-sm">
+              {t('finance.accountingLink.journal')}: <span dir="ltr">{note.accountingJournalId}</span>
+            </p>
+          ) : null}
           <div className="grid gap-4 md:grid-cols-3">
             <div>
               <p className="text-muted text-sm">{t('common.status')}</p>

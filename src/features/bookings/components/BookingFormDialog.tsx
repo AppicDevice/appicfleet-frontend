@@ -12,6 +12,8 @@ import { useGetBookingAvailabilityQuery } from '@/features/bookings/api/bookings
 import { bookingSources, type BookingWriteBody } from '@/features/bookings/schemas/booking.schema'
 import { addonIsOneTime, quoteBookingPreview } from '@/features/bookings/utils/bookingPreview'
 import { zonedLocalToUtc } from '@/features/bookings/utils/zonedTime'
+import { branchTimeZone } from '@/features/bookings/utils/operationalTime'
+import { getZonedYmd } from '@/features/vehicles/utils/fleetTimezone'
 import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
 import { getContractFormOptions } from '@/features/contracts/utils/contractFormOptions'
 import { useGetCustomersQuery } from '@/features/customers/api/customersApi'
@@ -20,8 +22,7 @@ import { useOrganizationScope } from '@/features/organizations/hooks/useOrganiza
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useTranslation, type MessageKey } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
-import { browserTimeZone } from '@/utils/browserTime'
-import { todayDateInput, upcomingPickupDefaults } from '@/utils/dates'
+import { upcomingPickupDefaults } from '@/utils/dates'
 
 export type BookingFormInitial = {
   customerId?: string
@@ -91,9 +92,9 @@ export function BookingFormDialog({ open, title, initial, onClose, onSubmit }: P
     { skip: !open || debouncedCustomer.trim().length < 2 || Boolean(customerId) },
   )
 
-  const timeZone = browserTimeZone()
+  const timeZone = branchTimeZone(branches.items, branchId)
   const needsOrganization = organizations.required && !organizationId
-  const earliestPickup = todayDateInput()
+  const earliestPickup = getZonedYmd(new Date(), timeZone)
   const canViewAddons = can(PERMISSIONS.addonsView)
 
   const window = useMemo(() => {
