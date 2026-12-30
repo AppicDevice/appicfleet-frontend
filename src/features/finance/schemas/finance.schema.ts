@@ -105,14 +105,17 @@ export const invoiceDetailSchema = invoiceSchema.extend({
   pdfHistory: z.array(invoicePdfHistorySchema).default([]),
 })
 
+const optionalText = z.string().nullish()
+const optionalIso = iso.nullish()
+
 export const paymentSchema = z.object({
   id: z.string(),
-  paymentNumber: z.string().optional(),
+  paymentNumber: optionalText,
   organizationId: z.string(),
   legalEntityId: z.string(),
   branchId: z.string(),
   customerId: z.string(),
-  customerName: z.string().optional(),
+  customerName: optionalText,
   currency: z.string(),
   amount: money,
   allocatedAmount: money,
@@ -120,10 +123,10 @@ export const paymentSchema = z.object({
   method: z.string(),
   paymentDate: iso,
   status: z.string(),
-  externalReference: z.string().optional(),
-  notes: z.string().optional(),
-  completedAt: iso.optional(),
-  accountingJournalId: z.string().optional(),
+  externalReference: optionalText,
+  notes: optionalText,
+  completedAt: optionalIso,
+  accountingJournalId: optionalText,
   createdAt: iso,
   updatedAt: iso,
 })
@@ -321,6 +324,7 @@ export type PaymentListQuery = {
   branchId?: string
   customerId?: string
   invoiceId?: string
+  organizationId?: string
   sort?: string
   order?: 'asc' | 'desc'
 }
@@ -355,6 +359,7 @@ export type InvoiceWriteBody = {
 }
 
 export type PaymentWriteBody = {
+  organizationId?: string
   customerId: string
   currency?: string
   amount: string

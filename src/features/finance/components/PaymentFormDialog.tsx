@@ -1,12 +1,14 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Input, Select } from '@/components/ui/Input'
 import { Modal, ModalActions } from '@/components/ui/Modal'
 import { Textarea } from '@/components/ui/Textarea'
 import { API_MAX_PAGE_SIZE } from '@/config/constants'
 import { useGetCustomersQuery } from '@/features/customers/api/customersApi'
+import { useGetInvoicesQuery } from '@/features/finance/api/financeApi'
 import { useFinanceOptions } from '@/features/finance/hooks/useFinanceOptions'
 import type { PaymentWriteBody } from '@/features/finance/schemas/finance.schema'
+import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import { useTranslation } from '@/i18n'
 import { todayDateInput } from '@/utils/dates'
 
@@ -20,18 +22,43 @@ type Props = {
 export function PaymentFormDialog({ open, onClose, onSubmit, invoiceId }: Props) {
   const { t } = useTranslation()
   const options = useFinanceOptions()
+  const organizationScope = useOrganizationScope()
   const customersQuery = useGetCustomersQuery({ page: 1, pageSize: API_MAX_PAGE_SIZE, status: 'active' })
   const customerOptions = (customersQuery.data?.items ?? []).map((item) => ({
     value: item.id,
     label: item.displayName,
   }))
   const [customerId, setCustomerId] = useState('')
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState(invoiceId ?? '')
   const [amount, setAmount] = useState('100.00')
   const [method, setMethod] = useState('card')
   const [paymentDate, setPaymentDate] = useState(todayDateInput())
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const idempotencyKey = useRef(`ui-payment-${Date.now()}`)
+  const invoicesQuery = useGetInvoicesQuery(
+    {
+      customerId,
+      status: 'posted',
+      page: 1,
+      pageSize: 50,
+      organizationId: organizationScope.organizationId,
+    },
+    { skip: !customerId || organizationScope.needsOrganization },
+  )
+  const invoiceOptions = (invoicesQuery.data?.items ?? [])
+    .filter((invoice) => Number(invoice.outstandingAmount) > 0)
+    .map((invoice) => ({
+      value: invoice.id,
+      label: `${invoice.documentNumber ?? invoice.id} · ${invoice.outstandingAmount}`,
+    }))
+
+  useEffect(() => {
+    if (!open) return
+    idempotencyKey.current = `ui-payment-${crypto.randomUUID()}`
+    setError('')
+  }, [open])
 
   const submit = async () => {
     setError('')
@@ -39,6 +66,7 @@ export function PaymentFormDialog({ open, onClose, onSubmit, invoiceId }: Props)
       setError(t('finance.form.required'))
       return
     }
+    const allocationInvoiceId = invoiceId || selectedInvoiceId
     setBusy(true)
     try {
       await onSubmit({
@@ -48,8 +76,9 @@ export function PaymentFormDialog({ open, onClose, onSubmit, invoiceId }: Props)
         currency: 'AED',
         paymentDate: new Date(`${paymentDate}T00:00:00.000Z`).toISOString(),
         notes: notes || undefined,
-        idempotencyKey: `ui-${customerId}-${amount}-${paymentDate}-${Date.now()}`,
-        allocations: invoiceId ? [{ invoiceId, amount }] : undefined,
+        organizationId: organizationScope.organizationId,
+        idempotencyKey: idempotencyKey.current,
+        allocations: allocationInvoiceId ? [{ invoiceId: allocationInvoiceId, amount }] : undefined,
       })
       onClose()
     } catch {
@@ -65,8 +94,17 @@ export function PaymentFormDialog({ open, onClose, onSubmit, invoiceId }: Props)
         <Select
           label={t('finance.fields.customer')}
           value={customerId}
-          onChange={(event) => setCustomerId(event.target.value)}
+          onChange={(event) => {
+            setCustomerId(event.target.value)
+            if (!invoiceId) setSelectedInvoiceId('')
+          }}
           options={customerOptions}
+        />
+        <Select
+          label={t('finance.payments.invoice')}
+          value={invoiceId || selectedInvoiceId}
+          onChange={(event) => setSelectedInvoiceId(event.target.value)}
+          options={[{ value: '', label: t('common.notSet') }, ...invoiceOptions]}
         />
         <Select
           label={t('finance.fields.method')}

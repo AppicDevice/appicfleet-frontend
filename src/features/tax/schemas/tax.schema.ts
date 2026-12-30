@@ -13,6 +13,7 @@ export const taxCodeSchema = z.object({
   treatment: z.string(),
   isActive: z.boolean(),
   isSystem: z.boolean().optional(),
+  currentRatePercent: z.string().optional(),
   createdAt: iso.optional(),
   updatedAt: iso.optional(),
 })

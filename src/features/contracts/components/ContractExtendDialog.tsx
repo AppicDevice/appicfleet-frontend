@@ -17,7 +17,9 @@ import {
   toNumber,
   type RentalPeriod,
 } from '@/features/contracts/utils/contractPricing'
+import { useGetApplicableTaxQuery } from '@/features/tax/api/taxApi'
 import { useTranslation } from '@/i18n'
+import { normalizeApiError } from '@/lib/api/apiError'
 
 type Props = {
   open: boolean
@@ -75,7 +77,7 @@ export function ContractExtendDialog({
   onClose,
   onSubmit,
 }: Props) {
-  const { t } = useTranslation()
+  const { t, tm } = useTranslation()
   const formOptions = getContractFormOptions(t)
   const currency = String(contract.currency || 'AED')
   const [currentEndsAt, setCurrentEndsAt] = useState(contract.endsAt)
@@ -91,6 +93,19 @@ export function ContractExtendDialog({
   const [addVat, setAddVat] = useState(false)
   const [amountContainsVat, setAmountContainsVat] = useState(false)
   const [formError, setFormError] = useState<string>()
+  const applicableTaxQuery = useGetApplicableTaxQuery(
+    {
+      legalEntityId: contract.legalEntityId,
+      vatApplicable: true,
+      organizationId: contract.organizationId,
+    },
+    { skip: !open || !contract.legalEntityId, refetchOnMountOrArgChange: true },
+  )
+  const configuredVatRatePercent = Number.parseFloat(applicableTaxQuery.data?.taxRatePercent ?? '')
+  const vatSelected = addVat || amountContainsVat
+  const vatRateReady =
+    Boolean(applicableTaxQuery.data?.ready) && Number.isFinite(configuredVatRatePercent)
+  const vatRatePercent = vatSelected && vatRateReady ? configuredVatRatePercent : 0
 
   useEffect(() => {
     if (!open) return
@@ -132,6 +147,7 @@ export function ContractExtendDialog({
       extrasTotal: periodAddons,
       addVat,
       amountContainsVat,
+      vatRatePercent,
     })
     return {
       starts,
@@ -151,6 +167,7 @@ export function ContractExtendDialog({
     unitAmount,
     addVat,
     amountContainsVat,
+    vatRatePercent,
     contract.details,
     contractAddons.babySeats,
     contractAddons.insurance,
@@ -251,6 +268,25 @@ export function ContractExtendDialog({
           />
         </div>
 
+        {vatSelected && applicableTaxQuery.isFetching && !vatRateReady ? (
+          <p className="text-muted text-sm">{t('contracts.form.taxRateLoading')}</p>
+        ) : null}
+        {vatSelected && vatRateReady ? (
+          <p className="text-muted text-sm">
+            {t('contracts.form.configuredVatRate', {
+              rate: applicableTaxQuery.data?.taxRatePercent ?? '0.00',
+            })}
+          </p>
+        ) : null}
+        {vatSelected &&
+        (applicableTaxQuery.isError || (applicableTaxQuery.data && !applicableTaxQuery.data.ready)) ? (
+          <Alert tone="danger">
+            {applicableTaxQuery.data?.message ??
+              tm(normalizeApiError(applicableTaxQuery.error).message) ??
+              t('tax.settings.incomplete')}
+          </Alert>
+        ) : null}
+
         <p className="text-muted text-sm">{t('contracts.extend.chargesHint')}</p>
 
         <div className="border-line bg-canvas/60 grid gap-2 rounded-xl border p-4 text-sm" aria-live="polite">
@@ -293,7 +329,9 @@ export function ContractExtendDialog({
                 />
               ) : null}
               <PreviewRow
-                label={t('contracts.form.vatLine')}
+                label={t('contracts.form.vatLine', {
+                  rate: vatSelected && vatRateReady ? String(configuredVatRatePercent) : '0',
+                })}
                 value={`${money(preview.vat)} ${currency}`}
               />
               <div className="border-line border-t pt-2">

@@ -157,6 +157,18 @@ export function InvoiceDetailsPage() {
               <p className="text-muted text-sm">{t('finance.columns.outstanding')}</p>
               <p dir="ltr">{invoice.outstandingAmount}</p>
             </div>
+            <div>
+              <p className="text-muted text-sm">{t('finance.columns.paymentStatus')}</p>
+              <p>
+                {invoice.paymentStatus?.toLowerCase() === 'paid'
+                  ? t('finance.paymentBalance.paid')
+                  : invoice.paymentStatus?.toLowerCase() === 'partial'
+                    ? t('finance.paymentBalance.partial')
+                    : invoice.paymentStatus
+                      ? t('finance.paymentBalance.unpaid')
+                      : t('common.notSetDash')}
+              </p>
+            </div>
           </div>
           <section className="space-y-2">
             <h2 className="text-lg font-semibold">{t('finance.sections.contract')}</h2>
@@ -256,7 +268,28 @@ export function InvoiceDetailsPage() {
                 <dt>{t('finance.fields.credited')}</dt>
                 <dd>{invoice.creditedAmount ?? '0.00'}</dd>
               </div>
+              <div>
+                <dt>{t('finance.columns.outstanding')}</dt>
+                <dd>{invoice.outstandingAmount}</dd>
+              </div>
             </dl>
+          </section>
+          <section className="space-y-2">
+            <h2 className="text-lg font-semibold">{t('finance.sections.allocations')}</h2>
+            {invoice.allocations.length ? (
+              <ul className="space-y-2">
+                {invoice.allocations.map((row) => (
+                  <li key={row.id} className="flex justify-between gap-3 border-b border-border py-2">
+                    <Link to={`${appConfig.routes.payments}/${row.paymentId}`} className="text-brand" dir="ltr">
+                      {row.paymentId}
+                    </Link>
+                    <span dir="ltr">{row.amount}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-muted text-sm">{t('finance.invoices.noPayments')}</p>
+            )}
           </section>
           {(invoice.taxSummary?.length ?? 0) > 0 ? (
             <section className="space-y-2">

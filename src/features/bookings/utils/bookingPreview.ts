@@ -1,6 +1,6 @@
 import type { Addon } from '@/features/addons/schemas/addon.schema'
 import { resolveAddonFeeForPeriod } from '@/features/addons/utils/addonPeriodFee'
-import { applyVat, money, toNumber } from '@/features/contracts/utils/contractPricing'
+import { applyVat, money, toNumber, VAT_RATE } from '@/features/contracts/utils/contractPricing'
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
@@ -64,10 +64,14 @@ export function quoteBookingPreview(input: {
   }
 
   const taxable = rental + extras
-  const priced = applyVat(taxable, {
-    addVat: input.addVat,
-    amountContainsVat: input.amountContainsVat,
-  })
+  const priced = applyVat(
+    taxable,
+    {
+      addVat: input.addVat,
+      amountContainsVat: input.amountContainsVat,
+    },
+    VAT_RATE * 100,
+  )
 
   return {
     days,

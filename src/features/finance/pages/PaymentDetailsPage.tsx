@@ -12,6 +12,7 @@ import { appConfig } from '@/config/app.config'
 import { hasAnyRole } from '@/features/auth/access'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
 import { useGetInvoicesQuery, useGetPaymentQuery, usePaymentActionMutation } from '@/features/finance/api/financeApi'
+import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import { useFinanceOptions } from '@/features/finance/hooks/useFinanceOptions'
 import { useReconciledFinancialAction } from '@/features/finance/hooks/useReconciledFinancialAction'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
@@ -25,22 +26,32 @@ export function PaymentDetailsPage() {
   const { can } = usePermissions()
   const roles = useAppSelector((state) => state.auth.user?.roles)
   const query = useGetPaymentQuery(paymentId, { skip: !paymentId })
+  const organizationScope = useOrganizationScope()
   const invoices = useGetInvoicesQuery(
-    { customerId: query.data?.customerId, status: 'posted', page: 1, pageSize: 50 },
-    { skip: !query.data?.customerId },
+    {
+      customerId: query.data?.customerId,
+      status: 'posted',
+      page: 1,
+      pageSize: 50,
+      organizationId: organizationScope.organizationId,
+    },
+    { skip: !query.data?.customerId || organizationScope.needsOrganization },
   )
   const [action, actionState] = usePaymentActionMutation()
   const posting = useReconciledFinancialAction({
     operationType: 'payment.complete',
     sourceId: paymentId,
     refetch: () => query.refetch(),
-    isPosted: (status) => status === 'completed',
+    isPosted: (status, document) => status === 'completed' && Boolean(document?.accountingJournalId),
   })
   const [invoiceId, setInvoiceId] = useState('')
   const [amount, setAmount] = useState('')
   const [allocateError, setAllocateError] = useState('')
-  useDocumentTitle(query.data?.paymentNumber ?? t('finance.payments.title'))
+  const [reverseReason, setReverseReason] = useState('')
+  const [reverseError, setReverseError] = useState('')
+  useDocumentTitle(query.data?.paymentNumber || t('finance.payments.title'))
   const canComplete = can(PERMISSIONS.paymentComplete) || hasAnyRole(roles, financeDirectoryRoles)
+  const canReverse = can(PERMISSIONS.paymentReverse) || hasAnyRole(roles, financeDirectoryRoles)
 
   return (
     <QueryState
@@ -59,15 +70,17 @@ export function PaymentDetailsPage() {
         return (
           <div className="space-y-6">
             <PageHeader
-              title={payment.paymentNumber ?? t('finance.draftLabel')}
-              description={payment.customerName}
+              title={payment.paymentNumber || t('finance.draftLabel')}
+              description={payment.customerName ?? undefined}
               back={{
                 to: appConfig.routes.payments,
                 label: t('common.backTo', { name: t('navigation.payments') }),
               }}
               action={
                 <div className="flex flex-wrap gap-2">
-                  {payment.status === 'pending' && canComplete ? (
+                  {(payment.status === 'pending' ||
+                    (payment.status === 'completed' && !payment.accountingJournalId)) &&
+                  canComplete ? (
                     <Button
                       disabled={posting.busy || actionState.isLoading}
                       onClick={() =>
@@ -77,10 +90,41 @@ export function PaymentDetailsPage() {
                       {t('finance.actions.complete')}
                     </Button>
                   ) : null}
+                  {payment.status === 'completed' && canReverse ? (
+                    <Button
+                      variant="outline"
+                      disabled={actionState.isLoading || reverseReason.trim().length < 3}
+                      onClick={() => {
+                        setReverseError('')
+                        void action({
+                          id: payment.id,
+                          action: 'reverse',
+                          body: { reason: reverseReason.trim() },
+                        })
+                          .unwrap()
+                          .then(() => setReverseReason(''))
+                          .catch((caught: unknown) => {
+                            setReverseError(
+                              normalizeApiError(caught).message || t('finance.payments.reverseFailed'),
+                            )
+                          })
+                      }}
+                    >
+                      {t('finance.payments.reverse')}
+                    </Button>
+                  ) : null}
                 </div>
               }
             />
             {posting.message ? <Alert tone={posting.tone}>{tm(posting.message)}</Alert> : null}
+            {payment.status === 'completed' && canReverse ? (
+              <Input
+                label={t('finance.payments.reverseReason')}
+                value={reverseReason}
+                onChange={(event) => setReverseReason(event.target.value)}
+              />
+            ) : null}
+            {reverseError ? <Alert tone="danger">{tm(reverseError)}</Alert> : null}
             <div className="grid gap-4 md:grid-cols-3">
               <div>
                 <p className="text-sm text-muted">{t('common.status')}</p>
@@ -108,7 +152,11 @@ export function PaymentDetailsPage() {
                   {t('finance.accountingLink.openJournal')}
                 </Link>
               ) : (
-                <p className="text-muted text-sm">{t('finance.accountingLink.notLinked')}</p>
+                <p className="text-muted text-sm">
+                  {payment.status === 'completed'
+                    ? t('finance.accountingLink.completedWithoutJournal')
+                    : t('finance.accountingLink.notLinked')}
+                </p>
               )}
             </section>
             <section className="space-y-2">

@@ -15,7 +15,7 @@ export function useReconciledFinancialAction(input: {
   operationType: string
   sourceId: string
   refetch: () => Promise<{ data?: { status?: string; documentNumber?: string; accountingJournalId?: string } }>
-  isPosted: (status?: string) => boolean
+  isPosted: (status?: string, document?: { status?: string; accountingJournalId?: string }) => boolean
 }) {
   const { t } = useTranslation()
   const [lookup] = useLazyLookupFinancialOperationQuery()
@@ -42,7 +42,7 @@ export function useReconciledFinancialAction(input: {
             return refreshed.data
           },
           isComplete: (document, current) =>
-            input.isPosted(document?.status) || current.status === 'completed',
+            input.isPosted(document?.status, document) || current.status === 'completed',
         })
         if (cancelled) return
         if (outcome.kind === 'completed') {
@@ -112,7 +112,7 @@ export function useReconciledFinancialAction(input: {
           return refreshed.data
         },
         isComplete: (document, operation) =>
-          input.isPosted(document?.status) || operation.status === 'completed',
+          input.isPosted(document?.status, document) || operation.status === 'completed',
       })
       if (outcome.kind === 'completed') {
         setConfirmation(outcome.operation ?? null)

@@ -1,5 +1,11 @@
+/** Inclusive VAT portion for a configured percent, e.g. 5 → 5/105. */
+export function vatPortion(ratePercent: number): number {
+  const rate = Number.isFinite(ratePercent) ? Math.max(0, ratePercent) : 0
+  return rate === 0 ? 0 : rate / (100 + rate)
+}
+
+/** Legacy display helpers for screens that have not yet loaded the configured rate. */
 export const VAT_RATE = 0.05
-/** Extract VAT from a VAT-inclusive (gross) amount: amount × 5/105. */
 export const VAT_PORTION = 5 / 105
 
 export type RentalPeriod = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom'
@@ -110,25 +116,33 @@ type VatFlags = {
   amountContainsVat: boolean
 }
 
-function splitInclusive(gross: number): { net: number; vat: number } {
+function splitInclusive(gross: number, ratePercent: number): { net: number; vat: number } {
   const grossCents = toCents(gross)
-  const taxableCents = Math.round((grossCents * 10000) / 10500)
+  const rate = Number.isFinite(ratePercent) ? Math.max(0, ratePercent) : 0
+  if (rate === 0) return { net: fromCents(grossCents), vat: 0 }
+  const denom = 10000 + Math.round(rate * 100)
+  const taxableCents = Math.round((grossCents * 10000) / denom)
   return { net: fromCents(taxableCents), vat: fromCents(grossCents - taxableCents) }
 }
 
 /**
- * Apply VAT to a taxable total (rental + add-ons).
+ * Apply VAT to a taxable total (rental + add-ons) using the configured rate.
  * Including VAT: vat extracted with half-up cents; total = amount.
- * Add VAT: vat = 5% half-up; total = amount + vat.
+ * Add VAT: vat = rate% half-up; total = amount + vat.
  */
-export function applyVat(amount: number, { addVat, amountContainsVat }: VatFlags) {
+export function applyVat(
+  amount: number,
+  { addVat, amountContainsVat }: VatFlags,
+  vatRatePercent = 0,
+) {
   const base = Number.isFinite(amount) ? amount : 0
+  const rate = Number.isFinite(vatRatePercent) ? Math.max(0, vatRatePercent) : 0
   if (amountContainsVat) {
-    const split = splitInclusive(base)
+    const split = splitInclusive(base, rate)
     return { net: split.net, vat: split.vat, total: base }
   }
-  if (!addVat) return { net: base, vat: 0, total: base }
-  const vat = fromCents(Math.round(toCents(base) * 0.05))
+  if (!addVat || rate === 0) return { net: base, vat: 0, total: base }
+  const vat = fromCents(Math.round(toCents(base) * (rate / 100)))
   return { net: base, vat, total: fromCents(toCents(base) + toCents(vat)) }
 }
 
@@ -140,6 +154,7 @@ type PricingInput = {
   amountContainsVat: boolean
   /** When set, used instead of rate × units (prorated original rentals). */
   baseRental?: number
+  vatRatePercent?: number
 }
 
 export function computePricing({
@@ -149,6 +164,7 @@ export function computePricing({
   addVat,
   amountContainsVat,
   baseRental: providedBase,
+  vatRatePercent = 0,
 }: PricingInput) {
   const baseRental =
     providedBase != null && Number.isFinite(providedBase)
@@ -156,7 +172,7 @@ export function computePricing({
       : fromCents(toCents(rate) * Math.max(0, Math.trunc(units)))
   const override = (amountOverride ?? '').trim()
   const amount = override === '' ? baseRental : toNumber(override)
-  const priced = applyVat(amount, { addVat, amountContainsVat })
+  const priced = applyVat(amount, { addVat, amountContainsVat }, vatRatePercent)
   return { baseRental, amount, ...priced }
 }
 
@@ -172,6 +188,7 @@ export function computeContractTotals({
   addVat,
   amountContainsVat,
   baseRental: providedBase,
+  vatRatePercent = 0,
 }: ContractTotalsInput) {
   const baseRental =
     providedBase != null && Number.isFinite(providedBase)
@@ -181,7 +198,7 @@ export function computeContractTotals({
   const rentalAmount = override === '' ? baseRental : toNumber(override)
   const extras = Number.isFinite(extrasTotal) ? Math.max(0, extrasTotal) : 0
   const taxableBase = fromCents(toCents(rentalAmount) + toCents(extras))
-  const priced = applyVat(taxableBase, { addVat, amountContainsVat })
+  const priced = applyVat(taxableBase, { addVat, amountContainsVat }, vatRatePercent)
   return {
     baseRental,
     rentalAmount,

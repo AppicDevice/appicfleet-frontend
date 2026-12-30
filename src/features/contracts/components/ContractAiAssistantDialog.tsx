@@ -35,6 +35,11 @@ function displayPhone(value?: string): string | undefined {
   return value.trim()
 }
 
+function displayPlate(value?: string): string | undefined {
+  if (!value?.trim() || isCustomerReference(value)) return undefined
+  return value.trim()
+}
+
 function assistantInstantIso(value?: string, timeZone = FLEET_TIMEZONE): string | undefined {
   if (!value?.trim()) return undefined
   const raw = value.trim()
@@ -182,14 +187,22 @@ function computeMissing(draft: ContractAiAssistantDraft): string[] {
   return missing
 }
 
-function nextMissingPrompt(missing: string[], t: (key: MessageKey) => string): string {
+function nextMissingPrompt(
+  missing: string[],
+  t: (key: MessageKey) => string,
+  draft?: ContractAiAssistantDraft,
+): string {
   const first = missing[0]
   if (first === 'type') return t('contracts.aiAssistant.next.type')
   if (first === 'emirate') return t('contracts.aiAssistant.next.emirate')
   if (first === 'ocr') return t('contracts.aiAssistant.next.ocr')
   if (first === 'customer') return t('contracts.aiAssistant.next.customer')
   if (first === 'identity') return t('contracts.aiAssistant.next.identity')
-  if (first === 'vehicle') return t('contracts.aiAssistant.next.vehicle')
+  if (first === 'vehicle') {
+    return draft?.createNewVehicle
+      ? t('contracts.aiAssistant.next.newVehicle')
+      : t('contracts.aiAssistant.next.vehicle')
+  }
   if (first === 'driver') return t('contracts.aiAssistant.next.driver')
   if (first === 'license') return t('contracts.aiAssistant.next.license')
   if (first === 'deliveryDriver') return t('contracts.aiAssistant.next.deliveryDriver')
@@ -241,6 +254,17 @@ function sanitizeDraftForApi(input: ContractAiAssistantDraft): ContractAiAssista
   if (next.createNewCustomer) next.customerId = undefined
   if (next.createNewVehicle) next.vehicleId = undefined
   if (isCustomerReference(next.customerPhone)) next.customerPhone = undefined
+  if (isCustomerReference(next.vehiclePlate)) {
+    next.vehiclePlate = undefined
+    if (!next.createNewVehicle) {
+      next.vehicleId = undefined
+      next.vehicleVerified = false
+      next.vehicleName = undefined
+    }
+  }
+  if (isCustomerReference(next.vehicleName)) next.vehicleName = undefined
+  if (isCustomerReference(next.vehicleMake)) next.vehicleMake = undefined
+  if (isCustomerReference(next.vehicleModel)) next.vehicleModel = undefined
   return next
 }
 
@@ -283,6 +307,14 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
   const [newCustomerName, setNewCustomerName] = useState('')
   const [newCustomerPhone, setNewCustomerPhone] = useState('')
   const [newCustomerCompany, setNewCustomerCompany] = useState('')
+  const [newVehiclePlate, setNewVehiclePlate] = useState('')
+  const [newVehicleMake, setNewVehicleMake] = useState('')
+  const [newVehicleModel, setNewVehicleModel] = useState('')
+  const [newVehicleYear, setNewVehicleYear] = useState('')
+  const [newVehicleCategory, setNewVehicleCategory] = useState('')
+  const [newVehicleTransmission, setNewVehicleTransmission] = useState<'automatic' | 'manual' | ''>('')
+  const [newVehicleFuelType, setNewVehicleFuelType] = useState<'petrol' | 'diesel' | 'hybrid' | 'electric' | ''>('')
+  const [newVehicleSeats, setNewVehicleSeats] = useState('')
   const [advanceAmount, setAdvanceAmount] = useState('')
   const [error, setError] = useState<string>()
   const [ocrKind, setOcrKind] = useState<ContractOcrKind | null>(null)
@@ -332,6 +364,14 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
     setNewCustomerName('')
     setNewCustomerPhone('')
     setNewCustomerCompany('')
+    setNewVehiclePlate('')
+    setNewVehicleMake('')
+    setNewVehicleModel('')
+    setNewVehicleYear('')
+    setNewVehicleCategory('')
+    setNewVehicleTransmission('')
+    setNewVehicleFuelType('')
+    setNewVehicleSeats('')
     setAdvanceAmount('')
     setError(undefined)
     const timer = window.setTimeout(() => inputRef.current?.focus(), 80)
@@ -427,20 +467,20 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
         draft.nationality
           ? { key: 'nationality', label: t('contracts.aiAssistant.fields.nationality'), value: draft.nationality }
           : null,
-        draft.vehiclePlate || draft.vehicleName || draft.vehicleId || draft.createNewVehicle
+        displayPlate(draft.vehiclePlate) || draft.vehicleName || draft.vehicleId || draft.createNewVehicle
           ? {
               key: 'vehicle',
               label: t('contracts.aiAssistant.fields.vehicle'),
               value: draft.createNewVehicle
                 ? [
-                    draft.vehiclePlate,
+                    displayPlate(draft.vehiclePlate),
                     [draft.vehicleMake, draft.vehicleModel].filter(Boolean).join(' '),
                     draft.vehicleYear,
                     t('contracts.aiAssistant.addNewVehicle'),
                   ]
                     .filter(Boolean)
                     .join(' · ')
-                : [draft.vehiclePlate, draft.vehicleName].filter(Boolean).join(' · ') || draft.vehicleId || '',
+                : [displayPlate(draft.vehiclePlate), draft.vehicleName].filter(Boolean).join(' · ') || draft.vehicleId || '',
             }
           : null,
         draft.startsAt
@@ -534,9 +574,21 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
     if (merged.createNewVehicle === undefined && fallback.createNewVehicle !== undefined) {
       merged.createNewVehicle = fallback.createNewVehicle
     }
+    if (fallback.createNewVehicle && !merged.vehicleId) {
+      merged.createNewVehicle = true
+    }
+    if (!merged.vehiclePlate && displayPlate(fallback.vehiclePlate)) merged.vehiclePlate = fallback.vehiclePlate
     if (!merged.vehicleMake && fallback.vehicleMake) merged.vehicleMake = fallback.vehicleMake
     if (!merged.vehicleModel && fallback.vehicleModel) merged.vehicleModel = fallback.vehicleModel
     if (!merged.vehicleYear && fallback.vehicleYear) merged.vehicleYear = fallback.vehicleYear
+    if (!merged.vehicleCategory && fallback.vehicleCategory) merged.vehicleCategory = fallback.vehicleCategory
+    if (!merged.vehicleTransmission && fallback.vehicleTransmission) {
+      merged.vehicleTransmission = fallback.vehicleTransmission
+    }
+    if (!merged.vehicleFuelType && fallback.vehicleFuelType) merged.vehicleFuelType = fallback.vehicleFuelType
+    if (!merged.vehicleSeatingCapacity && fallback.vehicleSeatingCapacity) {
+      merged.vehicleSeatingCapacity = fallback.vehicleSeatingCapacity
+    }
     if (!merged.emirate && fallback.emirate) merged.emirate = fallback.emirate
     if (!merged.vatMode && fallback.vatMode) merged.vatMode = fallback.vatMode
     if (fallback.customerVerified && fallback.customerId === merged.customerId) {
@@ -722,6 +774,18 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
     }
   }
 
+  async function confirmVehicle() {
+    if (!draftRef.current.vehicleId) return
+    const nextDraft = { ...draftRef.current, vehicleVerified: true }
+    setDraft(nextDraft)
+    setError(undefined)
+    try {
+      await runTurn(t('contracts.aiAssistant.confirmVehicle'), nextDraft)
+    } catch (caught) {
+      setError(normalizeApiError(caught).message)
+    }
+  }
+
   async function startNewCustomer() {
     const nextDraft: ContractAiAssistantDraft = {
       ...draftRef.current,
@@ -756,6 +820,14 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
       vehicleSeatingCapacity: undefined,
     }
     setDraft(nextDraft)
+    setNewVehiclePlate('')
+    setNewVehicleMake('')
+    setNewVehicleModel('')
+    setNewVehicleYear('')
+    setNewVehicleCategory('')
+    setNewVehicleTransmission('')
+    setNewVehicleFuelType('')
+    setNewVehicleSeats('')
     setSuggestions((prev) => ({ ...prev, vehicles: [] }))
     setError(undefined)
     try {
@@ -974,6 +1046,58 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
     }
   }
 
+  async function confirmNewVehicleDetails() {
+    const plate = newVehiclePlate.trim().toUpperCase()
+    const make = newVehicleMake.trim()
+    const model = newVehicleModel.trim()
+    const year = newVehicleYear.trim()
+    const category = newVehicleCategory.trim()
+    const seats = newVehicleSeats.trim()
+    const yearNumber = Number.parseInt(year, 10)
+    const seatNumber = Number.parseInt(seats, 10)
+    if (
+      plate.length < 2 ||
+      !make ||
+      !model ||
+      !Number.isFinite(yearNumber) ||
+      yearNumber < 1980 ||
+      yearNumber > 2100 ||
+      !category ||
+      !newVehicleTransmission ||
+      !newVehicleFuelType ||
+      !Number.isFinite(seatNumber) ||
+      seatNumber < 1 ||
+      seatNumber > 60
+    ) {
+      return
+    }
+    const nextDraft: ContractAiAssistantDraft = {
+      ...draftRef.current,
+      createNewVehicle: true,
+      vehicleId: undefined,
+      vehicleVerified: false,
+      vehiclePlate: plate,
+      vehicleMake: make,
+      vehicleModel: model,
+      vehicleYear: String(yearNumber),
+      vehicleCategory: category,
+      vehicleTransmission: newVehicleTransmission,
+      vehicleFuelType: newVehicleFuelType,
+      vehicleSeatingCapacity: String(seatNumber),
+      vehicleName: `${make} ${model}`.trim(),
+    }
+    setDraft(nextDraft)
+    setError(undefined)
+    try {
+      await runTurn(
+        `Confirm new vehicle plate ${plate} ${make} ${model} ${yearNumber} ${category} ${newVehicleTransmission} ${newVehicleFuelType} seats ${seatNumber}`,
+        nextDraft,
+      )
+    } catch (caught) {
+      setError(normalizeApiError(caught).message)
+    }
+  }
+
   function toggleAddon(addon: { id: string; label: string; fee?: string }) {
     const currentDraft = draftRef.current
     const code = addon.id.toUpperCase()
@@ -1072,7 +1196,7 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
     if (pending.dateOfBirth) lines.push(`• ${t('contracts.aiAssistant.fields.dob')}: ${pending.dateOfBirth}`)
     lines.push('')
     lines.push(t('contracts.aiAssistant.ocr.confirm'))
-    lines.push(nextMissingPrompt(missing, t))
+    lines.push(nextMissingPrompt(missing, t, draftRef.current))
 
     setMessages((prev) => [
       ...prev,
@@ -1441,15 +1565,125 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
                 </div>
               ) : null}
 
+              {showChatChoices && nextMissing === 'vehicle' && draft.createNewVehicle ? (
+                <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
+                  <p className="text-muted text-xs font-medium">{t('contracts.aiAssistant.addNewVehicle')}</p>
+                  <p className="text-muted text-xs">{t('contracts.aiAssistant.newVehicleHint')}</p>
+                  <input
+                    value={newVehiclePlate}
+                    onChange={(event) => setNewVehiclePlate(event.target.value)}
+                    placeholder={t('contracts.aiAssistant.newVehiclePlate')}
+                    disabled={busy}
+                    className="border-line bg-surface text-ink placeholder:text-muted h-9 w-full rounded-xl border px-3 text-sm outline-none"
+                  />
+                  <input
+                    value={newVehicleMake}
+                    onChange={(event) => setNewVehicleMake(event.target.value)}
+                    placeholder={t('contracts.aiAssistant.newVehicleMake')}
+                    disabled={busy}
+                    className="border-line bg-surface text-ink placeholder:text-muted h-9 w-full rounded-xl border px-3 text-sm outline-none"
+                  />
+                  <input
+                    value={newVehicleModel}
+                    onChange={(event) => setNewVehicleModel(event.target.value)}
+                    placeholder={t('contracts.aiAssistant.newVehicleModel')}
+                    disabled={busy}
+                    className="border-line bg-surface text-ink placeholder:text-muted h-9 w-full rounded-xl border px-3 text-sm outline-none"
+                  />
+                  <input
+                    value={newVehicleYear}
+                    onChange={(event) => setNewVehicleYear(event.target.value)}
+                    placeholder={t('contracts.aiAssistant.newVehicleYear')}
+                    disabled={busy}
+                    inputMode="numeric"
+                    className="border-line bg-surface text-ink placeholder:text-muted h-9 w-full rounded-xl border px-3 text-sm outline-none"
+                  />
+                  <select
+                    value={newVehicleCategory}
+                    onChange={(event) => setNewVehicleCategory(event.target.value)}
+                    disabled={busy}
+                    className="border-line bg-surface text-ink h-9 w-full rounded-xl border px-3 text-sm outline-none"
+                  >
+                    <option value="">{t('contracts.aiAssistant.newVehicleCategory')}</option>
+                    <option value="sedan">{t('vehicles.category.sedan')}</option>
+                    <option value="suv">{t('vehicles.category.suv')}</option>
+                    <option value="van">{t('vehicles.category.van')}</option>
+                    <option value="truck">{t('vehicles.category.truck')}</option>
+                    <option value="other">{t('vehicles.category.other')}</option>
+                  </select>
+                  <select
+                    value={newVehicleTransmission}
+                    onChange={(event) =>
+                      setNewVehicleTransmission(event.target.value as 'automatic' | 'manual' | '')
+                    }
+                    disabled={busy}
+                    className="border-line bg-surface text-ink h-9 w-full rounded-xl border px-3 text-sm outline-none"
+                  >
+                    <option value="">{t('contracts.aiAssistant.newVehicleTransmission')}</option>
+                    <option value="automatic">{t('vehicles.transmission.automatic')}</option>
+                    <option value="manual">{t('vehicles.transmission.manual')}</option>
+                  </select>
+                  <select
+                    value={newVehicleFuelType}
+                    onChange={(event) =>
+                      setNewVehicleFuelType(
+                        event.target.value as 'petrol' | 'diesel' | 'hybrid' | 'electric' | '',
+                      )
+                    }
+                    disabled={busy}
+                    className="border-line bg-surface text-ink h-9 w-full rounded-xl border px-3 text-sm outline-none"
+                  >
+                    <option value="">{t('contracts.aiAssistant.newVehicleFuelType')}</option>
+                    <option value="petrol">{t('vehicles.fuelType.petrol')}</option>
+                    <option value="diesel">{t('vehicles.fuelType.diesel')}</option>
+                    <option value="hybrid">{t('vehicles.fuelType.hybrid')}</option>
+                    <option value="electric">{t('vehicles.fuelType.electric')}</option>
+                  </select>
+                  <input
+                    value={newVehicleSeats}
+                    onChange={(event) => setNewVehicleSeats(event.target.value)}
+                    placeholder={t('contracts.aiAssistant.newVehicleSeats')}
+                    disabled={busy}
+                    inputMode="numeric"
+                    className="border-line bg-surface text-ink placeholder:text-muted h-9 w-full rounded-xl border px-3 text-sm outline-none"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={
+                      busy ||
+                      newVehiclePlate.trim().length < 2 ||
+                      !newVehicleMake.trim() ||
+                      !newVehicleModel.trim() ||
+                      !newVehicleYear.trim() ||
+                      !newVehicleCategory ||
+                      !newVehicleTransmission ||
+                      !newVehicleFuelType ||
+                      !newVehicleSeats.trim()
+                    }
+                    onClick={() => void confirmNewVehicleDetails()}
+                  >
+                    {t('contracts.aiAssistant.confirmNewVehicle')}
+                  </Button>
+                </div>
+              ) : null}
+
               {showChatChoices && nextMissing === 'vehicle' && !draft.createNewVehicle ? (
                 <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
                   <p className="text-muted text-xs font-medium">{t('contracts.aiAssistant.vehicleMatches')}</p>
                   {draft.vehicleId && draft.vehicleVerified !== true ? (
-                    <p className="text-sm">
-                      {t('contracts.aiAssistant.vehicleUnavailable', {
-                        vehicle: [draft.vehiclePlate, draft.vehicleName].filter(Boolean).join(' · ') || draft.vehicleId,
-                      })}
-                    </p>
+                    <div className="space-y-2">
+                      <p className="text-sm">
+                        {[displayPlate(draft.vehiclePlate), draft.vehicleMake, draft.vehicleModel, draft.vehicleYear]
+                          .filter(Boolean)
+                          .join(' · ') ||
+                          [displayPlate(draft.vehiclePlate), draft.vehicleName].filter(Boolean).join(' · ') ||
+                          draft.vehicleId}
+                      </p>
+                      <Button type="button" size="sm" disabled={busy} onClick={() => void confirmVehicle()}>
+                        {t('contracts.aiAssistant.confirmVehicle')}
+                      </Button>
+                    </div>
                   ) : null}
                   <div className="flex flex-wrap gap-1.5">
                     {suggestions.vehicles.map((item) => (
@@ -1940,7 +2174,11 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
                   {draft.driverName ? ` · ${draft.driverName}` : ''}
                 </p>
                 {draft.licenseNumber ? <p>{draft.licenseNumber}</p> : null}
-                <p>{[draft.vehiclePlate, draft.vehicleName].filter(Boolean).join(' · ')}</p>
+                <p>
+                  {[displayPlate(draft.vehiclePlate), draft.vehicleMake, draft.vehicleModel, draft.vehicleYear]
+                    .filter(Boolean)
+                    .join(' · ') || [displayPlate(draft.vehiclePlate), draft.vehicleName].filter(Boolean).join(' · ')}
+                </p>
                 <p>
                   {formatAssistantInstant(draft.startsAt, locale, draft.timezone || FLEET_TIMEZONE)} →{' '}
                   {formatAssistantInstant(draft.endsAt, locale, draft.timezone || FLEET_TIMEZONE)}

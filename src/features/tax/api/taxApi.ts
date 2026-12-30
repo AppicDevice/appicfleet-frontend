@@ -18,6 +18,7 @@ import type { Paginated } from '@/types/pagination'
 import { z } from 'zod'
 
 const codesTag = { type: 'TaxCodes' as const, id: 'LIST' }
+const configTag = { type: 'TaxConfiguration' as const, id: 'DETAIL' }
 const txTag = { type: 'TaxTransactions' as const, id: 'LIST' }
 const periodsTag = { type: 'TaxPeriods' as const, id: 'LIST' }
 const einvoicesTag = { type: 'EInvoices' as const, id: 'LIST' }
@@ -36,7 +37,7 @@ export const taxApi = baseApi.injectEndpoints({
     seedTaxCodes: builder.mutation<{ created: number; total: number }, { legalEntityId?: string }>({
       query: (body) => ({ url: `${API_ENDPOINTS.tax}/codes/seed`, method: 'POST', body }),
       transformResponse: (response: unknown) => unwrapEnvelope(response) as { created: number; total: number },
-      invalidatesTags: [codesTag],
+      invalidatesTags: [codesTag, configTag],
     }),
     createTaxCode: builder.mutation<TaxCode, Record<string, unknown>>({
       query: (body) => ({ url: `${API_ENDPOINTS.tax}/codes`, method: 'POST', body }),
@@ -114,13 +115,86 @@ export const taxApi = baseApi.injectEndpoints({
           rewritten: boolean
         },
     }),
+    getTaxCodeRates: builder.query<
+      Array<{ id: string; ratePercent: string; effectiveFrom?: string; effectiveTo?: string }>,
+      string
+    >({
+      query: (taxCodeId) => `${API_ENDPOINTS.tax}/codes/${encodeURIComponent(taxCodeId)}/rates`,
+      transformResponse: (response: unknown) =>
+        unwrapEnvelope(response) as Array<{
+          id: string
+          ratePercent: string
+          effectiveFrom?: string
+          effectiveTo?: string
+        }>,
+      providesTags: [codesTag],
+    }),
+    addTaxRate: builder.mutation<
+      { id: string; ratePercent: string },
+      { taxCodeId: string; ratePercent: string; effectiveFrom: string }
+    >({
+      query: ({ taxCodeId, ...body }) => ({
+        url: `${API_ENDPOINTS.tax}/codes/${encodeURIComponent(taxCodeId)}/rates`,
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as { id: string; ratePercent: string },
+      invalidatesTags: [codesTag, configTag],
+    }),
     getTaxConfiguration: builder.query<Record<string, unknown>, { legalEntityId: string }>({
       query: (query) => ({ url: `${API_ENDPOINTS.tax}/configuration`, params: query }),
       transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      providesTags: [configTag],
     }),
     updateTaxConfiguration: builder.mutation<Record<string, unknown>, Record<string, unknown>>({
       query: (body) => ({ url: `${API_ENDPOINTS.tax}/configuration`, method: 'PUT', body }),
       transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      invalidatesTags: [configTag, codesTag],
+    }),
+    getApplicableTax: builder.query<
+      {
+        ready: boolean
+        vatApplicable: boolean
+        taxCode?: string
+        taxRatePercent?: string
+        pricingMode?: string
+        taxTreatment?: string
+        message?: string
+      },
+      { legalEntityId: string; vatApplicable?: boolean; organizationId?: string }
+    >({
+      query: (query) => ({
+        url: `${API_ENDPOINTS.tax}/applicable`,
+        params: {
+          legalEntityId: query.legalEntityId,
+          vatApplicable: query.vatApplicable ?? true,
+          organizationId: query.organizationId,
+        },
+      }),
+      transformResponse: (response: unknown) => {
+        const data = unwrapEnvelope(response) as {
+          ready?: boolean
+          vatApplicable?: boolean
+          taxCode?: string
+          taxRatePercent?: string | number
+          pricingMode?: string
+          taxTreatment?: string
+          message?: string
+        }
+        return {
+          ready: Boolean(data.ready),
+          vatApplicable: data.vatApplicable !== false,
+          taxCode: data.taxCode,
+          taxRatePercent:
+            data.taxRatePercent === undefined || data.taxRatePercent === null
+              ? undefined
+              : String(data.taxRatePercent),
+          pricingMode: data.pricingMode,
+          taxTreatment: data.taxTreatment,
+          message: data.message,
+        }
+      },
+      providesTags: [configTag, codesTag],
     }),
     getEInvoices: builder.query<Paginated<EInvoice>, ListQuery>({
       query: (query) => ({ url: `${API_ENDPOINTS.tax}/einvoices`, params: buildListParams(query) }),
@@ -162,6 +236,9 @@ export const {
   useGetTaxCodeMismatchesQuery,
   useGetTaxConfigurationQuery,
   useUpdateTaxConfigurationMutation,
+  useGetApplicableTaxQuery,
+  useGetTaxCodeRatesQuery,
+  useAddTaxRateMutation,
   useGetEInvoicesQuery,
   useGetEInvoiceQuery,
   useGenerateEInvoiceMutation,

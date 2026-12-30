@@ -35,6 +35,11 @@ export function TaxCodesPage() {
     { id: 'code', header: t('tax.fields.code'), cell: (row) => <span dir="ltr">{row.code}</span> },
     { id: 'name', header: t('tax.fields.name'), cell: (row) => row.name },
     { id: 'treatment', header: t('tax.fields.treatment'), cell: (row) => row.treatment },
+    {
+      id: 'rate',
+      header: t('tax.fields.rate'),
+      cell: (row) => <span dir="ltr">{row.currentRatePercent ? `${row.currentRatePercent}%` : '—'}</span>,
+    },
     { id: 'active', header: t('common.status'), cell: (row) => (row.isActive ? t('common.yes') : t('common.no')) },
   ]
 
@@ -45,7 +50,7 @@ export function TaxCodesPage() {
         description={t('tax.codes.description')}
         action={
           canManage ? (
-            <Button disabled={!legalEntityId} onClick={() => void seed({ legalEntityId }).unwrap()}>
+            <Button onClick={() => void seed(legalEntityId ? { legalEntityId } : {}).unwrap()}>
               {t('tax.codes.seed')}
             </Button>
           ) : undefined

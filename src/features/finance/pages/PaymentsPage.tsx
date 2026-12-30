@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { PERMISSIONS, financeDirectoryRoles } from '@/app/router/access'
 import { useAppSelector } from '@/app/hooks'
 import { SearchField } from '@/components/common/SearchField'
+import { LoadingState } from '@/components/feedback/LoadingState'
 import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
@@ -18,6 +19,7 @@ import { useCreatePaymentMutation, useGetPaymentsQuery } from '@/features/financ
 import { PaymentFormDialog } from '@/features/finance/components/PaymentFormDialog'
 import { useFinanceOptions } from '@/features/finance/hooks/useFinanceOptions'
 import type { Payment } from '@/features/finance/schemas/finance.schema'
+import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useSearchPagination } from '@/hooks/useSearchPagination'
 import { useTranslation } from '@/i18n'
@@ -57,21 +59,29 @@ export function PaymentsPage() {
   const { can } = usePermissions()
   const roles = useAppSelector((state) => state.auth.user?.roles)
   const options = useFinanceOptions()
+  const organizationScope = useOrganizationScope()
   const { searchInput, setSearchInput, search, page, setPage } = useSearchPagination()
   const [status, setStatus] = useState('')
+  const [method, setMethod] = useState('')
   const [creating, setCreating] = useState(false)
   const [createPayment] = useCreatePaymentMutation()
   const canCreate = can(PERMISSIONS.paymentCreate) || hasAnyRole(roles, financeDirectoryRoles)
-  const hasFilters = Boolean(search || status)
+  const hasFilters = Boolean(search || status || method)
+  const waitingForOrganization = organizationScope.isLoading || organizationScope.needsOrganization
 
-  const query = useGetPaymentsQuery({
-    page,
-    pageSize: PAGE_SIZE,
-    search: search || undefined,
-    status: status || undefined,
-    sort: 'createdAt',
-    order: 'desc',
-  })
+  const query = useGetPaymentsQuery(
+    {
+      page,
+      pageSize: PAGE_SIZE,
+      search: search || undefined,
+      status: status || undefined,
+      method: method || undefined,
+      organizationId: organizationScope.organizationId,
+      sort: 'createdAt',
+      order: 'desc',
+    },
+    { skip: waitingForOrganization },
+  )
 
   const onFilter = (apply: (value: string) => void) => (value: string) => {
     apply(value)
@@ -190,28 +200,40 @@ export function PaymentsPage() {
             onChange={onFilter(setStatus)}
             options={[{ value: '', label: t('common.all') }, ...options.paymentStatusOptions]}
           />
+          <FilterDropdown
+            aria-label={t('finance.fields.method')}
+            value={method}
+            onChange={onFilter(setMethod)}
+            options={[{ value: '', label: t('common.all') }, ...options.methodOptions]}
+          />
         </div>
       </div>
 
-      <QueryState
-        data={query.data}
-        isLoading={query.isLoading}
-        isFetching={query.isFetching && !query.isLoading}
-        error={query.error}
-        onRetry={query.refetch}
-        isEmpty={(data) => data.items.length === 0}
-        emptyTitle={t('finance.payments.empty')}
-        emptyDescription={hasFilters ? t('contracts.emptyFiltered') : undefined}
-      >
-        {(data) => (
-          <div className="grid min-w-0 gap-3">
-            <div className="border-line bg-surface shadow-card min-w-0 overflow-x-auto rounded-2xl border">
-              <DataTable columns={columns} rows={data.items} rowKey={(row) => row.id} />
+      {organizationScope.needsOrganization ? (
+        <p className="text-muted text-sm">{t('organizations.workingScope.required')}</p>
+      ) : waitingForOrganization ? (
+        <LoadingState />
+      ) : (
+        <QueryState
+          data={query.data}
+          isLoading={query.isLoading}
+          isFetching={query.isFetching && !query.isLoading}
+          error={query.error}
+          onRetry={query.refetch}
+          isEmpty={(data) => data.items.length === 0}
+          emptyTitle={t('finance.payments.empty')}
+          emptyDescription={hasFilters ? t('finance.payments.emptyFiltered') : undefined}
+        >
+          {(data) => (
+            <div className="grid min-w-0 gap-3">
+              <div className="border-line bg-surface shadow-card min-w-0 overflow-x-auto rounded-2xl border">
+                <DataTable columns={columns} rows={data.items} rowKey={(row) => row.id} />
+              </div>
+              <Pagination data={data} page={page} onPageChange={setPage} disabled={query.isFetching} />
             </div>
-            <Pagination data={data} page={page} onPageChange={setPage} disabled={query.isFetching} />
-          </div>
-        )}
-      </QueryState>
+          )}
+        </QueryState>
+      )}
 
       {creating ? (
         <PaymentFormDialog

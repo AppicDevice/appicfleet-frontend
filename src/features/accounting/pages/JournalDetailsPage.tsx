@@ -40,6 +40,30 @@ export function JournalDetailsPage() {
     { id: 'debit', header: t('accounting.fields.debit'), cell: (row) => <span dir="ltr">{row.debit}</span> },
     { id: 'credit', header: t('accounting.fields.credit'), cell: (row) => <span dir="ltr">{row.credit}</span> },
     { id: 'description', header: t('accounting.fields.description'), cell: (row) => row.description ?? '—' },
+    {
+      id: 'payment',
+      header: t('accounting.fields.payment'),
+      cell: (row) =>
+        row.paymentId ? (
+          <Link to={`${appConfig.routes.payments}/${row.paymentId}`} className="text-brand" dir="ltr">
+            {row.paymentId}
+          </Link>
+        ) : (
+          '—'
+        ),
+    },
+    {
+      id: 'invoice',
+      header: t('accounting.fields.invoice'),
+      cell: (row) =>
+        row.invoiceId ? (
+          <Link to={`${appConfig.routes.invoices}/${row.invoiceId}`} className="text-brand" dir="ltr">
+            {row.invoiceId}
+          </Link>
+        ) : (
+          '—'
+        ),
+    },
   ]
 
   return (
@@ -82,6 +106,7 @@ export function JournalDetailsPage() {
             <div><p className="text-muted text-sm">{t('accounting.fields.accountingDate')}</p><p dir="ltr">{journal.accountingDate}</p></div>
             <div><p className="text-muted text-sm">{t('accounting.fields.sourceModule')}</p><p>{journal.sourceModule}</p></div>
             <div><p className="text-muted text-sm">{t('accounting.fields.sourceId')}</p><p dir="ltr">{journal.sourceId ?? '—'}</p></div>
+            <div><p className="text-muted text-sm">{t('accounting.fields.reference')}</p><p dir="ltr">{journal.reference ?? '—'}</p></div>
           </div>
           {(journal.status === 'posted' || journal.status === 'draft' || journal.status === 'pending_approval') ? (
             <Input label={t('accounting.fields.reason')} value={reason} onChange={(e) => setReason(e.target.value)} />

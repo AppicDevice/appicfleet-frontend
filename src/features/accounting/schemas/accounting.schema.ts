@@ -38,6 +38,8 @@ export const journalLineSchema = z.object({
   description: z.string().optional(),
   customerId: z.string().optional(),
   vendorId: z.string().optional(),
+  invoiceId: z.string().optional(),
+  paymentId: z.string().optional(),
 })
 
 export const journalSchema = z.object({

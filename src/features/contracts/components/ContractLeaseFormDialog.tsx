@@ -18,6 +18,7 @@ import {
   useLazyGetContractDocumentContentQuery,
   useUploadContractDocumentMutation,
 } from '@/features/contracts/api/contractsApi'
+import { useGetApplicableTaxQuery } from '@/features/tax/api/taxApi'
 import { ContractDocumentOcrDialog } from '@/features/contracts/components/ContractDocumentOcrDialog'
 import { SignaturePadDialog } from '@/features/contracts/components/SignaturePadDialog'
 import {
@@ -62,7 +63,7 @@ import { useGetOrganizationQuery } from '@/features/organizations/api/organizati
 import { useMeQuery } from '@/features/auth/api/authApi'
 import { useAuth } from '@/features/auth/hooks/useAuth'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
-import { useGetVehiclesQuery } from '@/features/vehicles/api/vehiclesApi'
+import { useGetVehicleQuery, useGetVehiclesQuery } from '@/features/vehicles/api/vehiclesApi'
 import { API_MAX_PAGE_SIZE } from '@/config/constants'
 import { useTranslation, type MessageKey } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
@@ -675,6 +676,32 @@ export function ContractLeaseFormDialog({
     (vehicle) =>
       vehicle.id === vehicleId && (type !== 'borrow' || vehicle.ownershipType === 'borrowed'),
   )
+  const selectedVehicleDetailQuery = useGetVehicleQuery(vehicleId, {
+    skip: !open || !vehicleId,
+  })
+  const selectedBranchLegalEntityId = branches.items.find((branch) => branch.id === branchId)?.legalEntityId
+  const taxLegalEntityId =
+    selectedVehicle?.legalEntityId ||
+    selectedVehicleDetailQuery.data?.legalEntityId ||
+    contract?.legalEntityId ||
+    selectedBranchLegalEntityId ||
+    ''
+  const applicableTaxQuery = useGetApplicableTaxQuery(
+    {
+      legalEntityId: taxLegalEntityId,
+      vatApplicable: true,
+      organizationId: pricingOrganizationId || undefined,
+    },
+    {
+      skip: !open || !taxLegalEntityId,
+      refetchOnMountOrArgChange: true,
+    },
+  )
+  const configuredVatRatePercent = Number.parseFloat(applicableTaxQuery.data?.taxRatePercent ?? '')
+  const vatSelected = Boolean(details.addVat || details.amountContainsVat)
+  const vatRateReady =
+    Boolean(applicableTaxQuery.data?.ready) && Number.isFinite(configuredVatRatePercent)
+  const vatRatePercent = vatSelected && vatRateReady ? configuredVatRatePercent : 0
   const selectedCustomer = customers.data?.items.find((customer) => customer.id === customerId)
   const selectedCustomerDetail = selectedCustomerQuery.currentData
   const selectedCustomerProfileType =
@@ -903,6 +930,7 @@ export function ContractLeaseFormDialog({
     extrasTotal,
     addVat: details.addVat,
     amountContainsVat: details.amountContainsVat,
+    vatRatePercent,
   })
   const grandTotal = pricing.total
   const advancePaid = details.advanceType === 'full' ? grandTotal : toNumber(details.advanceAmount)
@@ -2176,6 +2204,27 @@ export function ContractLeaseFormDialog({
                       {...flag('amountContainsVat')}
                     />
                   </div>
+                  {vatSelected && !taxLegalEntityId ? (
+                    <Alert tone="warning">{t('contracts.form.taxRateMissing')}</Alert>
+                  ) : null}
+                  {vatSelected && taxLegalEntityId && applicableTaxQuery.isFetching && !vatRateReady ? (
+                    <p className="text-muted text-sm">{t('contracts.form.taxRateLoading')}</p>
+                  ) : null}
+                  {vatSelected && vatRateReady ? (
+                    <p className="text-muted text-sm">
+                      {t('contracts.form.configuredVatRate', {
+                        rate: applicableTaxQuery.data?.taxRatePercent ?? '0.00',
+                      })}
+                    </p>
+                  ) : null}
+                  {vatSelected &&
+                  (applicableTaxQuery.isError || (applicableTaxQuery.data && !applicableTaxQuery.data.ready)) ? (
+                    <Alert tone="danger">
+                      {applicableTaxQuery.data?.message ??
+                        tm(normalizeApiError(applicableTaxQuery.error).message) ??
+                        t('tax.settings.incomplete')}
+                    </Alert>
+                  ) : null}
                   <p className="text-muted text-sm">
                     {quote.isFetching
                       ? t('common.loading')
@@ -2203,7 +2252,12 @@ export function ContractLeaseFormDialog({
                       value={`${money(pricing.net)} ${currency}`}
                     />
                   ) : null}
-                  <SummaryRow label={t('contracts.form.vatLine')} value={`${money(pricing.vat)} ${currency}`} />
+                  <SummaryRow
+                    label={t('contracts.form.vatLine', {
+                      rate: vatSelected && vatRateReady ? String(configuredVatRatePercent) : '0',
+                    })}
+                    value={`${money(pricing.vat)} ${currency}`}
+                  />
                   <div className="border-line border-t pt-2">
                     <SummaryRow strong label={t('contracts.form.total')} value={`${money(grandTotal)} ${currency}`} />
                   </div>

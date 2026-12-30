@@ -971,7 +971,9 @@ export function ContractReplaceVehicleDialog({
               ) : null}
               {billingPreview.vatOnDelta > 0 ? (
                 <SummaryRow
-                  label={t('contracts.form.vatLine')}
+                  label={t('contracts.form.vatLine', {
+                    rate: String(contractDetails?.taxRatePercent ?? '5.00'),
+                  })}
                   value={`${money(billingPreview.vatOnDelta)} ${currency}`}
                 />
               ) : null}
