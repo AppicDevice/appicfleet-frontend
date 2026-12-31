@@ -143,6 +143,28 @@ export function formatInZone(iso: string, timeZone: string, locale: string): str
   })
 }
 
+/** Next whole hour in the operational timezone, with return one calendar day later. */
+export function upcomingPickupDefaultsInZone(
+  timeZone: string,
+  now = new Date(),
+): { pickupDate: string; pickupTime: string; returnDate: string; returnTime: string } {
+  const parts = partsInZone(now.toISOString(), timeZone)
+  const hour = Number(parts.time.slice(0, 2))
+  let pickupDate = parts.date
+  let nextHour = hour + 1
+  if (nextHour >= 24) {
+    nextHour = 0
+    const [year, month, day] = pickupDate.split('-').map(Number)
+    const next = new Date(Date.UTC(year!, month! - 1, day! + 1))
+    pickupDate = `${next.getUTCFullYear().toString().padStart(4, '0')}-${String(next.getUTCMonth() + 1).padStart(2, '0')}-${String(next.getUTCDate()).padStart(2, '0')}`
+  }
+  const pickupTime = `${String(nextHour).padStart(2, '0')}:00`
+  const [year, month, day] = pickupDate.split('-').map(Number)
+  const returned = new Date(Date.UTC(year!, month! - 1, day! + 1))
+  const returnDate = `${returned.getUTCFullYear().toString().padStart(4, '0')}-${String(returned.getUTCMonth() + 1).padStart(2, '0')}-${String(returned.getUTCDate()).padStart(2, '0')}`
+  return { pickupDate, pickupTime, returnDate, returnTime: pickupTime }
+}
+
 /** Compact single-line date+time for dense table cells. */
 export function formatCompactInZone(iso: string, timeZone: string, locale: string): string {
   return formatZoned(iso, timeZone, locale, {

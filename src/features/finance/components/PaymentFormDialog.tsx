@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Input, Select } from '@/components/ui/Input'
 import { Modal, ModalActions } from '@/components/ui/Modal'
@@ -10,6 +11,7 @@ import { useFinanceOptions } from '@/features/finance/hooks/useFinanceOptions'
 import type { PaymentWriteBody } from '@/features/finance/schemas/finance.schema'
 import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import { useTranslation } from '@/i18n'
+import { normalizeApiError } from '@/lib/api/apiError'
 import { todayDateInput } from '@/utils/dates'
 
 type Props = {
@@ -19,8 +21,17 @@ type Props = {
   invoiceId?: string
 }
 
+function moneyCents(value: string): bigint {
+  const trimmed = value.trim()
+  const negative = trimmed.startsWith('-')
+  const raw = negative ? trimmed.slice(1) : trimmed
+  const [whole = '0', fraction = ''] = raw.split('.')
+  const cents = BigInt(whole || '0') * 100n + BigInt((fraction + '00').slice(0, 2) || '0')
+  return negative ? -cents : cents
+}
+
 export function PaymentFormDialog({ open, onClose, onSubmit, invoiceId }: Props) {
-  const { t } = useTranslation()
+  const { t, tm } = useTranslation()
   const options = useFinanceOptions()
   const organizationScope = useOrganizationScope()
   const customersQuery = useGetCustomersQuery({ page: 1, pageSize: API_MAX_PAGE_SIZE, status: 'active' })
@@ -30,7 +41,7 @@ export function PaymentFormDialog({ open, onClose, onSubmit, invoiceId }: Props)
   }))
   const [customerId, setCustomerId] = useState('')
   const [selectedInvoiceId, setSelectedInvoiceId] = useState(invoiceId ?? '')
-  const [amount, setAmount] = useState('100.00')
+  const [amount, setAmount] = useState('')
   const [method, setMethod] = useState('card')
   const [paymentDate, setPaymentDate] = useState(todayDateInput())
   const [notes, setNotes] = useState('')
@@ -47,26 +58,45 @@ export function PaymentFormDialog({ open, onClose, onSubmit, invoiceId }: Props)
     },
     { skip: !customerId || organizationScope.needsOrganization },
   )
-  const invoiceOptions = (invoicesQuery.data?.items ?? [])
-    .filter((invoice) => Number(invoice.outstandingAmount) > 0)
-    .map((invoice) => ({
-      value: invoice.id,
-      label: `${invoice.documentNumber ?? invoice.id} · ${invoice.outstandingAmount}`,
-    }))
+  const outstandingInvoices = (invoicesQuery.data?.items ?? []).filter(
+    (invoice) => moneyCents(invoice.outstandingAmount) > 0n,
+  )
+  const invoiceOptions = outstandingInvoices.map((invoice) => ({
+    value: invoice.id,
+    label: `${invoice.documentNumber ?? invoice.id} · ${invoice.outstandingAmount}`,
+  }))
+  const allocationInvoiceId = invoiceId || selectedInvoiceId
+  const selectedInvoice = outstandingInvoices.find((invoice) => invoice.id === allocationInvoiceId)
 
   useEffect(() => {
     if (!open) return
     idempotencyKey.current = `ui-payment-${crypto.randomUUID()}`
+    setCustomerId('')
+    setSelectedInvoiceId(invoiceId ?? '')
+    setAmount('')
+    setMethod('card')
+    setPaymentDate(todayDateInput())
+    setNotes('')
     setError('')
-  }, [open])
+    setBusy(false)
+  }, [open, invoiceId])
 
-  const submit = async () => {
+  useEffect(() => {
+    if (!selectedInvoice) return
+    setAmount(selectedInvoice.outstandingAmount)
+  }, [selectedInvoice?.id, selectedInvoice?.outstandingAmount])
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
     setError('')
-    if (!customerId) {
+    if (!customerId || !amount.trim()) {
       setError(t('finance.form.required'))
       return
     }
-    const allocationInvoiceId = invoiceId || selectedInvoiceId
+    if (selectedInvoice && moneyCents(amount) > moneyCents(selectedInvoice.outstandingAmount)) {
+      setError(t('finance.payments.amountExceedsOutstanding'))
+      return
+    }
     setBusy(true)
     try {
       await onSubmit({
@@ -81,61 +111,84 @@ export function PaymentFormDialog({ open, onClose, onSubmit, invoiceId }: Props)
         allocations: allocationInvoiceId ? [{ invoiceId: allocationInvoiceId, amount }] : undefined,
       })
       onClose()
-    } catch {
-      setError(t('finance.form.saveFailed'))
+    } catch (caught) {
+      const apiError = normalizeApiError(caught)
+      setError(tm(apiError.message) || t('finance.form.saveFailed'))
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <Modal open={open} onClose={onClose} title={t('finance.payments.createTitle')}>
-      <div className="grid gap-3 md:grid-cols-2">
-        <Select
-          label={t('finance.fields.customer')}
-          value={customerId}
-          onChange={(event) => {
-            setCustomerId(event.target.value)
-            if (!invoiceId) setSelectedInvoiceId('')
-          }}
-          options={customerOptions}
-        />
-        <Select
-          label={t('finance.payments.invoice')}
-          value={invoiceId || selectedInvoiceId}
-          onChange={(event) => setSelectedInvoiceId(event.target.value)}
-          options={[{ value: '', label: t('common.notSet') }, ...invoiceOptions]}
-        />
-        <Select
-          label={t('finance.fields.method')}
-          value={method}
-          onChange={(event) => setMethod(event.target.value)}
-          options={options.methodOptions}
-        />
-        <Input label={t('finance.fields.amount')} value={amount} onChange={(event) => setAmount(event.target.value)} numeric="decimal" dir="ltr" />
-        <Input
-          label={t('finance.fields.paymentDate')}
-          type="date"
-          value={paymentDate}
-          onChange={(event) => setPaymentDate(event.target.value)}
-          dir="ltr"
-        />
+    <Modal
+      open={open}
+      size="medium"
+      title={t('finance.payments.createTitle')}
+      description={t('finance.payments.createDescription')}
+      onClose={onClose}
+    >
+      <form className="grid gap-4" noValidate onSubmit={(event) => void submit(event)}>
+        {error ? <Alert tone="danger">{error}</Alert> : null}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Select
+            label={t('finance.fields.customer')}
+            required
+            value={customerId}
+            onChange={(event) => {
+              setCustomerId(event.target.value)
+              if (!invoiceId) setSelectedInvoiceId('')
+            }}
+            options={[{ value: '', label: t('finance.payments.selectCustomer') }, ...customerOptions]}
+          />
+          <Select
+            label={t('finance.payments.invoice')}
+            value={invoiceId || selectedInvoiceId}
+            onChange={(event) => setSelectedInvoiceId(event.target.value)}
+            options={[{ value: '', label: t('common.notSet') }, ...invoiceOptions]}
+          />
+          <Select
+            label={t('finance.fields.method')}
+            required
+            value={method}
+            onChange={(event) => setMethod(event.target.value)}
+            options={options.methodOptions}
+          />
+          <Input
+            label={t('finance.fields.amount')}
+            required
+            value={amount}
+            onChange={(event) => setAmount(event.target.value)}
+            numeric="decimal"
+            dir="ltr"
+            hint={
+              selectedInvoice
+                ? t('finance.payments.outstandingHint', { amount: selectedInvoice.outstandingAmount })
+                : undefined
+            }
+          />
+          <Input
+            label={t('finance.fields.paymentDate')}
+            required
+            type="date"
+            value={paymentDate}
+            onChange={(event) => setPaymentDate(event.target.value)}
+            dir="ltr"
+          />
+        </div>
         <Textarea
-          className="md:col-span-2"
           label={t('finance.fields.notes')}
           value={notes}
           onChange={(event) => setNotes(event.target.value)}
         />
-      </div>
-      {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
-      <ModalActions>
-        <Button variant="ghost" onClick={onClose} disabled={busy}>
-          {t('common.cancel')}
-        </Button>
-        <Button onClick={submit} disabled={busy}>
-          {busy ? t('common.updating') : t('common.save')}
-        </Button>
-      </ModalActions>
+        <ModalActions>
+          <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
+            {t('common.cancel')}
+          </Button>
+          <Button type="submit" loading={busy}>
+            {t('finance.payments.createSubmit')}
+          </Button>
+        </ModalActions>
+      </form>
     </Modal>
   )
 }

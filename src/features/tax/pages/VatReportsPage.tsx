@@ -7,6 +7,7 @@ import { useGetTaxCodeMismatchesQuery, useGetTaxPeriodsQuery, useGetVatReportQue
 import { useLegalEntityOptions } from '@/features/legal-entities/hooks/useLegalEntityOptions'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
+import { formatOperationalCalendarDate, operationalTimeZone } from '@/features/bookings/utils/operationalTime'
 
 export function VatReportsPage() {
   const { t } = useTranslation()
@@ -40,7 +41,7 @@ export function VatReportsPage() {
   const mismatchColumns: DataTableColumn<MismatchRow>[] = [
     { id: 'doc', header: t('tax.fields.documentNumber'), cell: (row) => <span dir="ltr">{row.documentNumber ?? '—'}</span> },
     { id: 'type', header: t('tax.fields.source'), cell: (row) => row.documentType },
-    { id: 'date', header: t('tax.fields.date'), cell: (row) => <span dir="ltr">{row.documentDate.slice(0, 10)}</span> },
+    { id: 'date', header: t('tax.fields.date'), cell: (row) => <span dir="ltr">{formatOperationalCalendarDate(row.documentDate, operationalTimeZone(undefined, legalEntities.timezoneById.get(legalEntityId)))}</span> },
     { id: 'invoiceCode', header: t('tax.reports.invoiceTaxCode'), cell: (row) => <span dir="ltr">{row.invoiceTaxCode}</span> },
     { id: 'registerCode', header: t('tax.reports.registerTaxCode'), cell: (row) => <span dir="ltr">{row.registerTaxCode ?? '—'}</span> },
     { id: 'issue', header: t('tax.reports.issue'), cell: (row) => row.issue },

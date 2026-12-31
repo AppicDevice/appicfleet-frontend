@@ -151,8 +151,13 @@ export function FleetCalendarPage() {
   )
 
   const [branchId, setBranchId] = useState('')
-  const [calendarTimeZone, setCalendarTimeZone] = useState('Asia/Dubai')
-  const timeZone = calendarTimeZone || FLEET_DEFAULT_TIMEZONE
+  const [calendarTimeZone, setCalendarTimeZone] = useState('')
+  const selectedBranchZone = branchId ? branches.timezoneById.get(branchId) : undefined
+  const sharedBranchZone = useMemo(() => {
+    const zones = [...new Set(branches.items.map((branch) => branch.timezone?.trim()).filter(Boolean))]
+    return zones.length === 1 ? zones[0] : undefined
+  }, [branches.items])
+  const timeZone = calendarTimeZone || selectedBranchZone || sharedBranchZone || FLEET_DEFAULT_TIMEZONE
   const [anchor, setAnchor] = useState(() => startOfZonedDay(new Date(), timeZone))
   const [mode, setMode] = useState<RangeMode>('month')
   const [selectedDay, setSelectedDay] = useState(() => startOfZonedDay(new Date(), timeZone))

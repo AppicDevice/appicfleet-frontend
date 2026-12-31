@@ -121,7 +121,11 @@ export function ContractDetailsPage() {
     const longRunning =
       action === '/extend' || action === '/replace-vehicle' || action === '/amend-pricing'
     try {
-      await act({ id: contractId, action, body }).unwrap()
+      const result = await act({ id: contractId, action, body }).unwrap()
+      if (action === '/complete' && result.status !== 'completed') {
+        setError(t('contracts.updateContract.closeNotConfirmed'))
+        return
+      }
       setDialog(null)
     } catch (caught) {
       const normalized = normalizeApiError(caught)
@@ -388,8 +392,14 @@ export function ContractDetailsPage() {
                         {t('contracts.actions.return')}
                       </Button>
                     ) : null}
-                    {contract.status === 'active' && contract.vehicleReturn && staff ? (
-                      <Button type="button" onClick={() => void run('/complete')}>
+                    {(contract.status === 'active' || contract.status === 'suspended') &&
+                    contract.vehicleReturn &&
+                    staff ? (
+                      <Button
+                        type="button"
+                        loading={state.isLoading}
+                        onClick={() => void run('/complete')}
+                      >
                         {t('contracts.actions.complete')}
                       </Button>
                     ) : null}
@@ -439,7 +449,9 @@ export function ContractDetailsPage() {
                             {t('contracts.actions.viewInvoice')}
                           </MenuItem>
                         ) : null}
-                        {staff && canUpdate ? (
+                        {staff &&
+                        canUpdate &&
+                        (contract.status === 'active' || contract.status === 'suspended') ? (
                           <MenuItem onSelect={() => setUpdatingContract(true)}>
                             {t('contracts.actions.updateContract')}
                           </MenuItem>
@@ -847,19 +859,55 @@ export function ContractDetailsPage() {
           </Section>
           <Section title={t('contracts.sections.handover')}>
             {Number.isFinite(originalKmOut) || Number.isFinite(originalFuelOut) || originalCondition ? (
-              <p className="text-sm" dir="ltr">
-                {Number.isFinite(originalKmOut) ? `${originalKmOut} km` : '—'} ·{' '}
-                {Number.isFinite(originalFuelOut) ? `${originalFuelOut}%` : '—'}
-                {originalCondition ? ` · ${originalCondition}` : ''}
-                {originalHandoverNotes ? ` · ${originalHandoverNotes}` : ''}
-              </p>
+              <div className="grid gap-1">
+                <p className="text-sm font-medium">
+                  {t('contracts.form.replacementOriginalVehicle')}
+                  {originalAssignment?.vehiclePlate ? ` · ${originalAssignment.vehiclePlate}` : ''}
+                </p>
+                <p className="text-sm" dir="ltr">
+                  {Number.isFinite(originalKmOut) ? `${originalKmOut} km` : '—'} ·{' '}
+                  {Number.isFinite(originalFuelOut) ? `${originalFuelOut}%` : '—'}
+                  {originalCondition ? ` · ${originalCondition}` : ''}
+                  {originalHandoverNotes ? ` · ${originalHandoverNotes}` : ''}
+                </p>
+              </div>
             ) : (
               <p className="text-muted text-sm">{t('common.notSet')}</p>
             )}
-            {contract.vehicleReturn ? <p className="text-sm" dir="ltr">{t('contracts.sections.return')}: {contract.vehicleReturn.mileageKm} km · {contract.vehicleReturn.condition}</p> : null}
+            {liveCustody && liveCustody.id !== originalAssignment?.id ? (
+              <div className="mt-3 grid gap-1">
+                <p className="text-sm font-medium">
+                  {t('contracts.form.replacementNewVehicle')}
+                  {liveCustody.vehiclePlate || contract.currentPlate
+                    ? ` · ${liveCustody.vehiclePlate ?? contract.currentPlate}`
+                    : ''}
+                </p>
+                <p className="text-sm" dir="ltr">
+                  {liveCustody.kmOut != null ? `${liveCustody.kmOut} km` : '—'} ·{' '}
+                  {liveCustody.fuelOut != null ? `${liveCustody.fuelOut}%` : '—'}
+                </p>
+                {liveCustody.handoverAt ? (
+                  <p className="text-muted text-sm" dir="ltr">
+                    {formatInZone(liveCustody.handoverAt, zone, locale)}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+            {contract.handover?.occurredAt ? (
+              <p className="text-muted mt-1 text-sm" dir="ltr">
+                {formatInZone(contract.handover.occurredAt, zone, locale)}
+              </p>
+            ) : null}
+            {contract.vehicleReturn ? (
+              <p className="text-sm" dir="ltr">
+                {t('contracts.sections.return')}: {contract.vehicleReturn.mileageKm} km · {contract.vehicleReturn.condition}
+                {contract.vehicleReturn.occurredAt ? ` · ${formatInZone(contract.vehicleReturn.occurredAt, zone, locale)}` : ''}
+              </p>
+            ) : null}
           </Section>
           <Section title={t('contracts.sections.closure')}>
             <p className="text-muted text-sm">{t('contracts.closure.hint')}</p>
+            <p className="text-muted text-sm">{t('contracts.closure.returnVsClose')}</p>
             {contract.closure ? (
               <dl className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 <Item label={t('contracts.closure.operational')}>
@@ -878,10 +926,20 @@ export function ContractDetailsPage() {
             ) : (
               <p className="text-muted text-sm">{t('common.notSet')}</p>
             )}
+            {contract.status === 'completed' ? (
+              <p className="text-sm">{t('contracts.closure.closedConfirmed')}</p>
+            ) : contract.vehicleReturn ? (
+              <p className="text-sm">{t('contracts.closure.awaitingClose')}</p>
+            ) : (
+              <p className="text-sm">{t('contracts.closure.awaitingReturn')}</p>
+            )}
+            {contract.closure?.financialStatus === 'open' ? (
+              <p className="text-muted text-sm">{t('contracts.closure.outstandingRemains')}</p>
+            ) : null}
             {(contract.settlements ?? []).length > 0 ? (
-              <ul className="mt-4 grid gap-2">
+              <ul className="mt-4 grid gap-3">
                 {(contract.settlements ?? []).map((statement) => (
-                  <li key={statement.id} className="border-line rounded-md border px-3 py-2 text-sm">
+                  <li key={statement.id} className="border-line rounded-md border px-3 py-3 text-sm">
                     <p className="font-medium" dir="ltr">
                       {statement.statementNumber} · {statement.totalAmount} {statement.currency}
                     </p>
@@ -889,6 +947,123 @@ export function ContractDetailsPage() {
                     {statement.isTaxInvoice ? null : (
                       <p className="text-muted mt-1">{t('contracts.closure.notTaxInvoice')}</p>
                     )}
+                    <p className="text-muted mt-1">{t('contracts.closure.notProofOfPayment')}</p>
+                    {statement.issuedAt ? (
+                      <p className="text-muted mt-1" dir="ltr">
+                        {t('contracts.closure.statement.issuedAt')}: {formatInZone(statement.issuedAt, zone, locale)}
+                      </p>
+                    ) : null}
+                    {statement.snapshot ? (
+                      <dl className="mt-3 grid gap-2 sm:grid-cols-2">
+                        <Item label={t('contracts.closure.statement.customer')}>
+                          {statement.snapshot.customerName || t('common.notSet')}
+                        </Item>
+                        {statement.snapshot.customerPhone ? (
+                          <Item label={t('common.phone')}>
+                            <span dir="ltr">{statement.snapshot.customerPhone}</span>
+                          </Item>
+                        ) : null}
+                        <Item label={t('contracts.columns.number')}>
+                          <span dir="ltr">{statement.snapshot.contractNumber || contract.contractNumber}</span>
+                        </Item>
+                        <Item label={t('contracts.closure.statement.vehicle')}>
+                          <span dir="ltr">
+                            {[statement.snapshot.vehiclePlate, statement.snapshot.vehicleName]
+                              .filter(Boolean)
+                              .join(' · ') || t('common.notSet')}
+                          </span>
+                        </Item>
+                        <Item label={t('contracts.closure.statement.originalRental')}>
+                          <span dir="ltr">
+                            {statement.snapshot.originalRentalAmount ?? '—'} {statement.currency}
+                          </span>
+                        </Item>
+                        <Item label={t('contracts.closure.statement.extensions')}>
+                          <span dir="ltr">
+                            {statement.snapshot.extensionAmount ?? '—'} {statement.currency}
+                          </span>
+                        </Item>
+                        <Item label={t('contracts.closure.statement.additional')}>
+                          <span dir="ltr">
+                            {statement.snapshot.additionalCharges ?? '—'} {statement.currency}
+                          </span>
+                        </Item>
+                        <Item label={t('contracts.closure.statement.discounts')}>
+                          <span dir="ltr">
+                            {statement.snapshot.discountAmount ?? '—'} {statement.currency}
+                          </span>
+                        </Item>
+                        <Item label={t('contracts.closure.statement.vat')}>
+                          <span dir="ltr">
+                            {statement.snapshot.vatAmount ?? '—'} {statement.currency}
+                          </span>
+                        </Item>
+                        <Item label={t('contracts.closure.statement.invoiceTotal')}>
+                          <span dir="ltr">
+                            {statement.snapshot.totalInvoiceAmount ?? statement.totalAmount} {statement.currency}
+                          </span>
+                        </Item>
+                        <Item label={t('contracts.closure.statement.payments')}>
+                          <span dir="ltr">
+                            {statement.snapshot.paymentsReceived ?? '—'} {statement.currency}
+                          </span>
+                        </Item>
+                        <Item label={t('contracts.closure.statement.credited')}>
+                          <span dir="ltr">
+                            {statement.snapshot.creditedAmount ?? '—'} {statement.currency}
+                          </span>
+                        </Item>
+                        <Item label={t('contracts.closure.statement.refunds')}>
+                          <span dir="ltr">
+                            {statement.snapshot.refunds ?? '—'} {statement.currency}
+                          </span>
+                        </Item>
+                        <Item label={t('contracts.closure.statement.outstanding')}>
+                          <span dir="ltr">
+                            {statement.snapshot.outstandingBalance ?? '—'} {statement.currency}
+                          </span>
+                        </Item>
+                      </dl>
+                    ) : (
+                      <ul className="mt-2 grid gap-1">
+                        {statement.lines.map((line, index) => (
+                          <li key={`${statement.id}-${index}`} className="flex justify-between gap-3" dir="ltr">
+                            <span>{line.description}</span>
+                            <span>
+                              {line.amount} {statement.currency}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {(statement.snapshot?.payments ?? []).length > 0 ? (
+                      <ul className="mt-3 grid gap-1">
+                        {(statement.snapshot?.payments ?? []).map((payment) => (
+                          <li key={`${statement.id}-${payment.id}-${payment.invoiceNumber}`} dir="ltr">
+                            {payment.paymentNumber} · {payment.invoiceNumber} · {payment.amount} {statement.currency}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    {(statement.snapshot?.refundsList ?? []).length > 0 ? (
+                      <ul className="mt-3 grid gap-1">
+                        {(statement.snapshot?.refundsList ?? []).map((refund) => (
+                          <li key={`${statement.id}-${refund.id}`} dir="ltr">
+                            {refund.documentNumber} · {refund.amount} {statement.currency}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    {(statement.snapshot?.invoices ?? []).length > 0 ? (
+                      <ul className="text-muted mt-2 grid gap-1">
+                        {(statement.snapshot?.invoices ?? []).map((invoice) => (
+                          <li key={`${statement.id}-${invoice.id}`} dir="ltr">
+                            {invoice.documentNumber}: {invoice.totalAmount} · {t('contracts.closure.statement.payments')}{' '}
+                            {invoice.paidAmount} · {t('contracts.closure.statement.outstanding')} {invoice.outstandingAmount}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -918,7 +1093,23 @@ export function ContractDetailsPage() {
           </Section>
           <Section title={t('contracts.sections.replacements')}>
             {contract.replacements.map((event) => (
-              <p key={event.id} className="text-sm" dir="ltr">{event.previousPlate} → {event.replacementPlate} · {event.reason}</p>
+              <div key={event.id} className="grid gap-0.5 text-sm" dir="ltr">
+                <p>{event.previousPlate} → {event.replacementPlate} · {event.reason}</p>
+                <p className="text-muted text-xs">
+                  {t('contracts.replacementHistory.originalReadings', {
+                    plate: event.previousPlate,
+                    km: event.previousMileageKm != null ? String(event.previousMileageKm) : '—',
+                    fuel: event.previousFuelPercent != null ? String(event.previousFuelPercent) : '—',
+                  })}
+                </p>
+                <p className="text-muted text-xs">
+                  {t('contracts.replacementHistory.replacementReadings', {
+                    plate: event.replacementPlate,
+                    km: event.newMileageKm != null ? String(event.newMileageKm) : '—',
+                    fuel: event.newFuelPercent != null ? String(event.newFuelPercent) : '—',
+                  })}
+                </p>
+              </div>
             ))}
           </Section>
           <Section title={t('contracts.sections.timeline')}>

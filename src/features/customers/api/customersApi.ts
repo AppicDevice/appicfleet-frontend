@@ -24,6 +24,10 @@ import {
   type CustomerUpdatePayload,
   type UploadDocumentBody,
 } from '@/features/customers/schemas/customer.schema'
+import {
+  customerStatementSchema,
+  type CustomerStatement,
+} from '@/features/customers/schemas/customer-statement.schema'
 import { baseApi } from '@/lib/api/baseApi'
 import { parsePage, parseResource, unwrapEnvelope } from '@/lib/api/envelope'
 import { buildListParams } from '@/lib/api/params'
@@ -92,6 +96,12 @@ export const customersApi = baseApi.injectEndpoints({
       transformResponse: (response: unknown) =>
         parseResource(customerDetailSchema, response, LOAD_ERROR),
       providesTags: (_result, _error, { id }) => [{ type: 'Customer', id }],
+    }),
+    getCustomerStatement: builder.query<CustomerStatement, string>({
+      query: (id) => ({ url: customerUrl(id, '/statement') }),
+      transformResponse: (response: unknown) =>
+        parseResource(customerStatementSchema, response, LOAD_ERROR),
+      providesTags: (_result, _error, id) => [{ type: 'Customer', id: `${id}:statement` }],
     }),
     createCustomer: builder.mutation<{ id?: string }, CustomerCreatePayload>({
       query: (body) => ({ url: API_ENDPOINTS.customers, method: 'POST', body }),
@@ -358,6 +368,7 @@ export const {
   useGetCustomersQuery,
   useGetCustomerStatsQuery,
   useGetCustomerQuery,
+  useGetCustomerStatementQuery,
   useCreateCustomerMutation,
   useUpdateCustomerMutation,
   useDeleteCustomerMutation,

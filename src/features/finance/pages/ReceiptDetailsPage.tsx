@@ -12,12 +12,16 @@ import { useFinanceOptions } from '@/features/finance/hooks/useFinanceOptions'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
+import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
+import { formatOperationalCalendarDate, operationalTimeZone } from '@/features/bookings/utils/operationalTime'
 
 export function ReceiptDetailsPage() {
   const { t, tm } = useTranslation()
   const { receiptId = '' } = useParams()
   const options = useFinanceOptions()
   const query = useGetReceiptQuery(receiptId, { skip: !receiptId })
+  const branches = useBranchOptions({ organizationId: query.data?.organizationId })
+  const zone = operationalTimeZone(undefined, branches.timezoneById.get(query.data?.branchId ?? ''))
   const [downloadPdf, pdfState] = useLazyGetReceiptPdfContentQuery()
   const [pdfError, setPdfError] = useState<string>()
   useDocumentTitle(query.data?.receiptNumber ?? t('finance.receipts.title'))
@@ -80,7 +84,7 @@ export function ReceiptDetailsPage() {
             </div>
             <div>
               <p className="text-sm text-muted">{t('finance.fields.issuedAt')}</p>
-              <p dir="ltr">{receipt.issuedAt.slice(0, 10)}</p>
+              <p dir="ltr">{formatOperationalCalendarDate(receipt.issuedAt, zone)}</p>
             </div>
             <div>
               <p className="text-sm text-muted">{t('finance.fields.payment')}</p>

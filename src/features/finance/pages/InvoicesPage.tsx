@@ -20,10 +20,16 @@ import { useSearchPagination } from '@/hooks/useSearchPagination'
 import { useTranslation } from '@/i18n'
 import { cn } from '@/utils/cn'
 import { todayDateInput } from '@/utils/dates'
+import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
+import { formatOperationalCalendarDate, operationalTimeZone } from '@/features/bookings/utils/operationalTime'
 
 const PAGE_SIZE = 20
 
-function exportCsv(rows: readonly Invoice[], filename: string) {
+function exportCsv(
+  rows: readonly Invoice[],
+  filename: string,
+  zoneFor: (row: Invoice) => string,
+) {
   const header = [
     'Invoice Date',
     'Invoice #',
@@ -40,12 +46,12 @@ function exportCsv(rows: readonly Invoice[], filename: string) {
   ]
   const lines = rows.map((row) =>
     [
-      row.documentDate?.slice(0, 10) ?? '',
+      formatOperationalCalendarDate(row.documentDate, zoneFor(row)),
       row.documentNumber ?? '',
       row.contractNumber ?? '',
       row.vehicleName ?? '',
       row.vehiclePlate ?? '',
-      row.rentalStartsAt?.slice(0, 10) ?? '',
+      row.rentalStartsAt ? formatOperationalCalendarDate(row.rentalStartsAt, zoneFor(row)) : '',
       row.customerName ?? '',
       row.rentalDays != null ? String(row.rentalDays) : '',
       row.totalAmount,
@@ -67,9 +73,8 @@ function exportCsv(rows: readonly Invoice[], filename: string) {
   URL.revokeObjectURL(url)
 }
 
-function formatDate(value?: string) {
-  if (!value) return '—'
-  return value.slice(0, 10)
+function formatDate(value: string | undefined, timeZone: string) {
+  return formatOperationalCalendarDate(value, timeZone)
 }
 
 export function InvoicesPage() {
@@ -77,6 +82,8 @@ export function InvoicesPage() {
   useDocumentTitle(t('finance.invoices.title'))
   const options = useFinanceOptions()
   const organizationScope = useOrganizationScope()
+  const branches = useBranchOptions({ organizationId: organizationScope.organizationId })
+  const zoneFor = (row: Invoice) => operationalTimeZone(undefined, branches.timezoneById.get(row.branchId))
   const { searchInput, setSearchInput, search, page, setPage } = useSearchPagination()
   const [status, setStatus] = useState('')
   const hasFilters = Boolean(search || status)
@@ -118,7 +125,7 @@ export function InvoicesPage() {
       className: 'whitespace-nowrap',
       cell: (row) => (
         <span dir="ltr" className={cellText}>
-          {formatDate(row.documentDate)}
+          {formatDate(row.documentDate, zoneFor(row))}
         </span>
       ),
     },
@@ -179,7 +186,7 @@ export function InvoicesPage() {
       className: 'whitespace-nowrap',
       cell: (row) => (
         <span dir="ltr" className={cellText}>
-          {formatDate(row.rentalStartsAt)}
+          {formatDate(row.rentalStartsAt, zoneFor(row))}
         </span>
       ),
     },
@@ -285,7 +292,7 @@ export function InvoicesPage() {
               type="button"
               variant="outline"
               onClick={() =>
-                exportCsv(query.data?.items ?? [], `invoices-${todayDateInput()}.csv`)
+                exportCsv(query.data?.items ?? [], `invoices-${todayDateInput()}.csv`, zoneFor)
               }
               disabled={!query.data?.items.length}
             >

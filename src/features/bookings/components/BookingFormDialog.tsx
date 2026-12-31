@@ -11,7 +11,7 @@ import { usePermissions } from '@/features/auth/hooks/usePermissions'
 import { useGetBookingAvailabilityQuery } from '@/features/bookings/api/bookingsApi'
 import { bookingSources, type BookingWriteBody } from '@/features/bookings/schemas/booking.schema'
 import { addonIsOneTime, quoteBookingPreview } from '@/features/bookings/utils/bookingPreview'
-import { zonedLocalToUtc } from '@/features/bookings/utils/zonedTime'
+import { upcomingPickupDefaultsInZone, zonedLocalToUtc } from '@/features/bookings/utils/zonedTime'
 import { branchTimeZone } from '@/features/bookings/utils/operationalTime'
 import { getZonedYmd } from '@/features/vehicles/utils/fleetTimezone'
 import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
@@ -22,7 +22,6 @@ import { useOrganizationScope } from '@/features/organizations/hooks/useOrganiza
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useTranslation, type MessageKey } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
-import { upcomingPickupDefaults } from '@/utils/dates'
 
 export type BookingFormInitial = {
   customerId?: string
@@ -65,11 +64,10 @@ export function BookingFormDialog({ open, title, initial, onClose, onSubmit }: P
   const [customerQuery, setCustomerQuery] = useState(initial?.customerName ?? '')
   const [customerId, setCustomerId] = useState(initial?.customerId ?? '')
   const [branchId, setBranchId] = useState(initial?.branchId ?? '')
-  const defaultWindow = upcomingPickupDefaults()
   const [pickupDate, setPickupDate] = useState(initial?.pickupDate ?? '')
-  const [pickupTime, setPickupTime] = useState(initial?.pickupTime ?? defaultWindow.pickupTime)
+  const [pickupTime, setPickupTime] = useState(initial?.pickupTime ?? '')
   const [returnDate, setReturnDate] = useState(initial?.returnDate ?? '')
-  const [returnTime, setReturnTime] = useState(initial?.returnTime ?? defaultWindow.returnTime)
+  const [returnTime, setReturnTime] = useState(initial?.returnTime ?? '')
   const [vehicleId, setVehicleId] = useState(initial?.vehicleId ?? '')
   const [source, setSource] = useState(initial?.source ?? 'admin')
   const [notes, setNotes] = useState(initial?.notes ?? '')
@@ -94,6 +92,15 @@ export function BookingFormDialog({ open, title, initial, onClose, onSubmit }: P
 
   const timeZone = branchTimeZone(branches.items, branchId)
   const needsOrganization = organizations.required && !organizationId
+  useEffect(() => {
+    if (!open || !branchId || initial?.pickupDate) return
+    if (!branches.timezoneById.get(branchId)) return
+    const defaults = upcomingPickupDefaultsInZone(timeZone)
+    setPickupDate((current) => current || defaults.pickupDate)
+    setPickupTime((current) => current || defaults.pickupTime)
+    setReturnDate((current) => current || defaults.returnDate)
+    setReturnTime((current) => current || defaults.returnTime)
+  }, [open, branchId, timeZone, initial?.pickupDate, branches.timezoneById])
   const earliestPickup = getZonedYmd(new Date(), timeZone)
   const canViewAddons = can(PERMISSIONS.addonsView)
 

@@ -131,6 +131,35 @@ export const hrApi = baseApi.injectEndpoints({
         parseResource(employeeSchema, response, 'hr.loadError'),
       invalidatesTags: (_r, _e, arg) => ['HrEmployees', { type: 'HrEmployee', id: arg.id }, 'HrSummary'],
     }),
+    linkEmployeeUser: builder.mutation<Employee, { id: string; userId: string }>({
+      query: ({ id, userId }) => ({
+        url: `${API_ENDPOINTS.hr}/employees/${id}/link-user`,
+        method: 'POST',
+        body: { userId },
+      }),
+      transformResponse: (response: unknown) =>
+        parseResource(employeeSchema, response, 'hr.loadError'),
+      invalidatesTags: (_r, _e, arg) => [
+        'HrEmployees',
+        { type: 'HrEmployee', id: arg.id },
+        'HrSummary',
+        { type: 'Users', id: 'LIST' },
+      ],
+    }),
+    unlinkEmployeeUser: builder.mutation<Employee, string>({
+      query: (id) => ({
+        url: `${API_ENDPOINTS.hr}/employees/${id}/unlink-user`,
+        method: 'POST',
+      }),
+      transformResponse: (response: unknown) =>
+        parseResource(employeeSchema, response, 'hr.loadError'),
+      invalidatesTags: (_r, _e, id) => [
+        'HrEmployees',
+        { type: 'HrEmployee', id },
+        'HrSummary',
+        { type: 'Users', id: 'LIST' },
+      ],
+    }),
     changeEmployeeStatus: builder.mutation<
       Employee,
       { id: string; status: string; reason?: string }
@@ -289,6 +318,8 @@ export const {
   useCreateEmployeeMutation,
   useDeleteEmployeeMutation,
   useUpdateEmployeeMutation,
+  useLinkEmployeeUserMutation,
+  useUnlinkEmployeeUserMutation,
   useChangeEmployeeStatusMutation,
   useGetEmployeeDocumentsQuery,
   useUploadEmployeeDocumentMutation,

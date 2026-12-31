@@ -107,6 +107,21 @@ export function JournalDetailsPage() {
             <div><p className="text-muted text-sm">{t('accounting.fields.sourceModule')}</p><p>{journal.sourceModule}</p></div>
             <div><p className="text-muted text-sm">{t('accounting.fields.sourceId')}</p><p dir="ltr">{journal.sourceId ?? '—'}</p></div>
             <div><p className="text-muted text-sm">{t('accounting.fields.reference')}</p><p dir="ltr">{journal.reference ?? '—'}</p></div>
+            <div><p className="text-muted text-sm">{t('accounting.fields.customer')}</p><p>{journal.customerName ?? journal.customerId ?? '—'}</p></div>
+            <div>
+              <p className="text-muted text-sm">{t('accounting.fields.balanceStatus')}</p>
+              <p>{journal.totalDebit === journal.totalCredit ? t('accounting.journals.balanced') : t('accounting.journals.unbalanced')}</p>
+            </div>
+            <div>
+              <p className="text-muted text-sm">{t('accounting.fields.sourceTransaction')}</p>
+              {String(journal.sourceType ?? '').toLowerCase() === 'invoice' && journal.sourceId ? (
+                <Link to={`${appConfig.routes.invoices}/${journal.sourceId}`} className="text-brand" dir="ltr">{journal.reference ?? journal.sourceId}</Link>
+              ) : String(journal.sourceType ?? '').toLowerCase() === 'payment' && journal.sourceId ? (
+                <Link to={`${appConfig.routes.payments}/${journal.sourceId}`} className="text-brand" dir="ltr">{journal.reference ?? journal.sourceId}</Link>
+              ) : (
+                <p dir="ltr">{journal.sourceType ?? '—'}</p>
+              )}
+            </div>
           </div>
           {(journal.status === 'posted' || journal.status === 'draft' || journal.status === 'pending_approval') ? (
             <Input label={t('accounting.fields.reason')} value={reason} onChange={(e) => setReason(e.target.value)} />

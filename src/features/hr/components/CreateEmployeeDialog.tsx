@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button'
 import { CloseIcon } from '@/components/ui/icons'
 import { Input, Select } from '@/components/ui/Input'
 import { Modal, ModalActions } from '@/components/ui/Modal'
+import { API_MAX_PAGE_SIZE } from '@/config/constants'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
 import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
 import {
@@ -14,10 +15,12 @@ import {
   useGetEmployeeDocumentsQuery,
   useGetEmployeesQuery,
   useGetPositionsQuery,
+  useLinkEmployeeUserMutation,
   usePreviewEmployeeDocumentMutation,
   useUpdateEmployeeMutation,
   useUploadEmployeeDocumentMutation,
 } from '@/features/hr/api/hrApi'
+import { useGetUsersQuery } from '@/features/users/api/usersApi'
 import { useGetCommissionPlansQuery } from '@/features/hr-finance/api/hrFinanceApi'
 import { asRows, text } from '@/features/hr-finance/hrFinanceShared'
 import { useGetCompensationStructuresQuery } from '@/features/payroll/api/payrollApi'
@@ -101,7 +104,9 @@ type FormValues = {
   leavePolicyId: string
   holidayCalendarKey: string
   commissionPlanId: string
+  createLoginAccount: boolean
   password: string
+  linkUserId: string
   moduleAccess: EmployeeAccessModuleKey[]
 }
 
@@ -172,7 +177,9 @@ function employeeFormValues(employee?: Employee): FormValues {
     leavePolicyId: employee?.leavePolicyId ?? '',
     holidayCalendarKey: employee?.holidayCalendarKey ?? 'organization',
     commissionPlanId: employee?.commissionPlanId ?? '',
+    createLoginAccount: false,
     password: '',
+    linkUserId: '',
     moduleAccess: (employee?.moduleAccess ?? []).filter(
       (key): key is EmployeeAccessModuleKey =>
         allowedKeys.has(key as EmployeeAccessModuleKey),
@@ -331,6 +338,8 @@ export function CreateEmployeeDialog({
   canViewDocuments,
   canManageDocuments,
   canUpdateLogin,
+  canCreateLogin,
+  canLinkLogin,
   onSaved,
 }: {
   open: boolean
@@ -341,6 +350,8 @@ export function CreateEmployeeDialog({
   canViewDocuments: boolean
   canManageDocuments: boolean
   canUpdateLogin: boolean
+  canCreateLogin: boolean
+  canLinkLogin: boolean
   onSaved?: () => void
 }) {
   const { t, tm } = useTranslation()
@@ -358,6 +369,7 @@ export function CreateEmployeeDialog({
   const leavePolicies = useGetLeavePoliciesQuery({ page: 1, pageSize: 100 }, { skip: !open })
   const [createEmployee, createState] = useCreateEmployeeMutation()
   const [updateEmployee, updateState] = useUpdateEmployeeMutation()
+  const [linkEmployeeUser, linkState] = useLinkEmployeeUserMutation()
   const [uploadDocument, uploadState] = useUploadEmployeeDocumentMutation()
   const [archiveDocument, archiveState] = useArchiveEmployeeDocumentMutation()
   const [files, setFiles] = useState<Partial<Record<DocumentSlotKey, SelectedEmployeeFile>>>({})
@@ -376,8 +388,15 @@ export function CreateEmployeeDialog({
   const selectedLegalEntityId = form.watch('legalEntityId')
   const selectedCategory = form.watch('employeeCategory')
   const selectedModules = form.watch('moduleAccess')
+  const createLoginAccount = form.watch('createLoginAccount')
   const currentEmployee = employee ?? savedEmployee
   const isAdminCategory = selectedCategory === 'admin'
+  const showCreateLogin = canCreateLogin && !currentEmployee?.userId
+  const emailRequired = Boolean(currentEmployee?.userId || (showCreateLogin && createLoginAccount))
+  const usersQuery = useGetUsersQuery(
+    { page: 1, pageSize: API_MAX_PAGE_SIZE },
+    { skip: !open || !canLinkLogin || Boolean(currentEmployee?.userId) },
+  )
   const showAdminCategoryOption = canAssignAdmin || currentEmployee?.employeeCategory === 'admin'
   const documentsQuery = useGetEmployeeDocumentsQuery(
     { employeeId: currentEmployee?.id ?? '', pageSize: 100 },
@@ -416,6 +435,7 @@ export function CreateEmployeeDialog({
   const isSaving =
     createState.isLoading ||
     updateState.isLoading ||
+    linkState.isLoading ||
     uploadState.isLoading ||
     archiveState.isLoading ||
     form.formState.isSubmitting
@@ -447,16 +467,25 @@ export function CreateEmployeeDialog({
       form.setError('name', { message: t('hr.employees.validation.nameRequired') })
       return
     }
-    if (isCreating && (!values.workEmail.trim() || values.password.length < 8)) {
+    const wantsLogin = Boolean(values.createLoginAccount && showCreateLogin)
+    if (wantsLogin && (!values.workEmail.trim() || !values.password)) {
       setRootError(t('hr.employees.validation.loginRequired'))
+      return
+    }
+    if (wantsLogin && !canCreateLogin) {
+      setRootError(t('hr.employees.validation.loginPermissionRequired'))
       return
     }
     if (values.employeeCategory === 'admin' && !canAssignAdmin) {
       setRootError(t('hr.employees.adminAccountNotice'))
       return
     }
-    if (currentEmployee?.userId && !values.workEmail.trim()) {
+    if ((currentEmployee?.userId || wantsLogin) && !values.workEmail.trim()) {
       form.setError('workEmail', { message: t('hr.employees.validation.emailRequired') })
+      return
+    }
+    if (values.linkUserId && !wantsLogin && !canLinkLogin) {
+      setRootError(t('hr.employees.validation.linkUserRequired'))
       return
     }
     const moduleAccess =
@@ -473,10 +502,10 @@ export function CreateEmployeeDialog({
           branchId: values.branchId,
           firstName: name.firstName,
           lastName: name.lastName,
-          workEmail: values.workEmail.trim(),
+          workEmail: values.workEmail.trim() || undefined,
           employeeCategory: values.employeeCategory,
-          createLoginAccount: true,
-          password: values.password,
+          createLoginAccount: wantsLogin,
+          ...(wantsLogin ? { password: values.password } : {}),
           moduleAccess,
           employmentType: values.employmentType || 'full_time',
           jobTitle: values.jobTitle.trim() || undefined,
@@ -529,7 +558,7 @@ export function CreateEmployeeDialog({
         }).unwrap()
         setSavedEmployee(saved)
       } else {
-        await updateEmployee({
+        saved = await updateEmployee({
           id: saved.id,
           body: {
             firstName: name.firstName,
@@ -561,7 +590,8 @@ export function CreateEmployeeDialog({
             leavePolicyId: values.leavePolicyId || null,
             holidayCalendarKey: values.holidayCalendarKey || null,
             commissionPlanId: values.commissionPlanId || null,
-            ...(values.password ? { password: values.password } : {}),
+            ...(wantsLogin ? { createLoginAccount: true, password: values.password } : {}),
+            ...(!wantsLogin && saved.userId && values.password ? { password: values.password } : {}),
             ...(canSubmitSensitive
               ? {
                   nationality: values.nationality.trim() || null,
@@ -592,6 +622,11 @@ export function CreateEmployeeDialog({
               : {}),
           },
         }).unwrap()
+      }
+
+      if (!saved.userId && !wantsLogin && values.linkUserId && canLinkLogin) {
+        saved = await linkEmployeeUser({ id: saved.id, userId: values.linkUserId }).unwrap()
+        setSavedEmployee(saved)
       }
 
       for (const slot of documentSlots) {
@@ -949,12 +984,15 @@ export function CreateEmployeeDialog({
               label={t('hr.fields.workEmail')}
               type="email"
               autoComplete="email"
-              required={!currentEmployee || Boolean(currentEmployee.userId)}
+              required={emailRequired}
               disabled={Boolean(currentEmployee?.userId) && !canUpdateLogin}
               error={form.formState.errors.workEmail ? t('hr.employees.validation.emailRequired') : undefined}
               {...register('workEmail', {
-                required: !currentEmployee || Boolean(currentEmployee.userId),
-                pattern: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+                required: emailRequired,
+                validate: (value) =>
+                  !value.trim() ||
+                  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) ||
+                  t('hr.employees.validation.emailRequired'),
               })}
             />
             <Input label={t('hr.fields.nationality')} disabled={sensitiveDisabled} {...register('nationality')} />
@@ -987,16 +1025,31 @@ export function CreateEmployeeDialog({
           ) : null}
         </section>
 
-        {!currentEmployee ? (
-          <section className="grid gap-3">
-            <div>
-              <h3 className="text-ink text-sm font-semibold">{t('hr.employees.sections.login')}</h3>
-              <p className="text-muted mt-1 text-xs">
-                {isAdminCategory
+        <section className="grid gap-3">
+          <div>
+            <h3 className="text-ink text-sm font-semibold">{t('hr.employees.sections.login')}</h3>
+            <p className="text-muted mt-1 text-xs">
+              {currentEmployee?.userId
+                ? t('hr.employees.linkedLoginNotice')
+                : isAdminCategory
                   ? t('hr.employees.adminAccountNotice')
                   : t('hr.employees.accountNotice')}
-              </p>
-            </div>
+            </p>
+          </div>
+          {!currentEmployee?.userId ? (
+            <p className="text-muted text-xs">
+              {canCreateLogin || canLinkLogin
+                ? t('hr.employees.createLoginLaterHint')
+                : t('hr.employees.noLoginNotice')}
+            </p>
+          ) : null}
+          {showCreateLogin ? (
+            <label className="text-ink flex items-center gap-2 text-sm">
+              <input type="checkbox" {...register('createLoginAccount')} />
+              {t('hr.employees.createLoginAccount')}
+            </label>
+          ) : null}
+          {showCreateLogin && createLoginAccount ? (
             <Input
               label={t('hr.fields.password')}
               type="password"
@@ -1006,18 +1059,12 @@ export function CreateEmployeeDialog({
               error={form.formState.errors.password ? t('hr.employees.passwordHint') : undefined}
               {...register('password', {
                 required: true,
-                minLength: 10,
-                maxLength: 128,
-                pattern: /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/,
+                validate: (value) =>
+                  /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{10,128}$/.test(value) ||
+                  t('hr.employees.passwordHint'),
               })}
             />
-          </section>
-        ) : currentEmployee.userId && canUpdateLogin ? (
-          <section className="grid gap-3">
-            <div>
-              <h3 className="text-ink text-sm font-semibold">{t('hr.employees.sections.login')}</h3>
-              <p className="text-muted mt-1 text-xs">{t('hr.employees.passwordChangeHint')}</p>
-            </div>
+          ) : currentEmployee?.userId && canUpdateLogin ? (
             <Input
               label={t('hr.fields.password')}
               type="password"
@@ -1025,19 +1072,34 @@ export function CreateEmployeeDialog({
               hint={
                 form.formState.errors.password
                   ? undefined
-                  : currentEmployee.userId
-                    ? t('hr.employees.loginPermissionNotice')
-                    : undefined
+                  : t('hr.employees.passwordChangeHint')
               }
               error={form.formState.errors.password ? t('hr.employees.passwordHint') : undefined}
               {...register('password', {
-                minLength: 10,
-                maxLength: 128,
-                pattern: /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/,
+                validate: (value) =>
+                  !value ||
+                  /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{10,128}$/.test(value) ||
+                  t('hr.employees.passwordHint'),
               })}
             />
-          </section>
-        ) : null}
+          ) : null}
+          {!currentEmployee?.userId && canLinkLogin && !createLoginAccount ? (
+            <Select
+              label={t('hr.employees.linkExistingAccount')}
+              options={[
+                { value: '', label: t('hr.employees.selectUserAccount') },
+                ...(usersQuery.data?.items ?? []).map((user) => ({
+                  value: user.id,
+                  label: `${user.name} (${user.email})`,
+                })),
+              ]}
+              {...register('linkUserId')}
+            />
+          ) : null}
+          {!currentEmployee?.userId && canLinkLogin && !createLoginAccount ? (
+            <p className="text-muted text-xs">{t('hr.employees.linkExistingAccountHint')}</p>
+          ) : null}
+        </section>
 
         <section className="grid gap-3">
           <div className="flex flex-wrap items-start justify-between gap-2">

@@ -13,7 +13,11 @@ import { Input, Select } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
 import { FuelIcon, GaugeIcon } from '@/components/ui/icons'
 import { API_MAX_PAGE_SIZE } from '@/config/constants'
-import { useGetVehiclesQuery } from '@/features/vehicles/api/vehiclesApi'
+import {
+  useGetVehicleInspectionsQuery,
+  useGetVehicleQuery,
+  useGetVehiclesQuery,
+} from '@/features/vehicles/api/vehiclesApi'
 import {
   money,
   previewReplacementBilling,
@@ -81,6 +85,26 @@ function createOtherChargeRow(): OtherChargeRow {
     type: '',
     amount: '',
   }
+}
+
+function latestInspectionReading(items: Record<string, unknown>[] | undefined): {
+  mileageKm?: number
+  fuelPercent?: number
+} {
+  for (const item of items ?? []) {
+    const mileageKm = typeof item.mileageKm === 'number' ? item.mileageKm : Number(item.mileageKm)
+    const fuelPercent = typeof item.fuelPercent === 'number' ? item.fuelPercent : Number(item.fuelPercent)
+    const reading: { mileageKm?: number; fuelPercent?: number } = {}
+    if (Number.isFinite(mileageKm)) reading.mileageKm = mileageKm
+    if (Number.isFinite(fuelPercent)) reading.fuelPercent = fuelPercent
+    if (reading.mileageKm != null || reading.fuelPercent != null) return reading
+  }
+  return {}
+}
+
+function maxMileage(...values: Array<number | undefined>): number | undefined {
+  const finite = values.filter((value): value is number => value != null && Number.isFinite(value))
+  return finite.length ? Math.max(...finite) : undefined
 }
 
 type ContractReplaceVehicleDialogProps = {
@@ -276,12 +300,14 @@ export function ContractReplaceVehicleDialog({
     NonNullable<ReplaceVehicleSubmitBody['previousVehicleStatus']>
   >('available')
   const [newVehicleId, setNewVehicleId] = useState('')
-  const [kmOut, setKmOut] = useState('0')
-  const [fuelOut, setFuelOut] = useState('75')
-  const [kmIn, setKmIn] = useState(handoverMileageKm != null ? String(handoverMileageKm) : '0')
+  const [kmOut, setKmOut] = useState('')
+  const [fuelOut, setFuelOut] = useState('')
+  const [kmIn, setKmIn] = useState(handoverMileageKm != null ? String(handoverMileageKm) : '')
   const [fuelIn, setFuelIn] = useState(
-    handoverFuelPercent != null ? String(handoverFuelPercent) : '50',
+    handoverFuelPercent != null ? String(handoverFuelPercent) : '',
   )
+  const appliedOriginalReadings = useRef(false)
+  const appliedReplacementId = useRef('')
   const [hasDamage, setHasDamage] = useState(false)
   const [damageNotes, setDamageNotes] = useState('')
   const [otherCharges, setOtherCharges] = useState<OtherChargeRow[]>([createOtherChargeRow()])
@@ -307,6 +333,31 @@ export function ContractReplaceVehicleDialog({
   const windowTo = availableTo
   const hasAvailabilityWindow = Boolean(windowFrom && windowTo)
 
+  const originalVehicleQuery = useGetVehicleQuery(currentVehicleId ?? '', {
+    skip: !open || !currentVehicleId,
+  })
+  const originalInspectionsQuery = useGetVehicleInspectionsQuery(currentVehicleId ?? '', {
+    skip: !open || !currentVehicleId,
+  })
+  const replacementVehicleQuery = useGetVehicleQuery(newVehicleId, {
+    skip: !open || !newVehicleId,
+  })
+  const replacementInspectionsQuery = useGetVehicleInspectionsQuery(newVehicleId, {
+    skip: !open || !newVehicleId,
+  })
+  const originalInspection = latestInspectionReading(originalInspectionsQuery.data?.items)
+  const replacementInspection = latestInspectionReading(replacementInspectionsQuery.data?.items)
+  const originalLatestMileage = maxMileage(
+    originalVehicleQuery.data?.mileageKm,
+    originalInspection.mileageKm,
+    handoverMileageKm,
+  )
+  const originalLatestFuel = handoverFuelPercent ?? originalInspection.fuelPercent
+  const replacementLatestMileage = maxMileage(
+    replacementVehicleQuery.data?.mileageKm,
+    replacementInspection.mileageKm,
+  )
+  const replacementLatestFuel = replacementInspection.fuelPercent
   const vehiclesQuery = useGetVehiclesQuery(
     {
       page: 1,
@@ -353,10 +404,12 @@ export function ContractReplaceVehicleDialog({
     setReplaceKind('permanent')
     setPreviousVehicleStatus('available')
     setNewVehicleId('')
-    setKmOut('0')
-    setFuelOut('75')
-    setKmIn(handoverMileageKm != null ? String(handoverMileageKm) : '0')
-    setFuelIn(handoverFuelPercent != null ? String(handoverFuelPercent) : '50')
+    setKmOut('')
+    setFuelOut('')
+    setKmIn(handoverMileageKm != null ? String(handoverMileageKm) : '')
+    setFuelIn(handoverFuelPercent != null ? String(handoverFuelPercent) : '')
+    appliedOriginalReadings.current = false
+    appliedReplacementId.current = ''
     setHasDamage(false)
     setDamageNotes('')
     setOtherCharges([createOtherChargeRow()])
@@ -372,6 +425,39 @@ export function ContractReplaceVehicleDialog({
     // Keep the retry key and replacement time stable while this dialog stays open.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
+
+  useEffect(() => {
+    if (!open || appliedOriginalReadings.current) return
+    if (originalVehicleQuery.isFetching || originalInspectionsQuery.isFetching) return
+    if (originalLatestMileage == null && originalLatestFuel == null) return
+    if (originalLatestMileage != null) setKmIn(String(originalLatestMileage))
+    if (originalLatestFuel != null) setFuelIn(String(originalLatestFuel))
+    appliedOriginalReadings.current = true
+  }, [
+    open,
+    originalInspectionsQuery.isFetching,
+    originalLatestFuel,
+    originalLatestMileage,
+    originalVehicleQuery.isFetching,
+  ])
+
+  useEffect(() => {
+    if (!open || !newVehicleId) return
+    if (appliedReplacementId.current === newVehicleId) return
+    if (replacementVehicleQuery.isFetching || replacementInspectionsQuery.isFetching) return
+    if (replacementLatestMileage != null) setKmOut(String(replacementLatestMileage))
+    else setKmOut('')
+    if (replacementLatestFuel != null) setFuelOut(String(Math.round(replacementLatestFuel)))
+    else setFuelOut('')
+    appliedReplacementId.current = newVehicleId
+  }, [
+    open,
+    newVehicleId,
+    replacementInspectionsQuery.isFetching,
+    replacementLatestFuel,
+    replacementLatestMileage,
+    replacementVehicleQuery.isFetching,
+  ])
 
   const rentalPeriod = useMemo<RentalPeriod>(() => {
     const raw = String(contractDetails?.rentalPeriod ?? 'daily').toLowerCase()
@@ -470,19 +556,23 @@ export function ContractReplaceVehicleDialog({
           const previousKm = Number(kmIn)
           const previousFuel = Number(fuelIn)
 
-          if (!Number.isFinite(nextKm) || nextKm < 0) {
+          if (!kmOut.trim() || !Number.isFinite(nextKm) || nextKm < 0) {
             setFormError(t('contracts.form.replacementInvalidKmOut'))
             return
           }
-          if (!Number.isFinite(nextFuel) || nextFuel < 0 || nextFuel > 100) {
+          if (!fuelOut.trim() || !Number.isFinite(nextFuel) || nextFuel < 0 || nextFuel > 100) {
             setFormError(t('contracts.form.replacementInvalidFuel'))
             return
           }
-          if (!Number.isFinite(previousKm) || previousKm < 0) {
+          if (replacementLatestMileage != null && nextKm < replacementLatestMileage) {
+            setFormError(t('contracts.form.replacementKmOutBelowVehicle'))
+            return
+          }
+          if (!kmIn.trim() || !Number.isFinite(previousKm) || previousKm < 0) {
             setFormError(t('contracts.form.replacementInvalidKmIn'))
             return
           }
-          if (!Number.isFinite(previousFuel) || previousFuel < 0 || previousFuel > 100) {
+          if (!fuelIn.trim() || !Number.isFinite(previousFuel) || previousFuel < 0 || previousFuel > 100) {
             setFormError(t('contracts.form.replacementInvalidFuel'))
             return
           }
@@ -632,7 +722,7 @@ export function ContractReplaceVehicleDialog({
           />
           <p className="text-muted text-xs sm:col-span-2">{t('contracts.form.replacementPreviousStatusHint')}</p>
           <Select
-            label={t('contracts.form.replacementCurrentVehicle')}
+            label={t('contracts.form.replacementOriginalVehicle')}
             value={currentVehicleId || 'current'}
             options={[
               {
@@ -646,6 +736,40 @@ export function ContractReplaceVehicleDialog({
             className="disabled:cursor-default disabled:opacity-100"
           />
         </div>
+        <section className="border-line bg-canvas/50 grid gap-2 rounded-2xl border p-4">
+          <h3 className="text-ink text-sm font-semibold">{t('contracts.form.replacementHandoverSummary')}</h3>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-1">
+              <p className="text-ink text-sm font-medium">{t('contracts.form.replacementOriginalVehicle')}</p>
+              <p className="text-muted text-xs" dir="ltr">{currentVehicleLabel}</p>
+              <p className="text-sm" dir="ltr">
+                {t('contracts.form.replacementLatestMileage')}: {originalLatestMileage ?? '—'} KM
+              </p>
+              <p className="text-sm" dir="ltr">
+                {t('contracts.form.replacementLatestFuel')}: {originalLatestFuel != null ? `${originalLatestFuel}%` : '—'}
+              </p>
+            </div>
+            <div className="grid gap-1">
+              <p className="text-ink text-sm font-medium">{t('contracts.form.replacementNewVehicle')}</p>
+              <p className="text-muted text-xs" dir="ltr">
+                {replacementVehicleQuery.data
+                  ? `${replacementVehicleQuery.data.plateNumber} · ${replacementVehicleQuery.data.make} ${replacementVehicleQuery.data.model}`
+                  : t('contracts.form.replacementSelectVehicle')}
+              </p>
+              <p className="text-sm" dir="ltr">
+                {t('contracts.form.replacementLatestMileage')}: {replacementLatestMileage ?? '—'} KM
+              </p>
+              <p className="text-sm" dir="ltr">
+                {t('contracts.form.replacementLatestFuel')}: {replacementLatestFuel != null ? `${replacementLatestFuel}%` : '—'}
+              </p>
+              {newVehicleId ? (
+                <p className="text-sm" dir="ltr">
+                  {t('contracts.form.replacementCapturedHandover')}: {kmOut || '—'} KM · {fuelOut || '—'}%
+                </p>
+              ) : null}
+            </div>
+          </div>
+        </section>
 
         <section className="border-brand/20 bg-brand/5 grid gap-3 rounded-2xl border p-4">
           <h3 className="text-ink text-sm font-semibold">{t('contracts.form.replacementNewSection')}</h3>

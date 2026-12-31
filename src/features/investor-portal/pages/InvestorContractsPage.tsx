@@ -5,6 +5,7 @@ import { useGetInvestorContractsQuery } from '@/features/investor-portal/api/inv
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useSearchPagination } from '@/hooks/useSearchPagination'
 import { useTranslation } from '@/i18n'
+import { formatOperationalCalendarDate, operationalTimeZone } from '@/features/bookings/utils/operationalTime'
 
 export function InvestorContractsPage() {
   const { t } = useTranslation()
@@ -51,7 +52,8 @@ export function InvestorContractsPage() {
                       </td>
                       <td className="px-4 py-3">{row.status}</td>
                       <td className="px-4 py-3" dir="ltr">
-                        {row.startsAt.slice(0, 10)} → {row.endsAt.slice(0, 10)}
+                        {formatOperationalCalendarDate(row.startsAt, operationalTimeZone(row.timezone))} →{' '}
+                        {formatOperationalCalendarDate(row.endsAt, operationalTimeZone(row.timezone))}
                       </td>
                     </tr>
                   ))}

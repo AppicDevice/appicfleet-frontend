@@ -74,7 +74,7 @@ export type FleetCalendarVehicle = z.infer<typeof fleetCalendarVehicleSchema>
 export const fleetCalendarResultSchema = z.object({
   from: z.string(),
   to: z.string(),
-  timezone: z.string().optional().default('Asia/Dubai'),
+  timezone: z.string().optional(),
   turnaroundBufferMinutes: z.number().optional().default(60),
   summary: fleetCalendarSummarySchema.default({
     total: 0,

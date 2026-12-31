@@ -12,6 +12,10 @@ type ReplacementRow = {
   replacementPlate: string
   reason: string
   occurredAt?: string
+  previousMileageKm?: number
+  previousFuelPercent?: number
+  newMileageKm?: number
+  newFuelPercent?: number
 }
 
 type Props = {
@@ -95,6 +99,24 @@ export function ContractReplacementHistoryCard({
                       <span className="font-medium">{event.replacementPlate}</span>
                       {event.reason ? (
                         <span className="text-muted mt-0.5 block text-xs">{event.reason}</span>
+                      ) : null}
+                      {event.previousMileageKm != null || event.previousFuelPercent != null ? (
+                        <span className="text-muted mt-0.5 block text-xs">
+                          {t('contracts.replacementHistory.originalReadings', {
+                            plate: event.previousPlate,
+                            km: event.previousMileageKm != null ? String(event.previousMileageKm) : '—',
+                            fuel: event.previousFuelPercent != null ? String(event.previousFuelPercent) : '—',
+                          })}
+                        </span>
+                      ) : null}
+                      {event.newMileageKm != null || event.newFuelPercent != null ? (
+                        <span className="text-muted mt-0.5 block text-xs">
+                          {t('contracts.replacementHistory.replacementReadings', {
+                            plate: event.replacementPlate,
+                            km: event.newMileageKm != null ? String(event.newMileageKm) : '—',
+                            fuel: event.newFuelPercent != null ? String(event.newFuelPercent) : '—',
+                          })}
+                        </span>
                       ) : null}
                     </td>
                     <td className="px-3 py-2.5">

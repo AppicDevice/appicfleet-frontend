@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react'
+import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
+import { useLegalEntityOptions } from '@/features/legal-entities/hooks/useLegalEntityOptions'
 import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import type { ReportFilters } from '@/features/reports/schemas/reports.schema'
+import { zonedLocalToUtc } from '@/features/bookings/utils/zonedTime'
 
 const PRESETS = [
   'today',
@@ -16,6 +19,8 @@ const PRESETS = [
 
 export function useReportFilters(initial?: Partial<ReportFilters>) {
   const scope = useOrganizationScope()
+  const branches = useBranchOptions({ organizationId: scope.organizationId })
+  const legalEntities = useLegalEntityOptions({ organizationId: scope.organizationId })
   const [preset, setPreset] = useState(initial?.preset ?? 'this_month')
   const [from, setFrom] = useState(initial?.from ?? '')
   const [to, setTo] = useState(initial?.to ?? '')
@@ -24,11 +29,21 @@ export function useReportFilters(initial?: Partial<ReportFilters>) {
   const [status, setStatus] = useState(initial?.status ?? '')
   const [page, setPage] = useState(1)
 
+  const reportTimeZone =
+    (branchId && branches.timezoneById.get(branchId)) ||
+    (legalEntityId && legalEntities.timezoneById.get(legalEntityId)) ||
+    'UTC'
+
   const filters = useMemo<ReportFilters>(() => {
     const toIso = (value: string) => {
       if (!value) return undefined
-      const date = new Date(value)
-      return Number.isNaN(date.getTime()) ? undefined : date.toISOString()
+      const [date, time] = value.split('T')
+      if (date && time) {
+        const instant = zonedLocalToUtc(date, time.slice(0, 5), reportTimeZone)
+        return Number.isNaN(instant.getTime()) ? undefined : instant.toISOString()
+      }
+      const parsed = new Date(value)
+      return Number.isNaN(parsed.getTime()) ? undefined : parsed.toISOString()
     }
     return {
       preset: preset || undefined,
@@ -41,7 +56,7 @@ export function useReportFilters(initial?: Partial<ReportFilters>) {
       page,
       pageSize: 20,
     }
-  }, [preset, from, to, branchId, legalEntityId, status, page, scope.organizationId])
+  }, [preset, from, to, branchId, legalEntityId, status, page, scope.organizationId, reportTimeZone])
 
   return {
     presets: PRESETS,

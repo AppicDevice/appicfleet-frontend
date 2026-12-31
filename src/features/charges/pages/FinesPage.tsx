@@ -20,16 +20,22 @@ import type { Fine } from '@/features/charges/schemas/charges.schema'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useSearchPagination } from '@/hooks/useSearchPagination'
 import { useTranslation } from '@/i18n'
+import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
+import { formatInZone } from '@/features/bookings/utils/zonedTime'
+import { operationalTimeZone } from '@/features/bookings/utils/operationalTime'
+import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 
 const PAGE_SIZE = 20
 
 export function FinesPage() {
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
   useDocumentTitle(t('charges.fines.title'))
   const navigate = useNavigate()
   const { can } = usePermissions()
   const roles = useAppSelector((state) => state.auth.user?.roles)
   const options = useChargesOptions()
+  const organizationScope = useOrganizationScope()
+  const branches = useBranchOptions({ organizationId: organizationScope.organizationId })
   const { searchInput, setSearchInput, search, page, setPage } = useSearchPagination()
   const [status, setStatus] = useState('')
   const [creating, setCreating] = useState(false)
@@ -57,7 +63,7 @@ export function FinesPage() {
     },
     { id: 'vehicle', header: t('charges.fields.vehicle'), className: 'w-[14%]', cell: (row) => row.vehiclePlate ?? '—' },
     { id: 'customer', header: t('charges.fields.customer'), className: 'w-[20%]', cell: (row) => row.customerName ?? '—' },
-    { id: 'event', header: t('charges.fields.eventAt'), className: 'w-[18%]', cell: (row) => <span dir="ltr">{row.eventAt}</span> },
+    { id: 'event', header: t('charges.fields.eventAt'), className: 'w-[18%]', cell: (row) => <span dir="ltr">{formatInZone(row.eventAt, operationalTimeZone(undefined, branches.timezoneById.get(row.branchId)), locale)}</span> },
     { id: 'amount', header: t('charges.columns.amount'), className: 'w-[16%]', cell: (row) => <span dir="ltr">{row.currency} {row.amount}</span> },
     { id: 'status', header: t('common.status'), className: 'w-[16%]', cell: (row) => <StatusBadge value={row.status} options={options.fineStatusOptions} /> },
   ]

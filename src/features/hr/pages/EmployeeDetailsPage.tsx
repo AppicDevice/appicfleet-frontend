@@ -7,13 +7,19 @@ import { Alert } from '@/components/ui/Alert'
 import { Modal, ModalActions } from '@/components/ui/Modal'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { PERMISSIONS } from '@/app/router/access'
+import { Input, Select } from '@/components/ui/Input'
+import { API_MAX_PAGE_SIZE } from '@/config/constants'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
 import {
   useChangeEmployeeStatusMutation,
   useGetEmployeeDocumentsQuery,
   useGetEmployeeQuery,
+  useLinkEmployeeUserMutation,
+  useUnlinkEmployeeUserMutation,
+  useUpdateEmployeeMutation,
 } from '@/features/hr/api/hrApi'
 import { employmentStatusOptions, hrDocumentStatusOptions } from '@/features/hr/statusOptions'
+import { useGetUsersQuery } from '@/features/users/api/usersApi'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
@@ -29,10 +35,23 @@ export function EmployeeDetailsPage() {
     { skip: !employeeId || !can(PERMISSIONS.hrEmployeeDocumentView) },
   )
   const [changeStatus] = useChangeEmployeeStatusMutation()
+  const [updateEmployee] = useUpdateEmployeeMutation()
+  const [linkEmployeeUser] = useLinkEmployeeUserMutation()
+  const [unlinkEmployeeUser] = useUnlinkEmployeeUserMutation()
   const [error, setError] = useState<string | undefined>()
   const [terminationOpen, setTerminationOpen] = useState(false)
   const [terminationError, setTerminationError] = useState<string | undefined>()
   const [terminating, setTerminating] = useState(false)
+  const [linkUserId, setLinkUserId] = useState('')
+  const [createLoginEmail, setCreateLoginEmail] = useState('')
+  const [createLoginPassword, setCreateLoginPassword] = useState('')
+  const [loginBusy, setLoginBusy] = useState(false)
+  const canLinkLogin = can(PERMISSIONS.hrEmployeeUpdate) && can(PERMISSIONS.usersView) && can(PERMISSIONS.usersUpdate)
+  const canCreateLogin = can(PERMISSIONS.hrEmployeeUpdate) && can(PERMISSIONS.usersCreate)
+  const usersQuery = useGetUsersQuery(
+    { page: 1, pageSize: API_MAX_PAGE_SIZE },
+    { skip: !canLinkLogin || Boolean(query.data?.userId) },
+  )
 
   useDocumentTitle(
     query.data
@@ -135,6 +154,13 @@ export function EmployeeDetailsPage() {
                 <span dir="ltr">{employee.workEmail ?? '—'}</span>
               </p>
               <p>
+                <span className="text-muted text-sm">{t('hr.employees.sections.login')}</span>
+                <br />
+                {employee.userId
+                  ? t('hr.employees.linkedLoginNotice')
+                  : t('hr.employees.noLoginNotice')}
+              </p>
+              <p>
                 <span className="text-muted text-sm">{t('hr.fields.workPhone')}</span>
                 <br />
                 <span dir="ltr">{employee.workPhone ?? '—'}</span>
@@ -235,6 +261,120 @@ export function EmployeeDetailsPage() {
                 <span dir="ltr">{String(employee.wpsPersonId ?? '—')}</span>
               </p>
             </div>
+            {!employee.userId && (canCreateLogin || canLinkLogin) ? (
+              <section className="border-line bg-surface grid gap-3 rounded-lg border p-5">
+                <h2 className="text-ink text-lg font-semibold">{t('hr.employees.sections.login')}</h2>
+                <p className="text-muted text-sm">{t('hr.employees.createLoginLaterHint')}</p>
+                {canCreateLogin ? (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Input
+                      label={t('hr.fields.workEmail')}
+                      type="email"
+                      value={createLoginEmail || employee.workEmail || ''}
+                      onChange={(event) => setCreateLoginEmail(event.target.value)}
+                    />
+                    <Input
+                      label={t('hr.fields.password')}
+                      type="password"
+                      autoComplete="new-password"
+                      value={createLoginPassword}
+                      onChange={(event) => setCreateLoginPassword(event.target.value)}
+                      hint={t('hr.employees.passwordHint')}
+                    />
+                    <div>
+                      <Button
+                        type="button"
+                        loading={loginBusy}
+                        onClick={() => {
+                          const email = (createLoginEmail || employee.workEmail || '').trim()
+                          if (!email || !createLoginPassword) {
+                            setError(t('hr.employees.validation.loginRequired'))
+                            return
+                          }
+                          setError(undefined)
+                          setLoginBusy(true)
+                          void updateEmployee({
+                            id: employee.id,
+                            body: {
+                              workEmail: email,
+                              createLoginAccount: true,
+                              password: createLoginPassword,
+                            },
+                          })
+                            .unwrap()
+                            .then(() => {
+                              setCreateLoginPassword('')
+                            })
+                            .catch((caught) => setError(normalizeApiError(caught).message))
+                            .finally(() => setLoginBusy(false))
+                        }}
+                      >
+                        {t('hr.employees.createLoginAccount')}
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+                {canLinkLogin ? (
+                  <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+                    <Select
+                      label={t('hr.employees.linkExistingAccount')}
+                      value={linkUserId}
+                      onChange={(event) => setLinkUserId(event.target.value)}
+                      options={[
+                        { value: '', label: t('hr.employees.selectUserAccount') },
+                        ...(usersQuery.data?.items ?? []).map((user) => ({
+                          value: user.id,
+                          label: `${user.name} (${user.email})`,
+                        })),
+                      ]}
+                    />
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      loading={loginBusy}
+                      onClick={() => {
+                        if (!linkUserId) {
+                          setError(t('hr.employees.validation.linkUserRequired'))
+                          return
+                        }
+                        setError(undefined)
+                        setLoginBusy(true)
+                        void linkEmployeeUser({ id: employee.id, userId: linkUserId })
+                          .unwrap()
+                          .then(() => setLinkUserId(''))
+                          .catch((caught) => setError(normalizeApiError(caught).message))
+                          .finally(() => setLoginBusy(false))
+                      }}
+                    >
+                      {t('hr.employees.linkAccount')}
+                    </Button>
+                  </div>
+                ) : null}
+              </section>
+            ) : null}
+            {employee.userId && can(PERMISSIONS.hrEmployeeUpdate) ? (
+              <section className="border-line bg-surface grid gap-3 rounded-lg border p-5">
+                <h2 className="text-ink text-lg font-semibold">{t('hr.employees.sections.login')}</h2>
+                <p className="text-muted text-sm">{t('hr.employees.unlinkAccountHint')}</p>
+                <div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    loading={loginBusy}
+                    onClick={() => {
+                      setError(undefined)
+                      setLoginBusy(true)
+                      void unlinkEmployeeUser(employee.id)
+                        .unwrap()
+                        .catch((caught) => setError(normalizeApiError(caught).message))
+                        .finally(() => setLoginBusy(false))
+                    }}
+                  >
+                    {t('hr.employees.unlinkAccount')}
+                  </Button>
+                </div>
+              </section>
+            ) : null}
             {error ? (
               <p role="alert" className="text-danger text-sm">
                 {error}

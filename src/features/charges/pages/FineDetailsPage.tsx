@@ -16,14 +16,18 @@ import { useFineActionMutation, useGetFineQuery } from '@/features/charges/api/c
 import { useChargesOptions } from '@/features/charges/hooks/useChargesOptions'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
+import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
+import { formatInZone } from '@/features/bookings/utils/zonedTime'
+import { operationalTimeZone } from '@/features/bookings/utils/operationalTime'
 
 export function FineDetailsPage() {
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
   const { fineId = '' } = useParams()
   const options = useChargesOptions()
   const { can } = usePermissions()
   const roles = useAppSelector((state) => state.auth.user?.roles)
   const query = useGetFineQuery(fineId, { skip: !fineId })
+  const branches = useBranchOptions({ organizationId: query.data?.organizationId })
   const [action, actionState] = useFineActionMutation()
   const [reviewOpen, setReviewOpen] = useState(false)
   const [contractId, setContractId] = useState('')
@@ -83,7 +87,7 @@ export function FineDetailsPage() {
             <div><p className="text-muted text-sm">{t('charges.fields.vehicle')}</p><p dir="ltr">{fine.vehiclePlate ?? '—'}</p></div>
             <div><p className="text-muted text-sm">{t('charges.fields.customer')}</p><p>{fine.customerName ?? '—'}</p></div>
             <div><p className="text-muted text-sm">{t('charges.fields.contract')}</p><p dir="ltr">{fine.contractId ?? '—'}</p></div>
-            <div><p className="text-muted text-sm">{t('charges.fields.eventAt')}</p><p dir="ltr">{fine.eventAt}</p></div>
+            <div><p className="text-muted text-sm">{t('charges.fields.eventAt')}</p><p dir="ltr">{formatInZone(fine.eventAt, operationalTimeZone(undefined, branches.timezoneById.get(fine.branchId)), locale)}</p></div>
             <div><p className="text-muted text-sm">{t('charges.fields.externalReference')}</p><p dir="ltr">{fine.externalReference}</p></div>
             <div><p className="text-muted text-sm">{t('charges.fields.assignmentResolution')}</p><p>{fine.assignmentResolution}</p></div>
           </div>

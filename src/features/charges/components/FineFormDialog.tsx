@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Input, Select } from '@/components/ui/Input'
 import { Modal, ModalActions } from '@/components/ui/Modal'
@@ -11,8 +11,8 @@ import { useLegalEntityOptions } from '@/features/legal-entities/hooks/useLegalE
 import { useGetVehiclesQuery } from '@/features/vehicles/api/vehiclesApi'
 import { useTranslation } from '@/i18n'
 import { zonedLocalToUtc } from '@/features/bookings/utils/zonedTime'
-import { browserTimeZone } from '@/utils/browserTime'
-import { todayDateInput } from '@/utils/dates'
+import { operationalTimeZone } from '@/features/bookings/utils/operationalTime'
+import { getZonedYmd } from '@/features/vehicles/utils/fleetTimezone'
 
 type Props = {
   open: boolean
@@ -36,17 +36,27 @@ export function FineFormDialog({ open, onClose, onSubmit }: Props) {
   const [externalReference, setExternalReference] = useState('')
   const [provider, setProvider] = useState('RTA')
   const [fineType, setFineType] = useState('speeding')
-  const [eventDate, setEventDate] = useState(todayDateInput())
+  const [eventDate, setEventDate] = useState('')
   const [eventTime, setEventTime] = useState('10:00')
   const [amount, setAmount] = useState('500.00')
   const [location, setLocation] = useState('')
   const [description, setDescription] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const eventZone = operationalTimeZone(
+    undefined,
+    branches.timezoneById.get(
+      branchId || (vehiclesQuery.data?.items ?? []).find((item) => item.id === vehicleId)?.branchId || '',
+    ),
+  )
+  useEffect(() => {
+    if (!open) return
+    if (!eventDate) setEventDate(getZonedYmd(new Date(), eventZone))
+  }, [open, eventDate, eventZone])
 
   const submit = async () => {
     setError('')
-    if (!vehicleId || !externalReference || !amount) {
+    if (!vehicleId || !externalReference || !amount || !eventDate || !eventTime) {
       setError(t('charges.form.required'))
       return
     }
@@ -60,7 +70,7 @@ export function FineFormDialog({ open, onClose, onSubmit }: Props) {
         provider,
         fineType,
         source: 'manual',
-        eventAt: zonedLocalToUtc(eventDate, eventTime, browserTimeZone()).toISOString(),
+        eventAt: zonedLocalToUtc(eventDate, eventTime, eventZone).toISOString(),
         amount,
         location: location || undefined,
         description: description || undefined,

@@ -22,9 +22,11 @@ import { useTranslation } from '@/i18n'
 import type { MessageKey } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
 import { formatInZone, zonedLocalToUtc } from '@/features/bookings/utils/zonedTime'
+import { FLEET_DEFAULT_TIMEZONE } from '@/features/vehicles/utils/fleetTimezone'
+import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
 import { cn } from '@/utils/cn'
 
-const FLEET_TIMEZONE = 'Asia/Dubai'
+const FLEET_TIMEZONE = FLEET_DEFAULT_TIMEZONE
 
 function isCustomerReference(value?: string): boolean {
   return Boolean(value && /^CUS-\d+$/i.test(value.trim()))
@@ -272,6 +274,12 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
   const { t, locale, tm } = useTranslation()
   const { can } = usePermissions()
   const organizationScope = useOrganizationScope()
+  const branches = useBranchOptions({ organizationId: organizationScope.organizationId, enabled: open })
+  const sharedBranchZone = useMemo(() => {
+    const zones = [...new Set(branches.items.map((branch) => branch.timezone?.trim()).filter((zone): zone is string => Boolean(zone)))]
+    return zones.length === 1 ? zones[0] : undefined
+  }, [branches.items])
+  const assistantZone = (stored?: string) => stored?.trim() || sharedBranchZone || FLEET_TIMEZONE
   const statusQuery = useGetContractAiAssistantStatusQuery(undefined, { skip: !open })
   const [turn, turnState] = useContractAiAssistantTurnMutation()
   const [createContract, createState] = useContractAiAssistantCreateMutation()
@@ -484,13 +492,13 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
             }
           : null,
         draft.startsAt
-          ? { key: 'start', label: t('contracts.aiAssistant.fields.start'), value: formatAssistantInstant(draft.startsAt, locale, draft.timezone || FLEET_TIMEZONE) }
+          ? { key: 'start', label: t('contracts.aiAssistant.fields.start'), value: formatAssistantInstant(draft.startsAt, locale, assistantZone(draft.timezone)) }
           : null,
         draft.endsAt
-          ? { key: 'end', label: t('contracts.aiAssistant.fields.end'), value: formatAssistantInstant(draft.endsAt, locale, draft.timezone || FLEET_TIMEZONE) }
+          ? { key: 'end', label: t('contracts.aiAssistant.fields.end'), value: formatAssistantInstant(draft.endsAt, locale, assistantZone(draft.timezone)) }
           : null,
         draft.startsAt || draft.endsAt
-          ? { key: 'timezone', label: t('contracts.aiAssistant.fields.timezone'), value: draft.timezone || FLEET_TIMEZONE }
+          ? { key: 'timezone', label: t('contracts.aiAssistant.fields.timezone'), value: assistantZone(draft.timezone) }
           : null,
         draft.rentalPeriod
           ? {
@@ -628,7 +636,7 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
     }
     if (!merged.startsAt?.trim() && fallback.startsAt) merged.startsAt = fallback.startsAt
     if (!merged.endsAt?.trim() && fallback.endsAt) merged.endsAt = fallback.endsAt
-    const zone = merged.timezone || fallback.timezone || FLEET_TIMEZONE
+    const zone = assistantZone(merged.timezone || fallback.timezone)
     if (merged.startsAt) merged.startsAt = assistantInstantIso(merged.startsAt, zone)
     if (merged.endsAt) merged.endsAt = assistantInstantIso(merged.endsAt, zone)
     const missing = computeMissing(merged)
@@ -672,7 +680,7 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
     const result = await turn({
       organizationId: organizationScope.organizationId,
       locale: locale === 'ar' ? 'ar' : 'en',
-      timezone: draft.timezone || FLEET_TIMEZONE,
+      timezone: assistantZone(draft.timezone),
       messages: history,
       draft: safeDraft,
     }).unwrap()
@@ -947,7 +955,7 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
 
   async function confirmDates() {
     if (!pickupDate || !returnDate || !pickupTime || !returnTime) return
-    const zone = draftRef.current.timezone || FLEET_TIMEZONE
+    const zone = assistantZone(draftRef.current.timezone)
     const startsAt = zonedLocalToUtc(pickupDate, pickupTime, zone)
     const endsAt = zonedLocalToUtc(returnDate, returnTime, zone)
     if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime()) || !(endsAt > startsAt)) {
@@ -1803,7 +1811,7 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
                 <div className="border-line bg-surface max-w-[92%] space-y-2 rounded-2xl border p-3">
                   <p className="text-muted text-xs font-medium">{t('contracts.aiAssistant.step.dates')}</p>
                   <p className="text-muted text-xs">
-                    {t('contracts.aiAssistant.datesHint', { timezone: draft.timezone || FLEET_TIMEZONE })}
+                    {t('contracts.aiAssistant.datesHint', { timezone: assistantZone(draft.timezone) })}
                   </p>
                   <div className="grid gap-2 sm:grid-cols-2">
                     <label className="grid gap-1 text-xs">
@@ -2180,10 +2188,10 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
                     .join(' · ') || [displayPlate(draft.vehiclePlate), draft.vehicleName].filter(Boolean).join(' · ')}
                 </p>
                 <p>
-                  {formatAssistantInstant(draft.startsAt, locale, draft.timezone || FLEET_TIMEZONE)} →{' '}
-                  {formatAssistantInstant(draft.endsAt, locale, draft.timezone || FLEET_TIMEZONE)}
+                  {formatAssistantInstant(draft.startsAt, locale, assistantZone(draft.timezone))} →{' '}
+                  {formatAssistantInstant(draft.endsAt, locale, assistantZone(draft.timezone))}
                 </p>
-                <p>{draft.timezone || FLEET_TIMEZONE}</p>
+                <p>{assistantZone(draft.timezone)}</p>
                 <p>
                   {draft.dailyRate} · {draft.rentalPeriod}
                   {draft.discountConfirmed ? ` · ${draft.discount ?? '0.00'}` : ''}

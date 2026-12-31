@@ -15,14 +15,18 @@ import { useGetTollQuery, useTollActionMutation } from '@/features/charges/api/c
 import { useChargesOptions } from '@/features/charges/hooks/useChargesOptions'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
+import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
+import { formatInZone } from '@/features/bookings/utils/zonedTime'
+import { operationalTimeZone } from '@/features/bookings/utils/operationalTime'
 
 export function TollDetailsPage() {
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
   const { tollId = '' } = useParams()
   const options = useChargesOptions()
   const { can } = usePermissions()
   const roles = useAppSelector((state) => state.auth.user?.roles)
   const query = useGetTollQuery(tollId, { skip: !tollId })
+  const branches = useBranchOptions({ organizationId: query.data?.organizationId })
   const [action, actionState] = useTollActionMutation()
   const [reviewOpen, setReviewOpen] = useState(false)
   const [contractId, setContractId] = useState('')
@@ -64,7 +68,7 @@ export function TollDetailsPage() {
             <div><p className="text-muted text-sm">{t('charges.fields.provider')}</p><p>{toll.provider}</p></div>
             <div><p className="text-muted text-sm">{t('charges.fields.vehicle')}</p><p dir="ltr">{toll.vehiclePlate ?? '—'}</p></div>
             <div><p className="text-muted text-sm">{t('charges.fields.customer')}</p><p>{toll.customerName ?? '—'}</p></div>
-            <div><p className="text-muted text-sm">{t('charges.fields.eventAt')}</p><p dir="ltr">{toll.eventAt}</p></div>
+            <div><p className="text-muted text-sm">{t('charges.fields.eventAt')}</p><p dir="ltr">{formatInZone(toll.eventAt, operationalTimeZone(undefined, branches.timezoneById.get(toll.branchId)), locale)}</p></div>
             <div><p className="text-muted text-sm">{t('charges.fields.externalReference')}</p><p dir="ltr">{toll.externalReference}</p></div>
             <div><p className="text-muted text-sm">{t('charges.fields.gate')}</p><p>{toll.gate ?? '—'}</p></div>
             <div><p className="text-muted text-sm">{t('charges.fields.assignmentResolution')}</p><p>{toll.assignmentResolution}</p></div>

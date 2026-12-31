@@ -255,7 +255,9 @@ export const accountingApi = baseApi.injectEndpoints({
         items: Array<{
           id: string
           accountingDate?: string
+          journalId?: string
           journalNumber?: string
+          reference?: string
           description?: string
           debit: string
           credit: string
@@ -273,7 +275,9 @@ export const accountingApi = baseApi.injectEndpoints({
         items: Array<{
           id: string
           accountingDate?: string
+          journalId?: string
           journalNumber?: string
+          reference?: string
           description?: string
           debit: string
           credit: string

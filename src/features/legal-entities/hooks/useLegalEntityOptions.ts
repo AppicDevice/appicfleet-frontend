@@ -39,5 +39,6 @@ export function useLegalEntityOptions({
     isLoading: query.isLoading,
     options: items.map((entity) => ({ value: entity.id, label: entity.displayName })),
     nameById: new Map(items.map((entity) => [entity.id, entity.displayName])),
+    timezoneById: new Map(items.map((entity) => [entity.id, entity.timezone])),
   }
 }

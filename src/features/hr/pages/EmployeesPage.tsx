@@ -387,6 +387,8 @@ export function EmployeesPage() {
         canViewDocuments={can(PERMISSIONS.hrEmployeeDocumentView)}
         canManageDocuments={can(PERMISSIONS.hrEmployeeDocumentManage)}
         canUpdateLogin={can(PERMISSIONS.usersUpdate)}
+        canCreateLogin={can(PERMISSIONS.usersCreate)}
+        canLinkLogin={can(PERMISSIONS.usersView) && can(PERMISSIONS.usersUpdate)}
         onSaved={() => {
           void query.refetch()
           void statsQuery.refetch()
@@ -413,6 +415,8 @@ export function EmployeesPage() {
               canViewDocuments={can(PERMISSIONS.hrEmployeeDocumentView)}
               canManageDocuments={can(PERMISSIONS.hrEmployeeDocumentManage)}
               canUpdateLogin={can(PERMISSIONS.usersUpdate)}
+              canCreateLogin={can(PERMISSIONS.usersCreate)}
+              canLinkLogin={can(PERMISSIONS.usersView) && can(PERMISSIONS.usersUpdate)}
               onSaved={() => {
                 void query.refetch()
                 void statsQuery.refetch()

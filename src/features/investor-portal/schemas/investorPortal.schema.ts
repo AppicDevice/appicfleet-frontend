@@ -65,6 +65,7 @@ export const investorContractItemSchema = z.object({
   vehicleId: z.string().nullable().optional(),
   startsAt: z.string(),
   endsAt: z.string(),
+  timezone: z.string().optional(),
   status: z.string(),
   branchId: z.string(),
   customerName: z.string().nullable().optional(),

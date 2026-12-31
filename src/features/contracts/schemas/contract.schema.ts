@@ -70,6 +70,63 @@ export const contractSettlementSchema = z.object({
   totalAmount: z.string(),
   isTaxInvoice: z.boolean(),
   disclaimer: z.string(),
+  snapshot: z
+    .object({
+      customerName: z.string().optional(),
+      customerPhone: z.string().optional(),
+      contractNumber: z.string().optional(),
+      vehiclePlate: z.string().optional(),
+      vehicleName: z.string().optional(),
+      originalRentalAmount: z.string().optional(),
+      extensionAmount: z.string().optional(),
+      additionalCharges: z.string().optional(),
+      discountAmount: z.string().optional(),
+      vatAmount: z.string().optional(),
+      totalInvoiceAmount: z.string().optional(),
+      paymentsReceived: z.string().optional(),
+      creditedAmount: z.string().optional(),
+      refunds: z.string().optional(),
+      outstandingBalance: z.string().optional(),
+      invoices: z
+        .array(
+          z.object({
+            id: z.string(),
+            documentNumber: z.string(),
+            totalAmount: z.string(),
+            taxAmount: z.string(),
+            discountTotal: z.string(),
+            paidAmount: z.string(),
+            creditedAmount: z.string().optional(),
+            outstandingAmount: z.string(),
+          }),
+        )
+        .optional(),
+      payments: z
+        .array(
+          z.object({
+            id: z.string(),
+            paymentNumber: z.string(),
+            invoiceNumber: z.string(),
+            amount: z.string(),
+            paymentDate: z.string(),
+            method: z.string(),
+          }),
+        )
+        .optional(),
+      refundsList: z
+        .array(
+          z.object({
+            id: z.string(),
+            documentNumber: z.string(),
+            amount: z.string(),
+            sourceKind: z.string(),
+            status: z.string(),
+          }),
+        )
+        .optional(),
+      source: z.string().optional(),
+    })
+    .optional(),
   issuedAt: z.string().optional(),
   createdAt: z.string(),
 })
@@ -309,6 +366,10 @@ export const contractDetailSchema = contractSchema.extend({
     expectedReturnAt: z.string().optional(),
     restoredAt: z.string().optional(),
     previousVehicleStatus: z.string().optional(),
+    previousMileageKm: z.number().optional(),
+    previousFuelPercent: z.number().optional(),
+    newMileageKm: z.number().optional(),
+    newFuelPercent: z.number().optional(),
   })),
   amendments: z.array(z.object({
     id: z.string(),

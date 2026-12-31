@@ -295,13 +295,13 @@ export function ContractUpdateDialog({ open, contract, onClose }: Props) {
         },
       }).unwrap()
 
-      const canClose =
-        contract.status === 'active' ||
-        contract.status === 'suspended' ||
-        contract.status === 'approved'
+      const canClose = contract.status === 'active' || contract.status === 'suspended'
+      if (!canClose) {
+        throw new Error(t('contracts.updateContract.cannotClose'))
+      }
 
-      // Closing Update Contract: record return (if needed), then complete and free the vehicle.
-      if (canClose && !contract.vehicleReturn) {
+      // Return records custody. Operational close happens only after /complete succeeds.
+      if (!contract.vehicleReturn) {
         const mileageKm = form.kmIn.trim()
           ? kmIn
           : (kmOut ?? 0)
@@ -312,17 +312,18 @@ export function ContractUpdateDialog({ open, contract, onClose }: Props) {
             occurredAt: closingIso,
             mileageKm,
             fuelPercent: Math.round(fuel),
-            condition: form.notes.trim() || 'Closed via Update Contract',
+            condition: form.notes.trim() || 'Returned via Update Contract',
             acknowledged: true,
           },
         }).unwrap()
       }
 
-      if (canClose && contract.status !== 'completed') {
-        await runAction({
-          id: contract.id,
-          action: '/complete',
-        }).unwrap()
+      const closed = await runAction({
+        id: contract.id,
+        action: '/complete',
+      }).unwrap()
+      if (closed.status !== 'completed') {
+        throw new Error(t('contracts.updateContract.closeNotConfirmed'))
       }
 
       onClose()
@@ -584,8 +585,14 @@ export function ContractUpdateDialog({ open, contract, onClose }: Props) {
             />
             <div className="grid content-end gap-1">
               <p className="text-muted text-sm">{t('contracts.updateContract.closeHint')}</p>
+              <p className="text-muted text-sm">{t('contracts.updateContract.returnVsCloseHint')}</p>
               {contract.vehicleReturn ? (
                 <p className="text-muted text-sm">{t('contracts.updateContract.recoverAlreadyReturned')}</p>
+              ) : (
+                <p className="text-muted text-sm">{t('contracts.updateContract.recoverHint')}</p>
+              )}
+              {contract.status === 'completed' ? (
+                <p className="text-muted text-sm">{t('contracts.updateContract.alreadyClosed')}</p>
               ) : null}
             </div>
           </FieldGrid>

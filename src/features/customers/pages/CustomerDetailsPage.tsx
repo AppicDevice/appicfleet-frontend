@@ -20,6 +20,7 @@ import {
   useUpdateCustomerMutation,
 } from '@/features/customers/api/customersApi'
 import { ContactsSection } from '@/features/customers/components/ContactsSection'
+import { CustomerStatementSection } from '@/features/customers/components/CustomerStatementSection'
 import { CustomerFormDialog } from '@/features/customers/components/CustomerFormDialog'
 import { CustomerStatusDialog } from '@/features/customers/components/CustomerStatusDialog'
 import { DetailField } from '@/features/vehicles/components/DetailField'
@@ -33,7 +34,7 @@ import { normalizeApiError } from '@/lib/api/apiError'
 import { cn } from '@/utils/cn'
 import { formatDateTime } from '@/utils/formatDate'
 
-const TABS = ['overview', 'contracts', 'contacts', 'documents', 'duplicates', 'activity'] as const
+const TABS = ['overview', 'statement', 'contracts', 'contacts', 'documents', 'duplicates', 'activity'] as const
 type TabId = (typeof TABS)[number]
 
 const STAFF_ROLES = ['admin', 'org_admin', 'super_admin', 'manager', 'branch_manager'] as const
@@ -177,6 +178,7 @@ function CustomerDetails({
           aria-labelledby={`customer-tab-${tab}`}
           className="min-w-0"
         >
+          {tab === 'statement' ? <CustomerStatementSection customerId={customer.id} /> : null}
           {tab === 'overview' ? (
             <Overview
               customer={customer}

@@ -25,6 +25,7 @@ export const reportFiltersSchema = z.object({
   groupBy: z.string().optional(),
   dimension: z.string().optional(),
   taxPeriodId: z.string().optional(),
+  timezone: z.string().optional(),
 })
 
 export type ReportFilters = z.infer<typeof reportFiltersSchema>

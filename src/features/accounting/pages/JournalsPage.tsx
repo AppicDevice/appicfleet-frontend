@@ -118,8 +118,27 @@ export function JournalsPage() {
       header: t('accounting.fields.journalType'),
       className: 'whitespace-nowrap',
       cell: (row) => (
-        <span className={cellText} title={row.journalType}>
-          {row.journalType}
+        <span className={cellText} title={row.sourceType ?? row.journalType}>
+          {row.sourceType ?? row.journalType}
+        </span>
+      ),
+    },
+    {
+      id: 'reference',
+      header: t('accounting.fields.reference'),
+      className: 'whitespace-nowrap',
+      cell: (row) => (
+        <span className={cellText} dir="ltr" title={row.reference}>
+          {row.reference ?? '—'}
+        </span>
+      ),
+    },
+    {
+      id: 'customer',
+      header: t('accounting.fields.customer'),
+      cell: (row) => (
+        <span className={cellText} title={row.customerName ?? row.customerId}>
+          {row.customerName ?? row.customerId ?? '—'}
         </span>
       ),
     },

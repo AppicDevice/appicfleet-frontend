@@ -56,6 +56,8 @@ export const journalSchema = z.object({
   sourceModule: z.string(),
   sourceType: z.string().optional(),
   sourceId: z.string().optional(),
+  customerId: z.string().optional(),
+  customerName: z.string().optional(),
   status: z.string(),
   currency: z.string(),
   totalDebit: money,
@@ -170,4 +172,9 @@ export type ListQuery = {
   asOf?: string
   sort?: string
   order?: 'asc' | 'desc'
+  from?: string
+  to?: string
+  customerId?: string
+  branchId?: string
+  sourceType?: string
 }

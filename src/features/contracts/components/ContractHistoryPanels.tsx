@@ -11,6 +11,10 @@ type ReplacementRow = {
   replacementPlate: string
   reason: string
   occurredAt?: string
+  previousMileageKm?: number
+  previousFuelPercent?: number
+  newMileageKm?: number
+  newFuelPercent?: number
 }
 
 type Props = {

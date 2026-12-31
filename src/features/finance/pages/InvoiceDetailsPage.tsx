@@ -12,7 +12,8 @@ import { appConfig } from '@/config/app.config'
 import { formatInZone } from '@/features/bookings/utils/zonedTime'
 import { hasAnyRole } from '@/features/auth/access'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
-import { browserTimeZone } from '@/utils/browserTime'
+import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
+import { formatOperationalCalendarDate, operationalTimeZone } from '@/features/bookings/utils/operationalTime'
 import {
   useGetInvoiceQuery,
   useInvoiceActionMutation,
@@ -52,7 +53,8 @@ export function InvoiceDetailsPage() {
   const canPost = can(PERMISSIONS.invoicePost) || hasAnyRole(roles, financeDirectoryRoles)
   const canGenerateEInvoice =
     can(PERMISSIONS.einvoiceGenerate) || hasAnyRole(roles, taxDirectoryRoles) || hasAnyRole(roles, financeDirectoryRoles)
-  const zone = browserTimeZone()
+  const branches = useBranchOptions({ organizationId: query.data?.organizationId })
+  const zone = operationalTimeZone(undefined, branches.timezoneById.get(query.data?.branchId ?? ''))
 
   async function openCurrentPdf() {
     if (!invoiceId) return
@@ -202,7 +204,9 @@ export function InvoiceDetailsPage() {
               <div>
                 <dt className="text-muted text-sm">{t('finance.columns.startDate')}</dt>
                 <dd className="text-sm" dir="ltr">
-                  {invoice.rentalStartsAt?.slice(0, 10) ?? t('common.notSetDash')}
+                  {invoice.rentalStartsAt
+                    ? formatOperationalCalendarDate(invoice.rentalStartsAt, zone)
+                    : t('common.notSetDash')}
                 </dd>
               </div>
               <div>
