@@ -61,7 +61,7 @@ export type LoginRequest = {
   password: string
 }
 
-const DEFAULT_ACCESS_TOKEN_SECONDS = 900
+const DEFAULT_ACCESS_TOKEN_SECONDS = 3600
 
 export function parseAuthSession(data: unknown): AuthSession | null {
   const parsed = sessionResponseSchema.safeParse(data)
