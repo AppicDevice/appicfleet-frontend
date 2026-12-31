@@ -3,6 +3,7 @@ import { API_ENDPOINTS } from '@/config/constants'
 import {
   fleetAssistantStatusSchema,
   fleetAssistantTurnResultSchema,
+  type FleetAssistantPendingForm,
   type FleetAssistantPendingWrite,
   type FleetAssistantStatus,
   type FleetAssistantTurnResult,
@@ -27,6 +28,7 @@ export const assistantApi = baseApi.injectEndpoints({
         locale?: 'en' | 'ar'
         messages: Array<{ role: 'user' | 'assistant'; content: string }>
         confirmWrite?: Pick<FleetAssistantPendingWrite, 'name' | 'arguments'>
+        submitForm?: { name: FleetAssistantPendingForm['name']; values: Record<string, string> }
       }
     >({
       query: (body) => ({
@@ -42,6 +44,11 @@ export const assistantApi = baseApi.injectEndpoints({
           ? [
               { type: 'Customers', id: 'LIST' },
               { type: 'Vehicles', id: 'LIST' },
+              { type: 'Bookings', id: 'LIST' },
+              { type: 'Contracts', id: 'LIST' },
+              { type: 'Invoices', id: 'LIST' },
+              { type: 'Payments', id: 'LIST' },
+              { type: 'Addons', id: 'LIST' },
             ]
           : [],
     }),

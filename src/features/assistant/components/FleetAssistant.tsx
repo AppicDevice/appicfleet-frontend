@@ -6,7 +6,11 @@ import {
   useFleetAssistantChatMutation,
   useGetFleetAssistantStatusQuery,
 } from '@/features/assistant/api/assistantApi'
-import type { FleetAssistantPendingWrite } from '@/features/assistant/schemas/fleetAssistant.schema'
+import { AssistantChatForm } from '@/features/assistant/components/AssistantChatForm'
+import type {
+  FleetAssistantPendingForm,
+  FleetAssistantPendingWrite,
+} from '@/features/assistant/schemas/fleetAssistant.schema'
 import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import { useTranslation } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
@@ -59,6 +63,9 @@ export function FleetAssistant() {
   const [draft, setDraft] = useState('')
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [pendingWrite, setPendingWrite] = useState<FleetAssistantPendingWrite | null>(null)
+  const [pendingForm, setPendingForm] = useState<FleetAssistantPendingForm | null>(null)
+  const [lastForm, setLastForm] = useState<FleetAssistantPendingForm | null>(null)
+  const [formValues, setFormValues] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -67,7 +74,7 @@ export function FleetAssistant() {
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight })
-  }, [messages, pendingWrite, open])
+  }, [messages, pendingWrite, pendingForm, open])
 
   useEffect(() => {
     if (open) inputRef.current?.focus()
@@ -77,38 +84,93 @@ export function FleetAssistant() {
   const busy = chatState.isLoading
   const disabled = busy || blocked || status.data?.configured === false
 
-  async function send(content: string, confirmWrite?: FleetAssistantPendingWrite) {
+  function valuesFromForm(form: FleetAssistantPendingForm) {
+    const next: Record<string, string> = {}
+    for (const field of form.fields) next[field.name] = form.values[field.name] ?? ''
+    return next
+  }
+
+  function restoreFormValues(form: FleetAssistantPendingForm, args: Record<string, unknown>) {
+    const next = valuesFromForm(form)
+    for (const field of form.fields) {
+      const raw = args[field.name]
+      if (raw === undefined || raw === null) continue
+      if (field.type === 'datetime' && typeof raw === 'string' && raw.includes('T')) {
+        next[field.name] = raw.slice(0, 16)
+        continue
+      }
+      next[field.name] = Array.isArray(raw) ? raw.join(', ') : String(raw)
+    }
+    const lines = args.lines
+    if (Array.isArray(lines) && lines[0] && typeof lines[0] === 'object') {
+      const line = lines[0] as Record<string, unknown>
+      if (line.description !== undefined) next.lineDescription = String(line.description)
+      if (line.quantity !== undefined) next.lineQuantity = String(line.quantity)
+      if (line.unitPrice !== undefined) next.lineUnitPrice = String(line.unitPrice)
+    }
+    return next
+  }
+
+  async function send(
+    content: string,
+    extra?: {
+      confirmWrite?: FleetAssistantPendingWrite
+      submitForm?: { name: FleetAssistantPendingForm['name']; values: Record<string, string> }
+    },
+  ) {
     const text = content.trim()
     if (!text || busy || blocked) return
-    const nextMessages = confirmWrite
-      ? messages
-      : [...messages, { role: 'user' as const, content: text }].slice(-20)
-    if (!confirmWrite) {
+    const keepHistory = Boolean(extra?.confirmWrite || extra?.submitForm)
+    const nextMessages = keepHistory
+      ? extra?.submitForm
+        ? [...messages, { role: 'user' as const, content: text }]
+        : messages
+      : [...messages, { role: 'user' as const, content: text }]
+    if (!keepHistory || extra?.submitForm) {
       setMessages(nextMessages)
       setDraft('')
       setPendingWrite(null)
+      setPendingForm(null)
     }
     setError(null)
     try {
       const result = await chat({
         locale: locale === 'ar' ? 'ar' : 'en',
         messages: nextMessages,
-        confirmWrite: confirmWrite
-          ? { name: confirmWrite.name, arguments: confirmWrite.arguments }
+        confirmWrite: extra?.confirmWrite
+          ? { name: extra.confirmWrite.name, arguments: extra.confirmWrite.arguments }
           : undefined,
+        submitForm: extra?.submitForm,
       }).unwrap()
-      setMessages((current) => [...current, { role: 'assistant', content: result.reply }].slice(-20))
+      setMessages((current) => [...current, { role: 'assistant', content: result.reply }])
       setPendingWrite(result.pendingWrite)
+      setPendingForm(result.pendingForm)
+      if (result.pendingForm) {
+        setLastForm(result.pendingForm)
+        setFormValues(valuesFromForm(result.pendingForm))
+      }
     } catch (caught) {
       setError(tm(normalizeApiError(caught).message) ?? t('assistant.loadError'))
     }
+  }
+
+  function submitCurrentForm() {
+    if (!pendingForm || busy || blocked) return
+    const missing = pendingForm.fields.find((field) => field.required && !formValues[field.name]?.trim())
+    if (missing) {
+      setError(t('assistant.formRequired'))
+      return
+    }
+    void send(t('assistant.formSubmitted'), {
+      submitForm: { name: pendingForm.name, values: formValues },
+    })
   }
 
   return (
     <div className="pointer-events-none fixed end-4 bottom-4 z-[var(--z-modal)] flex flex-col items-end gap-3">
       {open ? (
         <section
-          className="border-line bg-surface pointer-events-auto flex h-[min(40rem,calc(100svh-6.5rem))] w-[min(28rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border shadow-modal"
+          className="border-line bg-surface pointer-events-auto flex h-[min(40rem,calc(100svh-6.5rem))] w-[min(32rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border shadow-modal"
           aria-label={t('assistant.title')}
         >
           <header className="border-line flex items-center gap-3 border-b px-4 py-3">
@@ -170,17 +232,52 @@ export function FleetAssistant() {
                 </div>
               ),
             )}
+            {pendingForm && !pendingWrite ? (
+              <AssistantChatForm
+                form={pendingForm}
+                values={formValues}
+                disabled={disabled}
+                onChange={(name, value) => setFormValues((current) => ({ ...current, [name]: value }))}
+                onSubmit={submitCurrentForm}
+                onCancel={() => setPendingForm(null)}
+              />
+            ) : null}
             {pendingWrite ? (
               <div className="border-line bg-canvas ms-10 grid gap-2 rounded-xl border p-3">
-                <p className="text-ink text-sm font-medium">{t('assistant.confirmTitle')}</p>
-                <p className="text-muted text-sm">{pendingWrite.summary}</p>
-                <div className="flex gap-2">
+                <p className="text-ink text-sm font-medium">
+                  {pendingWrite.name.startsWith('create_')
+                    ? t('assistant.confirmCreateTitle')
+                    : t('assistant.confirmTitle')}
+                </p>
+                <p className="text-muted text-sm whitespace-pre-wrap">{pendingWrite.summary}</p>
+                <div className="flex flex-wrap gap-2">
                   <Button
                     size="sm"
                     loading={busy}
-                    onClick={() => void send(t('assistant.confirmAction'), pendingWrite)}
+                    onClick={() => void send(t('assistant.confirmAction'), { confirmWrite: pendingWrite })}
                   >
-                    {t('assistant.confirm')}
+                    {pendingWrite.name.startsWith('create_')
+                      ? t('assistant.confirmCreate')
+                      : t('assistant.confirm')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      const form = pendingForm ?? lastForm
+                      if (form && form.name === pendingWrite.name) {
+                        setPendingForm(form)
+                        setFormValues(restoreFormValues(form, pendingWrite.arguments))
+                        setPendingWrite(null)
+                        return
+                      }
+                      setDraft(t('assistant.editDraft'))
+                      setPendingWrite(null)
+                      inputRef.current?.focus()
+                    }}
+                  >
+                    {t('assistant.edit')}
                   </Button>
                   <Button
                     size="sm"

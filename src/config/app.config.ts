@@ -151,7 +151,7 @@ export const appConfig = {
   contractAmendmentTimeoutMs: 90_000,
   /** Licence OCR is capped at two Tesseract passes; keep headroom under one minute. */
   ocrTimeoutMs: 90_000,
-  /** Fleet assistant may run several model and lookup rounds before answering. */
-  assistantTimeoutMs: 120_000,
+  /** Fleet assistant keeps looking up data until it can answer; allow a long turn. */
+  assistantTimeoutMs: 600_000,
   accessTokenRefreshSkewMs: 30_000,
 } as const
