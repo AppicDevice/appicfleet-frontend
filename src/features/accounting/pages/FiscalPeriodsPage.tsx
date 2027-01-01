@@ -209,7 +209,7 @@ export function FiscalPeriodsPage() {
           isLoading={periodsQuery.isLoading || periodsQuery.isFetching}
           error={periodsQuery.error}
           onRetry={periodsQuery.refetch}
-          isEmpty={(d) => d.length === 0}
+          isEmpty={(d) => !Array.isArray(d) || d.length === 0}
           emptyTitle={t('accounting.periods.empty')}
         >
           {(data) => (

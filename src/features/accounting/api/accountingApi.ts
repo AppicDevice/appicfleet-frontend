@@ -5,14 +5,18 @@ import {
   fiscalYearSchema,
   journalDetailSchema,
   journalSchema,
+  ledgerReportSchema,
   overviewSchema,
+  trialBalanceSchema,
   type Account,
   type FiscalPeriod,
   type FiscalYear,
   type Journal,
   type JournalDetail,
   type JournalWriteBody,
+  type LedgerReport,
   type ListQuery,
+  type TrialBalance,
 } from '@/features/accounting/schemas/accounting.schema'
 import {
   accountingLedgerSchema,
@@ -27,7 +31,7 @@ import {
   type ChartAccount,
 } from '@/features/accounting/schemas/chart-of-accounts.schema'
 import { baseApi } from '@/lib/api/baseApi'
-import { parsePage, parseResource, unwrapEnvelope } from '@/lib/api/envelope'
+import { parseArray, parseListRecord, parsePage, parseResource, unwrapEnvelope } from '@/lib/api/envelope'
 import { buildListParams } from '@/lib/api/params'
 import type { Paginated } from '@/types/pagination'
 import { z } from 'zod'
@@ -120,10 +124,8 @@ export const accountingApi = baseApi.injectEndpoints({
           asOf: query.asOf,
         },
       }),
-      transformResponse: (response: unknown) => {
-        const data = unwrapEnvelope(response)
-        return z.array(accountMappingSchema).parse(data)
-      },
+      transformResponse: (response: unknown) =>
+        parseArray(accountMappingSchema, response, 'accounting.loadError'),
       providesTags: [mappingsTag],
     }),
     runChartOfAccountsAction: builder.mutation<
@@ -148,10 +150,8 @@ export const accountingApi = baseApi.injectEndpoints({
     }),
     getAccountTree: builder.query<Account[], void>({
       query: () => `${API_ENDPOINTS.accounting}/accounts/tree`,
-      transformResponse: (response: unknown) => {
-        const data = unwrapEnvelope(response)
-        return z.array(accountSchema).parse(data)
-      },
+      transformResponse: (response: unknown) =>
+        parseArray(accountSchema, response, 'accounting.loadError'),
       providesTags: [accountsTag],
     }),
     createAccount: builder.mutation<Account, Record<string, unknown>>({
@@ -198,7 +198,8 @@ export const accountingApi = baseApi.injectEndpoints({
       { legalEntityId?: string; organizationId?: string } | void
     >({
       query: (query) => ({ url: `${API_ENDPOINTS.accounting}/fiscal-years`, params: query ?? {} }),
-      transformResponse: (response: unknown) => z.array(fiscalYearSchema).parse(unwrapEnvelope(response)),
+      transformResponse: (response: unknown) =>
+        parseArray(fiscalYearSchema, response, 'accounting.loadError'),
       providesTags: [periodsTag],
     }),
     getFiscalPeriods: builder.query<
@@ -206,7 +207,8 @@ export const accountingApi = baseApi.injectEndpoints({
       { legalEntityId?: string; fiscalYearId?: string; organizationId?: string } | void
     >({
       query: (query) => ({ url: `${API_ENDPOINTS.accounting}/fiscal-periods`, params: query ?? {} }),
-      transformResponse: (response: unknown) => z.array(fiscalPeriodSchema).parse(unwrapEnvelope(response)),
+      transformResponse: (response: unknown) =>
+        parseArray(fiscalPeriodSchema, response, 'accounting.loadError'),
       providesTags: [periodsTag],
     }),
     createFiscalYear: builder.mutation<FiscalYear, Record<string, unknown>>({
@@ -228,72 +230,23 @@ export const accountingApi = baseApi.injectEndpoints({
       transformResponse: (response: unknown) => parseResource(fiscalPeriodSchema, response, 'accounting.loadError'),
       invalidatesTags: [periodsTag],
     }),
-    getTrialBalance: builder.query<
-      {
-        rows: Array<{ accountCode: string; accountName: string; debitBalance: string; creditBalance: string }>
-        totalDebit: string
-        totalCredit: string
-        difference: string
-        balanced: boolean
-        periodName?: string
-      },
-      { fiscalPeriodId: string }
-    >({
+    getTrialBalance: builder.query<TrialBalance, { fiscalPeriodId: string }>({
       query: (query) => ({ url: `${API_ENDPOINTS.accounting}/trial-balance`, params: query }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as {
-        rows: Array<{ accountCode: string; accountName: string; debitBalance: string; creditBalance: string }>
-        totalDebit: string
-        totalCredit: string
-        difference: string
-        balanced: boolean
-        periodName?: string
-      },
+      transformResponse: (response: unknown) =>
+        parseResource(trialBalanceSchema, response, 'accounting.loadError'),
     }),
-    getLedger: builder.query<
-      {
-        account: { id: string; code: string; name: string }
-        items: Array<{
-          id: string
-          accountingDate?: string
-          journalId?: string
-          journalNumber?: string
-          reference?: string
-          description?: string
-          debit: string
-          credit: string
-          runningBalance: string
-        }>
-        page: number
-        pageSize: number
-        total: number
-      },
-      ListQuery & { accountId: string }
-    >({
+    getLedger: builder.query<LedgerReport, ListQuery & { accountId: string }>({
       query: (query) => ({ url: `${API_ENDPOINTS.accounting}/ledger`, params: buildListParams(query) }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as {
-        account: { id: string; code: string; name: string }
-        items: Array<{
-          id: string
-          accountingDate?: string
-          journalId?: string
-          journalNumber?: string
-          reference?: string
-          description?: string
-          debit: string
-          credit: string
-          runningBalance: string
-        }>
-        page: number
-        pageSize: number
-        total: number
-      },
+      transformResponse: (response: unknown) =>
+        parseResource(ledgerReportSchema, response, 'accounting.loadError'),
     }),
     getJournalApprovals: builder.query<Paginated<Record<string, unknown>>, ListQuery | void>({
       query: (query) => ({
         url: `${API_ENDPOINTS.accounting}/approvals`,
         params: buildListParams((query ?? {}) as ListQuery),
       }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Paginated<Record<string, unknown>>,
+      transformResponse: (response: unknown) =>
+        parseListRecord(response, 'accounting.loadError') as Paginated<Record<string, unknown>>,
       providesTags: [journalsTag],
     }),
     getAccrualSchedules: builder.query<Paginated<Record<string, unknown>>, ListQuery | void>({

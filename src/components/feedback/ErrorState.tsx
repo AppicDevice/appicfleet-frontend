@@ -1,10 +1,24 @@
 import { Button } from '@/components/ui/Button'
+import { PermissionDeniedState } from '@/components/feedback/PermissionDeniedState'
 import { useTranslation } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
 
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const { t, tm } = useTranslation()
   const normalized = normalizeApiError(error)
+
+  if (normalized.status === 403) {
+    return (
+      <div className="grid gap-3">
+        <PermissionDeniedState />
+        {onRetry ? (
+          <Button type="button" variant="secondary" onClick={onRetry}>
+            {t('feedback.retry')}
+          </Button>
+        ) : null}
+      </div>
+    )
+  }
 
   return (
     <div

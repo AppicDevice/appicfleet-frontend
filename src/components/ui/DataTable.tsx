@@ -57,6 +57,11 @@ export function DataTable<T>({
     return <ErrorState error={error} onRetry={onRetry} />
   }
 
+  if (!Array.isArray(rows)) {
+    console.error('DataTable received a non-array rows payload.')
+    return <ErrorState error={new Error('errors.parse')} onRetry={onRetry} />
+  }
+
   if (rows.length === 0) {
     return (
       <EmptyState

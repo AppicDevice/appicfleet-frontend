@@ -443,6 +443,8 @@ export function ContractsPage() {
   async function save(body: ContractWriteBody, contractId?: string) {
     if (contractId) {
       const saved = await updateContract({ id: contractId, body }).unwrap()
+      await query.refetch()
+      if (!inTrash) await statsQuery.refetch()
       setNotice(t('contracts.form.saved'))
       return saved
     }

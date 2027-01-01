@@ -120,7 +120,7 @@ export function EmployeeDetailsPage() {
                     >
                       {t('hr.employees.markActive')}
                     </Button>
-                    {!['TERMINATED', 'RESIGNED', 'RETIRED'].includes(employee.status.toUpperCase()) &&
+                    {!['TERMINATED', 'RESIGNED', 'RETIRED'].includes(String(employee.status ?? '').toUpperCase()) &&
                     (!employee.userId || can(PERMISSIONS.usersDeactivate)) ? (
                       <Button
                         type="button"
@@ -383,22 +383,31 @@ export function EmployeeDetailsPage() {
             {can(PERMISSIONS.hrEmployeeDocumentView) ? (
               <section className="grid gap-3">
                 <h2 className="text-ink text-lg font-semibold">{t('hr.documents.title')}</h2>
-                <ul className="border-line bg-surface divide-line divide-y rounded-lg border">
-                  {(documents.data?.items ?? []).map((doc) => (
-                    <li key={doc.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
-                      <div>
-                        <p className="font-medium">{doc.documentType}</p>
-                        <p className="text-muted" dir="ltr">
-                          {doc.originalFilename}
-                        </p>
-                      </div>
-                      <StatusBadge value={doc.status} options={hrDocumentStatusOptions} />
-                    </li>
-                  ))}
-                  {(documents.data?.items.length ?? 0) === 0 ? (
-                    <li className="text-muted px-4 py-3 text-sm">{t('hr.documents.empty')}</li>
-                  ) : null}
-                </ul>
+                <QueryState
+                  data={documents.data}
+                  isLoading={documents.isLoading}
+                  isFetching={documents.isFetching && !documents.isLoading}
+                  error={documents.error}
+                  onRetry={documents.refetch}
+                  isEmpty={(data) => !Array.isArray(data.items) || data.items.length === 0}
+                  emptyTitle={t('hr.documents.empty')}
+                >
+                  {(data) => (
+                    <ul className="border-line bg-surface divide-line divide-y rounded-lg border">
+                      {data.items.map((doc) => (
+                        <li key={doc.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+                          <div>
+                            <p className="font-medium">{doc.documentType}</p>
+                            <p className="text-muted" dir="ltr">
+                              {doc.originalFilename}
+                            </p>
+                          </div>
+                          <StatusBadge value={doc.status} options={hrDocumentStatusOptions} />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </QueryState>
               </section>
             ) : null}
           </div>

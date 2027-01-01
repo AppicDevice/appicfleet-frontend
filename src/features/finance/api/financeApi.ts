@@ -123,7 +123,10 @@ export const financeApi = baseApi.injectEndpoints({
       transformResponse: (response: unknown) => parseResource(paymentDetailSchema, response, 'finance.loadError'),
       invalidatesTags: (_r, _e, { id }) => [{ type: 'Payment', id }, paymentTag, invoiceTag, receiptTag],
     }),
-    getReceipts: builder.query<Paginated<Receipt>, { page?: number; pageSize?: number; search?: string; status?: string }>({
+    getReceipts: builder.query<
+      Paginated<Receipt>,
+      { page?: number; pageSize?: number; search?: string; status?: string; organizationId?: string }
+    >({
       query: (query) => ({ url: API_ENDPOINTS.receipts, params: buildListParams(query) }),
       transformResponse: (response: unknown) => parsePage(receiptSchema, response, 'finance.loadError'),
       providesTags: (result) =>

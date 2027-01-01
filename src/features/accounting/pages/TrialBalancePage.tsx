@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { QueryState } from '@/components/feedback/QueryState'
+import { ErrorState } from '@/components/feedback/ErrorState'
+import { LoadingState } from '@/components/feedback/LoadingState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable'
 import { Select } from '@/components/ui/Input'
@@ -28,17 +30,31 @@ export function TrialBalancePage() {
         title={t('accounting.trialBalance.title')}
         description={t('accounting.trialBalance.description')}
       />
-      <Select
-        label={t('accounting.fields.fiscalPeriod')}
-        value={fiscalPeriodId}
-        onChange={(e) => setFiscalPeriodId(e.target.value)}
-        options={[
-          { value: '', label: t('common.none') },
-          ...(periodsQuery.data ?? []).map((row) => ({ value: row.id, label: row.name })),
-        ]}
-      />
+      {periodsQuery.isLoading && !periodsQuery.data ? (
+        <LoadingState />
+      ) : periodsQuery.error && !periodsQuery.data ? (
+        <ErrorState error={periodsQuery.error} onRetry={periodsQuery.refetch} />
+      ) : (
+        <Select
+          label={t('accounting.fields.fiscalPeriod')}
+          value={fiscalPeriodId}
+          onChange={(e) => setFiscalPeriodId(e.target.value)}
+          options={[
+            { value: '', label: t('common.none') },
+            ...(periodsQuery.data ?? []).map((row) => ({ value: row.id, label: row.name })),
+          ]}
+        />
+      )}
       {fiscalPeriodId ? (
-        <QueryState data={query.data} isLoading={query.isLoading} error={query.error} onRetry={query.refetch} isEmpty={(d) => d.rows.length === 0} emptyTitle={t('accounting.trialBalance.empty')}>
+        <QueryState
+          data={query.data}
+          isLoading={query.isLoading}
+          isFetching={query.isFetching && !query.isLoading}
+          error={query.error}
+          onRetry={query.refetch}
+          isEmpty={(d) => !Array.isArray(d.rows) || d.rows.length === 0}
+          emptyTitle={t('accounting.trialBalance.empty')}
+        >
           {(data) => (
             <div className="space-y-3">
               <div className="border-line bg-surface min-w-0 overflow-x-auto rounded-lg border">
@@ -52,6 +68,8 @@ export function TrialBalancePage() {
             </div>
           )}
         </QueryState>
+      ) : periodsQuery.data && periodsQuery.data.length === 0 ? (
+        <p className="text-muted text-sm">{t('accounting.periods.empty')}</p>
       ) : (
         <p className="text-muted text-sm">{t('accounting.trialBalance.selectPeriod')}</p>
       )}

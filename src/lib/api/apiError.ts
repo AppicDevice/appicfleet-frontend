@@ -23,6 +23,9 @@ const STATUS_MESSAGE_KEYS: Record<number, string> = {
   422: 'errors.http422',
   429: 'errors.http429',
   500: 'errors.http500',
+  502: 'errors.http503',
+  503: 'errors.http503',
+  504: 'errors.timeout',
 }
 
 /** Backend error codes that have a localized message. Validation errors keep field messages. */
@@ -132,12 +135,14 @@ export function normalizeApiError(error: unknown): NormalizedApiError {
       const fieldSummary = summarizeFieldErrors(fieldErrors)
       const serverMessage = readMessage(error.data)
       const message =
-        code && LOCALIZED_ERROR_CODES.has(code)
-          ? `errors.code.${code}`
-          : (fieldSummary ??
-            serverMessage ??
-            STATUS_MESSAGE_KEYS[error.status] ??
-            'errors.requestFailed')
+        error.status === 503 || error.status === 502 || error.status === 504
+          ? (serverMessage ?? STATUS_MESSAGE_KEYS[error.status] ?? 'errors.http503')
+          : code && LOCALIZED_ERROR_CODES.has(code)
+            ? `errors.code.${code}`
+            : (fieldSummary ??
+              serverMessage ??
+              STATUS_MESSAGE_KEYS[error.status] ??
+              'errors.requestFailed')
       return {
         status: error.status,
         message,

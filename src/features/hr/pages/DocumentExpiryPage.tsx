@@ -29,7 +29,7 @@ export function DocumentExpiryPage() {
         isFetching={query.isFetching && !query.isLoading}
         error={query.error}
         onRetry={query.refetch}
-        isEmpty={(data) => data.items.length === 0}
+        isEmpty={(data) => !Array.isArray(data.items) || data.items.length === 0}
         emptyTitle={t('hr.documentExpiry.emptyTitle')}
         emptyDescription={t('hr.documentExpiry.emptyDescription')}
       >

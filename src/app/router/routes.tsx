@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
-import { Navigate, Route, Routes } from 'react-router'
+import { Navigate, Route, Routes, useLocation } from 'react-router'
 import { LoadingState } from '@/components/feedback/LoadingState'
+import { RouteErrorBoundary } from '@/components/feedback/RouteErrorBoundary'
 import { AppShell } from '@/components/layout/AppShell'
 import { InvestorShell } from '@/components/layout/InvestorShell'
 import { InternalOnlyRoute } from '@/app/router/InternalOnlyRoute'
@@ -886,8 +887,10 @@ const UnauthorizedPage = lazy(() =>
 
 export function AppRoutes() {
   const { t } = useTranslation()
+  const location = useLocation()
 
   return (
+    <RouteErrorBoundary resetKey={location.pathname}>
     <Suspense fallback={<LoadingState fullscreen label={t('feedback.loadingPage')} />}>
       <Routes>
         <Route element={<PublicOnlyRoute />}>
@@ -1453,5 +1456,6 @@ export function AppRoutes() {
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </Suspense>
+    </RouteErrorBoundary>
   )
 }

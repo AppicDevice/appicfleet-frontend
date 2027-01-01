@@ -27,6 +27,7 @@ import {
   type ReplacementBillingMethod,
 } from '@/features/contracts/utils/replacementBilling'
 import type { RentalPeriod } from '@/features/contracts/utils/contractPricing'
+import { latestInspectionReading } from '@/features/contracts/utils/custodyReadings'
 import { useTranslation, type MessageKey } from '@/i18n'
 import { cn } from '@/utils/cn'
 
@@ -85,21 +86,6 @@ function createOtherChargeRow(): OtherChargeRow {
     type: '',
     amount: '',
   }
-}
-
-function latestInspectionReading(items: Record<string, unknown>[] | undefined): {
-  mileageKm?: number
-  fuelPercent?: number
-} {
-  for (const item of items ?? []) {
-    const mileageKm = typeof item.mileageKm === 'number' ? item.mileageKm : Number(item.mileageKm)
-    const fuelPercent = typeof item.fuelPercent === 'number' ? item.fuelPercent : Number(item.fuelPercent)
-    const reading: { mileageKm?: number; fuelPercent?: number } = {}
-    if (Number.isFinite(mileageKm)) reading.mileageKm = mileageKm
-    if (Number.isFinite(fuelPercent)) reading.fuelPercent = fuelPercent
-    if (reading.mileageKm != null || reading.fuelPercent != null) return reading
-  }
-  return {}
 }
 
 function maxMileage(...values: Array<number | undefined>): number | undefined {
@@ -578,6 +564,10 @@ export function ContractReplaceVehicleDialog({
           }
           if (handoverMileageKm != null && previousKm < handoverMileageKm) {
             setFormError(t('contracts.updateContract.kmInBeforeOut'))
+            return
+          }
+          if (originalLatestMileage != null && previousKm < originalLatestMileage) {
+            setFormError(t('contracts.form.returnMileageBelowLast', { km: originalLatestMileage }))
             return
           }
           if (hasDamage && !damageNotes.trim()) {

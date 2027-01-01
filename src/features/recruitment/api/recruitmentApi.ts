@@ -1,6 +1,6 @@
 import { API_ENDPOINTS } from '@/config/constants'
 import { baseApi } from '@/lib/api/baseApi'
-import { unwrapEnvelope } from '@/lib/api/envelope'
+import { parseListRecord, parseRecord, unwrapEnvelope } from '@/lib/api/envelope'
 import { buildListParams } from '@/lib/api/params'
 
 type ListQuery = {
@@ -19,12 +19,18 @@ export const recruitmentApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     getRecruitmentSummary: builder.query<Record<string, unknown>, void>({
       query: () => ({ url: `${base}/summary` }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseRecord(response, 'recruitment.loadError'),
       providesTags: ['RecruitmentSummary'],
     }),
-    getRecruitmentStages: builder.query<Record<string, unknown>, void>({
+    getRecruitmentStages: builder.query<unknown, void>({
       query: () => ({ url: `${base}/stages` }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => {
+        const data = unwrapEnvelope(response)
+        if (!Array.isArray(data) && !(data && typeof data === 'object' && Array.isArray((data as { items?: unknown }).items))) {
+          throw new Error('recruitment.loadError')
+        }
+        return data
+      },
       providesTags: ['RecruitmentStages'],
     }),
     getRequisitions: builder.query<Record<string, unknown>, ListQuery>({
@@ -32,17 +38,17 @@ export const recruitmentApi = baseApi.injectEndpoints({
         url: `${base}/requisitions`,
         params: buildListParams(query as never),
       }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseListRecord(response, 'recruitment.loadError'),
       providesTags: ['RecruitmentRequisitions'],
     }),
     createRequisition: builder.mutation<Record<string, unknown>, Record<string, unknown>>({
       query: (body) => ({ url: `${base}/requisitions`, method: 'POST', body }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseRecord(response, 'recruitment.loadError'),
       invalidatesTags: ['RecruitmentRequisitions', 'RecruitmentSummary'],
     }),
     submitRequisition: builder.mutation<Record<string, unknown>, string>({
       query: (id) => ({ url: `${base}/requisitions/${id}/submit`, method: 'POST' }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseRecord(response, 'recruitment.loadError'),
       invalidatesTags: ['RecruitmentRequisitions', 'RecruitmentSummary'],
     }),
     approveRequisition: builder.mutation<
@@ -54,7 +60,7 @@ export const recruitmentApi = baseApi.injectEndpoints({
         method: 'POST',
         body,
       }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseRecord(response, 'recruitment.loadError'),
       invalidatesTags: ['RecruitmentRequisitions', 'RecruitmentSummary'],
     }),
     transitionRequisition: builder.mutation<
@@ -66,7 +72,7 @@ export const recruitmentApi = baseApi.injectEndpoints({
         method: 'POST',
         body: { status },
       }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseRecord(response, 'recruitment.loadError'),
       invalidatesTags: ['RecruitmentRequisitions', 'RecruitmentSummary'],
     }),
     getPostings: builder.query<Record<string, unknown>, ListQuery>({
@@ -74,17 +80,17 @@ export const recruitmentApi = baseApi.injectEndpoints({
         url: `${base}/postings`,
         params: buildListParams(query as never),
       }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseListRecord(response, 'recruitment.loadError'),
       providesTags: ['RecruitmentPostings'],
     }),
     createPosting: builder.mutation<Record<string, unknown>, Record<string, unknown>>({
       query: (body) => ({ url: `${base}/postings`, method: 'POST', body }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseRecord(response, 'recruitment.loadError'),
       invalidatesTags: ['RecruitmentPostings'],
     }),
     publishPosting: builder.mutation<Record<string, unknown>, string>({
       query: (id) => ({ url: `${base}/postings/${id}/publish`, method: 'POST' }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseRecord(response, 'recruitment.loadError'),
       invalidatesTags: ['RecruitmentPostings'],
     }),
     getCandidates: builder.query<Record<string, unknown>, ListQuery>({
@@ -92,17 +98,17 @@ export const recruitmentApi = baseApi.injectEndpoints({
         url: `${base}/candidates`,
         params: buildListParams(query as never),
       }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseListRecord(response, 'recruitment.loadError'),
       providesTags: ['RecruitmentCandidates'],
     }),
     getCandidate: builder.query<Record<string, unknown>, string>({
       query: (id) => ({ url: `${base}/candidates/${id}` }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseRecord(response, 'recruitment.loadError'),
       providesTags: (_r, _e, id) => [{ type: 'RecruitmentCandidate', id }],
     }),
     createCandidate: builder.mutation<Record<string, unknown>, Record<string, unknown>>({
       query: (body) => ({ url: `${base}/candidates`, method: 'POST', body }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseRecord(response, 'recruitment.loadError'),
       invalidatesTags: ['RecruitmentCandidates', 'RecruitmentSummary'],
     }),
     addCandidateNote: builder.mutation<
@@ -114,7 +120,7 @@ export const recruitmentApi = baseApi.injectEndpoints({
         method: 'POST',
         body,
       }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseRecord(response, 'recruitment.loadError'),
       invalidatesTags: (_r, _e, arg) => [{ type: 'RecruitmentCandidate', id: arg.id }],
     }),
     getApplications: builder.query<Record<string, unknown>, ListQuery>({
@@ -122,12 +128,12 @@ export const recruitmentApi = baseApi.injectEndpoints({
         url: `${base}/applications`,
         params: buildListParams(query as never),
       }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseListRecord(response, 'recruitment.loadError'),
       providesTags: ['RecruitmentApplications'],
     }),
     createApplication: builder.mutation<Record<string, unknown>, Record<string, unknown>>({
       query: (body) => ({ url: `${base}/applications`, method: 'POST', body }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseRecord(response, 'recruitment.loadError'),
       invalidatesTags: ['RecruitmentApplications', 'RecruitmentSummary'],
     }),
     changeApplicationStage: builder.mutation<
@@ -139,7 +145,7 @@ export const recruitmentApi = baseApi.injectEndpoints({
         method: 'POST',
         body,
       }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseRecord(response, 'recruitment.loadError'),
       invalidatesTags: ['RecruitmentApplications', 'RecruitmentSummary'],
     }),
     getInterviews: builder.query<Record<string, unknown>, ListQuery>({
@@ -147,22 +153,22 @@ export const recruitmentApi = baseApi.injectEndpoints({
         url: `${base}/interviews`,
         params: buildListParams(query as never),
       }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseListRecord(response, 'recruitment.loadError'),
       providesTags: ['RecruitmentInterviews'],
     }),
     scheduleInterview: builder.mutation<Record<string, unknown>, Record<string, unknown>>({
       query: (body) => ({ url: `${base}/interviews`, method: 'POST', body }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseRecord(response, 'recruitment.loadError'),
       invalidatesTags: ['RecruitmentInterviews', 'RecruitmentSummary'],
     }),
     completeInterview: builder.mutation<Record<string, unknown>, string>({
       query: (id) => ({ url: `${base}/interviews/${id}/complete`, method: 'POST' }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseRecord(response, 'recruitment.loadError'),
       invalidatesTags: ['RecruitmentInterviews'],
     }),
     cancelInterview: builder.mutation<Record<string, unknown>, string>({
       query: (id) => ({ url: `${base}/interviews/${id}/cancel`, method: 'POST' }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseRecord(response, 'recruitment.loadError'),
       invalidatesTags: ['RecruitmentInterviews'],
     }),
     submitInterviewFeedback: builder.mutation<
@@ -174,7 +180,7 @@ export const recruitmentApi = baseApi.injectEndpoints({
         method: 'POST',
         body,
       }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseRecord(response, 'recruitment.loadError'),
       invalidatesTags: ['RecruitmentInterviews'],
     }),
     getOffers: builder.query<Record<string, unknown>, ListQuery>({
@@ -182,17 +188,17 @@ export const recruitmentApi = baseApi.injectEndpoints({
         url: `${base}/offers`,
         params: buildListParams(query as never),
       }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseListRecord(response, 'recruitment.loadError'),
       providesTags: ['RecruitmentOffers'],
     }),
     createOffer: builder.mutation<Record<string, unknown>, Record<string, unknown>>({
       query: (body) => ({ url: `${base}/offers`, method: 'POST', body }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseRecord(response, 'recruitment.loadError'),
       invalidatesTags: ['RecruitmentOffers', 'RecruitmentSummary'],
     }),
     submitOffer: builder.mutation<Record<string, unknown>, string>({
       query: (id) => ({ url: `${base}/offers/${id}/submit`, method: 'POST' }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseRecord(response, 'recruitment.loadError'),
       invalidatesTags: ['RecruitmentOffers'],
     }),
     approveOffer: builder.mutation<
@@ -204,12 +210,12 @@ export const recruitmentApi = baseApi.injectEndpoints({
         method: 'POST',
         body,
       }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseRecord(response, 'recruitment.loadError'),
       invalidatesTags: ['RecruitmentOffers', 'RecruitmentSummary'],
     }),
     sendOffer: builder.mutation<Record<string, unknown>, string>({
       query: (id) => ({ url: `${base}/offers/${id}/send`, method: 'POST' }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseRecord(response, 'recruitment.loadError'),
       invalidatesTags: ['RecruitmentOffers', 'RecruitmentSummary'],
     }),
     respondOffer: builder.mutation<
@@ -221,12 +227,12 @@ export const recruitmentApi = baseApi.injectEndpoints({
         method: 'POST',
         body,
       }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseRecord(response, 'recruitment.loadError'),
       invalidatesTags: ['RecruitmentOffers', 'RecruitmentSummary'],
     }),
     convertHire: builder.mutation<Record<string, unknown>, Record<string, unknown>>({
       query: (body) => ({ url: `${base}/hire`, method: 'POST', body }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseRecord(response, 'recruitment.loadError'),
       invalidatesTags: [
         'RecruitmentOffers',
         'RecruitmentOnboarding',
@@ -240,12 +246,12 @@ export const recruitmentApi = baseApi.injectEndpoints({
         url: `${base}/onboarding`,
         params: buildListParams(query as never),
       }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseListRecord(response, 'recruitment.loadError'),
       providesTags: ['RecruitmentOnboarding'],
     }),
     getOnboarding: builder.query<Record<string, unknown>, string>({
       query: (id) => ({ url: `${base}/onboarding/${id}` }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseRecord(response, 'recruitment.loadError'),
       providesTags: ['RecruitmentOnboarding'],
     }),
     completeOnboardingTask: builder.mutation<
@@ -257,7 +263,7 @@ export const recruitmentApi = baseApi.injectEndpoints({
         method: 'POST',
         body,
       }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseRecord(response, 'recruitment.loadError'),
       invalidatesTags: ['RecruitmentOnboarding'],
     }),
     completeOnboarding: builder.mutation<
@@ -269,7 +275,7 @@ export const recruitmentApi = baseApi.injectEndpoints({
         method: 'POST',
         body,
       }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseRecord(response, 'recruitment.loadError'),
       invalidatesTags: ['RecruitmentOnboarding', 'RecruitmentSummary'],
     }),
   }),

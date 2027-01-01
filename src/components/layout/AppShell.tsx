@@ -1,5 +1,6 @@
 import { Outlet, useLocation } from 'react-router'
 import { LoadingState } from '@/components/feedback/LoadingState'
+import { RouteErrorBoundary } from '@/components/feedback/RouteErrorBoundary'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { TopBar } from '@/components/layout/TopBar'
 import { Alert } from '@/components/ui/Alert'
@@ -45,7 +46,9 @@ export function AppShell() {
             ) : scope.needsOrganization && !bypassOrganizationGate ? (
               <Alert tone="info">{t('organizations.workingScope.required')}</Alert>
             ) : (
-              <Outlet key={scope.organizationId ?? 'platform'} />
+              <RouteErrorBoundary resetKey={`${location.pathname}:${scope.organizationId ?? 'platform'}`}>
+                <Outlet key={scope.organizationId ?? 'platform'} />
+              </RouteErrorBoundary>
             )}
           </div>
         </main>

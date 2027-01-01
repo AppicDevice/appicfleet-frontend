@@ -396,6 +396,8 @@ export const contractDetailSchema = contractSchema.extend({
     damageNotes: z.string().optional(),
     acknowledged: z.boolean(),
   }).optional(),
+  currentMileageKm: z.number().optional(),
+  currentFuelPercent: z.number().optional(),
   history: z.array(z.object({
     id: z.string(),
     fromStatus: z.string().optional(),

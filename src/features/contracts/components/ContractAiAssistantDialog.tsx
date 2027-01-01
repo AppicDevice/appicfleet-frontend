@@ -778,18 +778,23 @@ export function ContractAiAssistantDialog({ open, onClose, onCreated }: Props) {
     try {
       await runTurn(t('contracts.aiAssistant.confirmCustomer'), nextDraft)
     } catch (caught) {
+      setLastRetry({ content: t('contracts.aiAssistant.confirmCustomer'), draft: sanitizeDraftForApi(nextDraft) })
       setError(normalizeApiError(caught).message)
     }
   }
 
   async function confirmVehicle() {
-    if (!draftRef.current.vehicleId) return
+    if (!draftRef.current.vehicleId) {
+      setError(t('contracts.aiAssistant.invalidVehicle'))
+      return
+    }
     const nextDraft = { ...draftRef.current, vehicleVerified: true }
     setDraft(nextDraft)
     setError(undefined)
     try {
       await runTurn(t('contracts.aiAssistant.confirmVehicle'), nextDraft)
     } catch (caught) {
+      setLastRetry({ content: t('contracts.aiAssistant.confirmVehicle'), draft: sanitizeDraftForApi(nextDraft) })
       setError(normalizeApiError(caught).message)
     }
   }

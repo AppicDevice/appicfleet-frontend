@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import { SearchField } from '@/components/common/SearchField'
+import { LoadingState } from '@/components/feedback/LoadingState'
 import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable'
@@ -9,6 +10,7 @@ import { appConfig } from '@/config/app.config'
 import { useGetReceiptsQuery } from '@/features/finance/api/financeApi'
 import { useFinanceOptions } from '@/features/finance/hooks/useFinanceOptions'
 import type { Receipt } from '@/features/finance/schemas/finance.schema'
+import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useSearchPagination } from '@/hooks/useSearchPagination'
 import { useTranslation } from '@/i18n'
@@ -19,8 +21,18 @@ export function ReceiptsPage() {
   const { t } = useTranslation()
   useDocumentTitle(t('finance.receipts.title'))
   const options = useFinanceOptions()
+  const organizationScope = useOrganizationScope()
   const { searchInput, setSearchInput, search, page, setPage } = useSearchPagination()
-  const query = useGetReceiptsQuery({ page, pageSize: PAGE_SIZE, search: search || undefined })
+  const waitingForOrganization = organizationScope.isLoading || organizationScope.needsOrganization
+  const query = useGetReceiptsQuery(
+    {
+      page,
+      pageSize: PAGE_SIZE,
+      search: search || undefined,
+      organizationId: organizationScope.organizationId,
+    },
+    { skip: waitingForOrganization },
+  )
 
   const columns: DataTableColumn<Receipt>[] = [
     {
@@ -58,12 +70,18 @@ export function ReceiptsPage() {
         label={t('finance.search.receipts')}
         placeholder={t('finance.search.receipts')}
       />
+      {organizationScope.needsOrganization ? (
+        <p className="text-muted text-sm">{t('organizations.workingScope.required')}</p>
+      ) : waitingForOrganization ? (
+        <LoadingState />
+      ) : (
       <QueryState
         data={query.data}
         isLoading={query.isLoading}
+        isFetching={query.isFetching && !query.isLoading}
         error={query.error}
         onRetry={query.refetch}
-        isEmpty={(data) => data.items.length === 0}
+        isEmpty={(data) => !Array.isArray(data.items) || data.items.length === 0}
         emptyTitle={t('finance.receipts.empty')}
       >
         {(data) => (
@@ -75,6 +93,7 @@ export function ReceiptsPage() {
           </div>
         )}
       </QueryState>
+      )}
     </>
   )
 }

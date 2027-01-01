@@ -707,6 +707,9 @@ export const en = {
     notFoundTitle: 'Not found',
     notFoundDescription: 'The requested record could not be found.',
     retry: 'Try again',
+    pageCrashTitle: 'This page could not be displayed',
+    pageCrashDescription:
+      'A display error occurred. Your session is still active. Try again, or open another page from the menu.',
   },
   search: {
     placeholder: 'Search the console…',
@@ -746,6 +749,7 @@ export const en = {
     http422: 'Some fields need to be corrected.',
     http429: 'Too many requests. Wait a moment and try again.',
     http500: 'The server could not complete the request.',
+    http503: 'The service is temporarily unavailable. Try again shortly.',
     code: {
       INVALID_CREDENTIALS: 'The email or password is incorrect.',
       UNAUTHENTICATED: 'Sign in to continue.',
@@ -2658,6 +2662,7 @@ export const en = {
       unverified: 'Needs confirmation',
       vehicleMatches: 'Matching vehicles',
       vehicleUnavailable: '{vehicle} is not currently available or is currently rented. Choose another vehicle.',
+      invalidVehicle: 'Choose a valid fleet vehicle before confirming.',
       addonMatches: 'Available add-ons',
       useCustomer: 'Use customer {label}',
       useVehicle: 'Use vehicle {label}',
@@ -3155,6 +3160,13 @@ export const en = {
       licenseExpired: 'This licence has expired. Choose today or a later date.',
       reason: 'Reason',
       mileage: 'Mileage (km)',
+      returnMileageInvalid: 'Enter a valid mileage in whole kilometres.',
+      returnMileageBelowLast: 'Mileage cannot be lower than the last recorded reading ({km} km).',
+      returnMileageHint: 'Last recorded mileage: {km} km. Enter the actual odometer reading.',
+      handoverMileageHint: 'Current vehicle mileage: {km} km. Enter the actual odometer reading.',
+      handoverFuelHint: 'Current vehicle fuel: {fuel}%. Enter the actual fuel reading.',
+      returnFuelHint: 'Previous fuel reading: {fuel}%. Enter the actual return fuel.',
+      fuelInvalid: 'Enter a fuel percentage from 0 to 100.',
       fuel: 'Fuel percent',
       vehicleId: 'Replacement vehicle',
       unitAmount: 'New daily amount',
@@ -5157,11 +5169,13 @@ export const en = {
       description: 'Posted account activity with running balance.',
       selectAccount: 'Select an account to view ledger lines.',
       empty: 'No ledger lines for this account.',
+      accountsLoadError: 'The chart of accounts could not be loaded for the ledger.',
     },
     trialBalance: {
       title: 'Trial balance',
       description: 'Debit and credit balances by account for a fiscal period.',
       selectPeriod: 'Select a fiscal period to run the trial balance.',
+      periodsLoadError: 'Fiscal periods could not be loaded.',
       empty: 'No balances for this period.',
       balanced: 'Balanced',
       unbalanced: 'Unbalanced',
@@ -5850,6 +5864,7 @@ export const en = {
     },
   },
   workforce: {
+    loadError: 'Unable to load workforce data.',
     emptyTitle: 'Nothing to show',
     emptyDescription: 'No workforce data is available for your access.',
     nav: {
@@ -5963,6 +5978,7 @@ export const en = {
     },
   },
   recruitment: {
+    loadError: 'Unable to load recruitment data.',
     emptyTitle: 'Nothing to show',
     emptyDescription: 'No recruitment data is available for your access.',
     nav: {

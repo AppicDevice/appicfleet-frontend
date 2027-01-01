@@ -46,3 +46,35 @@ export function parsePage<T extends z.ZodType>(
 ): Paginated<z.infer<T>> {
   return parseResource(paginatedSchema(item), response, errorKey) as Paginated<z.infer<T>>
 }
+
+/** Rejects null, arrays, and missing payloads instead of letting pages crash on them. */
+export function parseRecord(response: unknown, errorKey: string): Record<string, unknown> {
+  const data = unwrapEnvelope(response)
+  if (!isRecord(data)) throw new Error(errorKey)
+  return data
+}
+
+/** List payloads must include `items`. A failed parse is an error, not an empty list. */
+export function parseListRecord(response: unknown, errorKey: string): Record<string, unknown> {
+  const data = parseRecord(response, errorKey)
+  if (!Array.isArray(data.items)) throw new Error(errorKey)
+  return data
+}
+
+/** Accepts a bare array or a paginated `{ items }` payload. Throws instead of returning []. */
+export function parseArray<T extends z.ZodType>(
+  item: T,
+  response: unknown,
+  errorKey: string,
+): z.infer<T>[] {
+  const data = unwrapEnvelope(response)
+  const list = Array.isArray(data)
+    ? data
+    : isRecord(data) && Array.isArray(data.items)
+      ? data.items
+      : null
+  if (!list) throw new Error(errorKey)
+  const parsed = z.array(item).safeParse(list)
+  if (!parsed.success) throw new Error(errorKey)
+  return parsed.data
+}

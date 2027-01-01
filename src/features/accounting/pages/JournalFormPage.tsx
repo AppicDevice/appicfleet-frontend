@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { ErrorState } from '@/components/feedback/ErrorState'
+import { LoadingState } from '@/components/feedback/LoadingState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { Input, Select } from '@/components/ui/Input'
@@ -85,6 +87,38 @@ export function JournalFormPage() {
     } finally {
       setBusy(false)
     }
+  }
+
+  if (accountsQuery.isLoading && !accountsQuery.data) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title={t('accounting.journals.createTitle')}
+          description={t('accounting.journals.description')}
+          back={{
+            to: appConfig.routes.accountingJournals,
+            label: t('common.backTo', { name: t('navigation.journals') }),
+          }}
+        />
+        <LoadingState />
+      </div>
+    )
+  }
+
+  if (accountsQuery.error && !accountsQuery.data) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title={t('accounting.journals.createTitle')}
+          description={t('accounting.journals.description')}
+          back={{
+            to: appConfig.routes.accountingJournals,
+            label: t('common.backTo', { name: t('navigation.journals') }),
+          }}
+        />
+        <ErrorState error={accountsQuery.error} onRetry={accountsQuery.refetch} />
+      </div>
+    )
   }
 
   return (

@@ -1,7 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Input, Select } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
+import {
+  lastRecordedMileage,
+  latestInspectionReading,
+  parseFuelPercent,
+  parseMileageKm,
+} from '@/features/contracts/utils/custodyReadings'
+import { useGetVehicleInspectionsQuery, useGetVehicleQuery } from '@/features/vehicles/api/vehiclesApi'
 import { useTranslation } from '@/i18n'
 
 export type RestoreOriginalSubmitBody = {
@@ -19,7 +26,12 @@ type Props = {
   loading?: boolean
   originalPlate?: string
   replacementPlate?: string
+  originalVehicleId?: string
+  replacementVehicleId?: string
   replacementKmOut?: number
+  replacementFuelOut?: number
+  originalLastMileageKm?: number
+  originalLastFuelPercent?: number
   onClose: () => void
   onSubmit: (body: RestoreOriginalSubmitBody) => void
 }
@@ -29,30 +41,103 @@ export function ContractRestoreOriginalDialog({
   loading = false,
   originalPlate,
   replacementPlate,
+  originalVehicleId,
+  replacementVehicleId,
   replacementKmOut,
+  replacementFuelOut,
+  originalLastMileageKm,
+  originalLastFuelPercent,
   onClose,
   onSubmit,
 }: Props) {
   const { t } = useTranslation()
-  const [originalKm, setOriginalKm] = useState('0')
-  const [originalFuel, setOriginalFuel] = useState('75')
-  const [replacementKm, setReplacementKm] = useState(replacementKmOut != null ? String(replacementKmOut) : '0')
-  const [replacementFuel, setReplacementFuel] = useState('50')
+  const [originalKm, setOriginalKm] = useState('')
+  const [originalFuel, setOriginalFuel] = useState('')
+  const [replacementKm, setReplacementKm] = useState('')
+  const [replacementFuel, setReplacementFuel] = useState('')
   const [damageNotes, setDamageNotes] = useState('')
   const [replacementStatus, setReplacementStatus] =
     useState<NonNullable<RestoreOriginalSubmitBody['replacementVehicleStatus']>>('available')
   const [formError, setFormError] = useState<string>()
+  const appliedOriginal = useRef(false)
+  const appliedReplacement = useRef(false)
+  const originalEdited = useRef(false)
+  const replacementEdited = useRef(false)
+
+  const originalVehicleQuery = useGetVehicleQuery(originalVehicleId ?? '', {
+    skip: !open || !originalVehicleId,
+  })
+  const originalInspectionsQuery = useGetVehicleInspectionsQuery(originalVehicleId ?? '', {
+    skip: !open || !originalVehicleId,
+  })
+  const replacementVehicleQuery = useGetVehicleQuery(replacementVehicleId ?? '', {
+    skip: !open || !replacementVehicleId,
+  })
+  const replacementInspectionsQuery = useGetVehicleInspectionsQuery(replacementVehicleId ?? '', {
+    skip: !open || !replacementVehicleId,
+  })
+
+  const originalInspection = latestInspectionReading(originalInspectionsQuery.data?.items)
+  const replacementInspection = latestInspectionReading(replacementInspectionsQuery.data?.items)
+  const originalLatestMileage = lastRecordedMileage(
+    originalVehicleQuery.data?.mileageKm,
+    originalInspection.mileageKm,
+    originalLastMileageKm,
+  )
+  const originalLatestFuel =
+    originalInspection.fuelPercent ?? parseFuelPercent(originalLastFuelPercent)
+  const replacementLatestMileage = lastRecordedMileage(
+    replacementVehicleQuery.data?.mileageKm,
+    replacementInspection.mileageKm,
+    replacementKmOut,
+  )
+  const replacementLatestFuel =
+    parseFuelPercent(replacementFuelOut) ?? replacementInspection.fuelPercent
 
   useEffect(() => {
     if (!open) return
-    setOriginalKm('0')
-    setOriginalFuel('75')
-    setReplacementKm(replacementKmOut != null ? String(replacementKmOut) : '0')
-    setReplacementFuel('50')
+    setOriginalKm('')
+    setOriginalFuel('')
+    setReplacementKm('')
+    setReplacementFuel('')
     setDamageNotes('')
     setReplacementStatus('available')
     setFormError(undefined)
-  }, [open, replacementKmOut])
+    appliedOriginal.current = false
+    appliedReplacement.current = false
+    originalEdited.current = false
+    replacementEdited.current = false
+  }, [open])
+
+  useEffect(() => {
+    if (!open || appliedOriginal.current || originalEdited.current) return
+    if (originalVehicleQuery.isFetching || originalInspectionsQuery.isFetching) return
+    if (originalLatestMileage != null) setOriginalKm(String(originalLatestMileage))
+    if (originalLatestFuel != null) setOriginalFuel(String(originalLatestFuel))
+    if (originalLatestMileage != null || originalLatestFuel != null) appliedOriginal.current = true
+  }, [
+    open,
+    originalInspectionsQuery.isFetching,
+    originalLatestFuel,
+    originalLatestMileage,
+    originalVehicleQuery.isFetching,
+  ])
+
+  useEffect(() => {
+    if (!open || appliedReplacement.current || replacementEdited.current) return
+    if (replacementVehicleQuery.isFetching || replacementInspectionsQuery.isFetching) return
+    if (replacementLatestMileage != null) setReplacementKm(String(replacementLatestMileage))
+    if (replacementLatestFuel != null) setReplacementFuel(String(replacementLatestFuel))
+    if (replacementLatestMileage != null || replacementLatestFuel != null) {
+      appliedReplacement.current = true
+    }
+  }, [
+    open,
+    replacementInspectionsQuery.isFetching,
+    replacementLatestFuel,
+    replacementLatestMileage,
+    replacementVehicleQuery.isFetching,
+  ])
 
   return (
     <Modal open={open} title={t('contracts.restoreOriginal.title')} onClose={onClose}>
@@ -60,24 +145,23 @@ export function ContractRestoreOriginalDialog({
         className="grid gap-3"
         onSubmit={(event) => {
           event.preventDefault()
-          const originalMileageKm = Number(originalKm)
-          const originalFuelPercent = Number(originalFuel)
-          const replacementMileageKm = Number(replacementKm)
-          const replacementFuelPercent = Number(replacementFuel)
-          if (!Number.isInteger(originalMileageKm) || originalMileageKm < 0) {
+          const originalMileageKm = parseMileageKm(originalKm)
+          const originalFuelPercent = parseFuelPercent(originalFuel)
+          const replacementMileageKm = parseMileageKm(replacementKm)
+          const replacementFuelPercent = parseFuelPercent(replacementFuel)
+          if (originalMileageKm == null) {
             setFormError(t('contracts.form.replacementInvalidKmOut'))
             return
           }
-          if (!Number.isInteger(replacementMileageKm) || replacementMileageKm < 0) {
+          if (replacementMileageKm == null) {
             setFormError(t('contracts.form.replacementInvalidKmIn'))
             return
           }
-          if (
-            originalFuelPercent < 0 ||
-            originalFuelPercent > 100 ||
-            replacementFuelPercent < 0 ||
-            replacementFuelPercent > 100
-          ) {
+          if (replacementKmOut != null && replacementMileageKm < replacementKmOut) {
+            setFormError(t('contracts.updateContract.kmInBeforeOut'))
+            return
+          }
+          if (originalFuelPercent == null || replacementFuelPercent == null) {
             setFormError(t('contracts.form.replacementInvalidFuel'))
             return
           }
@@ -105,7 +189,10 @@ export function ContractRestoreOriginalDialog({
           <Input
             label={t('contracts.restoreOriginal.replacementKmIn')}
             value={replacementKm}
-            onChange={(event) => setReplacementKm(event.target.value)}
+            onChange={(event) => {
+              replacementEdited.current = true
+              setReplacementKm(event.target.value)
+            }}
             numeric="integer"
             required
             dir="ltr"
@@ -113,7 +200,10 @@ export function ContractRestoreOriginalDialog({
           <Input
             label={t('contracts.restoreOriginal.replacementFuelIn')}
             value={replacementFuel}
-            onChange={(event) => setReplacementFuel(event.target.value)}
+            onChange={(event) => {
+              replacementEdited.current = true
+              setReplacementFuel(event.target.value)
+            }}
             numeric="integer"
             required
             dir="ltr"
@@ -121,7 +211,10 @@ export function ContractRestoreOriginalDialog({
           <Input
             label={t('contracts.restoreOriginal.originalKmOut')}
             value={originalKm}
-            onChange={(event) => setOriginalKm(event.target.value)}
+            onChange={(event) => {
+              originalEdited.current = true
+              setOriginalKm(event.target.value)
+            }}
             numeric="integer"
             required
             dir="ltr"
@@ -129,7 +222,10 @@ export function ContractRestoreOriginalDialog({
           <Input
             label={t('contracts.restoreOriginal.originalFuelOut')}
             value={originalFuel}
-            onChange={(event) => setOriginalFuel(event.target.value)}
+            onChange={(event) => {
+              originalEdited.current = true
+              setOriginalFuel(event.target.value)
+            }}
             numeric="integer"
             required
             dir="ltr"

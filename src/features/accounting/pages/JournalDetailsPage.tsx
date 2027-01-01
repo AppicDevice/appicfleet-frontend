@@ -66,6 +66,20 @@ export function JournalDetailsPage() {
     },
   ]
 
+  if (!journalId) {
+    return (
+      <QueryState
+        data={undefined}
+        isLoading={false}
+        error={new Error('accounting.journals.notFound')}
+        isEmpty={() => false}
+        emptyTitle={t('accounting.journals.notFound')}
+      >
+        {() => null}
+      </QueryState>
+    )
+  }
+
   return (
     <QueryState data={query.data} isLoading={query.isLoading} error={query.error} onRetry={query.refetch} isEmpty={(d) => !d.id} emptyTitle={t('accounting.journals.notFound')}>
       {(journal) => (

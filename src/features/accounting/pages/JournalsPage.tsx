@@ -248,7 +248,7 @@ export function JournalsPage() {
         isFetching={query.isFetching && !query.isLoading}
         error={query.error}
         onRetry={query.refetch}
-        isEmpty={(d) => d.items.length === 0}
+        isEmpty={(d) => !Array.isArray(d.items) || d.items.length === 0}
         emptyTitle={t('accounting.journals.empty')}
         emptyDescription={hasFilters ? t('contracts.emptyFiltered') : undefined}
       >

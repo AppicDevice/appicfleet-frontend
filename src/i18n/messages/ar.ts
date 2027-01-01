@@ -709,6 +709,9 @@ export const ar: MessageTree = {
     notFoundTitle: 'غير موجود',
     notFoundDescription: 'تعذر العثور على السجل المطلوب.',
     retry: 'إعادة المحاولة',
+    pageCrashTitle: 'تعذر عرض هذه الصفحة',
+    pageCrashDescription:
+      'حدث خطأ أثناء العرض. جلستك ما زالت نشطة. أعد المحاولة أو افتح صفحة أخرى من القائمة.',
   },
   search: {
     placeholder: 'ابحث في النظام…',
@@ -747,6 +750,7 @@ export const ar: MessageTree = {
     http422: 'بعض الحقول تحتاج إلى تصحيح.',
     http429: 'طلبات كثيرة جدًا. انتظر قليلًا ثم حاول مرة أخرى.',
     http500: 'تعذر على الخادم إكمال الطلب.',
+    http503: 'الخدمة غير متاحة مؤقتًا. أعد المحاولة بعد قليل.',
     code: {
       INVALID_CREDENTIALS: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
       UNAUTHENTICATED: 'سجّل الدخول للمتابعة.',
@@ -2657,6 +2661,7 @@ export const ar: MessageTree = {
       unverified: 'يحتاج تأكيدًا',
       vehicleMatches: 'مركبات مطابقة',
       vehicleUnavailable: '{vehicle} غير متاحة حاليًا أو مستأجرة الآن. اختر مركبة أخرى.',
+      invalidVehicle: 'اختر مركبة صالحة من الأسطول قبل التأكيد.',
       addonMatches: 'الإضافات المتاحة',
       useCustomer: 'استخدم العميل {label}',
       useVehicle: 'استخدم المركبة {label}',
@@ -3154,6 +3159,13 @@ export const ar: MessageTree = {
       licenseExpired: 'انتهت صلاحية الرخصة. اختر اليوم أو تاريخًا لاحقًا.',
       reason: 'السبب',
       mileage: 'العداد (كم)',
+      returnMileageInvalid: 'أدخل عدادًا صحيحًا بالكيلومترات الكاملة.',
+      returnMileageBelowLast: 'لا يمكن أن يكون العداد أقل من آخر قراءة مسجلة ({km} كم).',
+      returnMileageHint: 'آخر عداد مسجل: {km} كم. أدخل قراءة العداد الفعلية.',
+      handoverMileageHint: 'عداد المركبة الحالي: {km} كم. أدخل قراءة العداد الفعلية.',
+      handoverFuelHint: 'وقود المركبة الحالي: {fuel}٪. أدخل قراءة الوقود الفعلية.',
+      returnFuelHint: 'قراءة الوقود السابقة: {fuel}٪. أدخل وقود الإرجاع الفعلي.',
+      fuelInvalid: 'أدخل نسبة وقود من 0 إلى 100.',
       fuel: 'نسبة الوقود',
       vehicleId: 'مركبة الاستبدال',
       unitAmount: 'السعر اليومي الجديد',
@@ -5153,11 +5165,13 @@ export const ar: MessageTree = {
       description: 'حركة الحسابات المرحّلة مع الرصيد الجاري.',
       selectAccount: 'اختر حسابًا لعرض سطور دفتر الأستاذ.',
       empty: 'لا توجد سطور لهذا الحساب.',
+      accountsLoadError: 'تعذر تحميل دليل الحسابات لدفتر الأستاذ.',
     },
     trialBalance: {
       title: 'ميزان المراجعة',
       description: 'أرصدة المدين والدائن حسب الحساب لفترة مالية.',
       selectPeriod: 'اختر فترة مالية لتشغيل ميزان المراجعة.',
+      periodsLoadError: 'تعذر تحميل الفترات المالية.',
       empty: 'لا توجد أرصدة لهذه الفترة.',
       balanced: 'متوازن',
       unbalanced: 'غير متوازن',
@@ -5846,6 +5860,7 @@ export const ar: MessageTree = {
     },
   },
   workforce: {
+    loadError: 'تعذّر تحميل بيانات القوى العاملة.',
     emptyTitle: 'لا يوجد محتوى',
     emptyDescription: 'لا توجد بيانات قوى عاملة ضمن صلاحياتك.',
     nav: {
@@ -5959,6 +5974,7 @@ export const ar: MessageTree = {
     },
   },
   recruitment: {
+    loadError: 'تعذّر تحميل بيانات التوظيف.',
     emptyTitle: 'لا يوجد محتوى',
     emptyDescription: 'لا تتوفر بيانات توظيف ضمن صلاحياتك.',
     nav: {

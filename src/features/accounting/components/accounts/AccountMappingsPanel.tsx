@@ -179,7 +179,7 @@ export function AccountMappingsPanel({ legalEntityId, canManage }: Props) {
         isFetching={mappingsQuery.isFetching && !mappingsQuery.isLoading}
         error={mappingsQuery.error}
         onRetry={mappingsQuery.refetch}
-        isEmpty={(data) => data.length === 0}
+        isEmpty={(data) => !Array.isArray(data) || data.length === 0}
         emptyTitle={t('accounting.accounts.mappings.empty')}
       >
         {(data) => (

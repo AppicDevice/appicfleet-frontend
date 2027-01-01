@@ -139,9 +139,14 @@ function buildInitial(contract: ContractDetail, recordedBy: string): ClosingForm
         ? String(contract.vehicleReturn.fuelPercent)
         : liveAssignment?.fuelOut != null
           ? String(liveAssignment.fuelOut)
-          : contract.handover?.fuelPercent != null
+          : liveAssignment?.id &&
+              contract.assignments
+                .filter((assignment) => assignment.assignmentType !== 'hold')
+                .sort((left, right) => Date.parse(left.startsAt) - Date.parse(right.startsAt))[0]
+                ?.id === liveAssignment.id &&
+              contract.handover?.fuelPercent != null
             ? String(contract.handover.fuelPercent)
-            : '50'),
+            : ''),
     recoverVehicle: contract.vehicleReturn ? false : details.recoverVehicle !== false,
   }
 }

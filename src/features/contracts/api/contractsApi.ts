@@ -46,6 +46,19 @@ function url(id: string, path = ''): string {
 
 const invalidates = (id: string) => [detailTag(id), listTag, invoiceListTag]
 
+async function writeConfirmedContractDetail(
+  id: string,
+  queryFulfilled: Promise<{ data: ContractDetail }>,
+  dispatch: (action: unknown) => unknown,
+) {
+  try {
+    const { data } = await queryFulfilled
+    dispatch(contractsApi.util.updateQueryData('getContract', id, () => data))
+  } catch {
+    // Leave the previous cache in place when the backend rejects the update.
+  }
+}
+
 export const contractsApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     getContracts: builder.query<Paginated<Contract>, ContractListQuery>({
@@ -137,6 +150,9 @@ export const contractsApi = baseApi.injectEndpoints({
           ? [...invalidates(id), customerListTag]
           : invalidates(id)
       },
+      async onQueryStarted({ id }, { dispatch, queryFulfilled }) {
+        await writeConfirmedContractDetail(id, queryFulfilled, dispatch)
+      },
     }),
     convertBookingToContract: builder.mutation<ContractDetail, string>({
       query: (bookingId) => ({
@@ -193,11 +209,16 @@ export const contractsApi = baseApi.injectEndpoints({
           action === '/return' ||
           action === '/complete' ||
           action === '/replace' ||
+          action === '/replace-vehicle' ||
           action === '/restore-original-vehicle'
         ) {
           tags.push({ type: 'Vehicles', id: 'LIST' }, { type: 'Vehicles', id: 'STATS' })
           const vehicleId = result?.currentVehicleId
-          if (vehicleId) tags.push({ type: 'Vehicle', id: vehicleId })
+          if (vehicleId) {
+            tags.push({ type: 'Vehicle', id: vehicleId })
+            tags.push({ type: 'Vehicle', id: `${vehicleId}:inspections` })
+            tags.push({ type: 'Vehicle', id: `${vehicleId}:360` })
+          }
         }
         if (action === '/extend') {
           // Assignment + contract window moved; refresh fleet calendar and linked booking.
@@ -216,6 +237,9 @@ export const contractsApi = baseApi.injectEndpoints({
           if (bookingId) tags.push({ type: 'Booking', id: bookingId })
         }
         return tags
+      },
+      async onQueryStarted({ id }, { dispatch, queryFulfilled }) {
+        await writeConfirmedContractDetail(id, queryFulfilled, dispatch)
       },
     }),
     previewContractDocumentOcr: builder.mutation<

@@ -14,7 +14,7 @@ import {
   type Position,
 } from '@/features/hr/schemas/hr.schema'
 import { baseApi } from '@/lib/api/baseApi'
-import { parseResource, unwrapEnvelope } from '@/lib/api/envelope'
+import { parseRecord, parseResource } from '@/lib/api/envelope'
 import { buildListParams } from '@/lib/api/params'
 import { isRecord } from '@/lib/utils/typeGuards'
 import { z } from 'zod'
@@ -60,7 +60,7 @@ export const hrApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     getHrSummary: builder.query<Record<string, unknown>, void>({
       query: () => ({ url: `${API_ENDPOINTS.hr}/summary` }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      transformResponse: (response: unknown) => parseRecord(response, 'hr.loadError'),
       providesTags: ['HrSummary'],
     }),
     getEmployees: builder.query<

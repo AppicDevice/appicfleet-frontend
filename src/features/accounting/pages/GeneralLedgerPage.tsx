@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { QueryState } from '@/components/feedback/QueryState'
+import { ErrorState } from '@/components/feedback/ErrorState'
+import { LoadingState } from '@/components/feedback/LoadingState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable'
 import { Input, Select } from '@/components/ui/Input'
@@ -74,35 +76,52 @@ export function GeneralLedgerPage() {
         title={t('accounting.ledger.title')}
         description={t('accounting.ledger.description')}
       />
-      <div className="mb-4 grid min-w-0 gap-3 md:grid-cols-3">
-        <Select
-          label={t('accounting.fields.account')}
-          value={accountId}
-          onChange={(e) => { setAccountId(e.target.value); setPage(1) }}
-          options={[
-            { value: '', label: t('common.none') },
-            ...(accountsQuery.data ?? []).map((row) => ({ value: row.id, label: `${row.code} — ${row.name}` })),
-          ]}
-        />
-        <Input label={t('accounting.fields.from')} type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPage(1) }} />
-        <Input label={t('accounting.fields.to')} type="date" value={to} onChange={(e) => { setTo(e.target.value); setPage(1) }} />
-        <Input label={t('accounting.fields.customerId')} value={customerId} onChange={(e) => { setCustomerId(e.target.value); setPage(1) }} />
-        <Input label={t('accounting.fields.branchId')} value={branchId} onChange={(e) => { setBranchId(e.target.value); setPage(1) }} />
-        <Select
-          label={t('accounting.fields.sourceType')}
-          value={sourceType}
-          onChange={(e) => { setSourceType(e.target.value); setPage(1) }}
-          options={[
-            { value: '', label: t('common.all') },
-            { value: 'INVOICE', label: t('accounting.sourceTypes.invoice') },
-            { value: 'PAYMENT', label: t('accounting.sourceTypes.payment') },
-            { value: 'REVERSAL', label: t('accounting.sourceTypes.reversal') },
-          ]}
-        />
-      </div>
-      {!accountId ? <p className="text-muted text-sm">{t('accounting.ledger.selectAccount')}</p> : null}
+      {accountsQuery.isLoading && !accountsQuery.data ? (
+        <LoadingState />
+      ) : accountsQuery.error && !accountsQuery.data ? (
+        <ErrorState error={accountsQuery.error} onRetry={accountsQuery.refetch} />
+      ) : (
+        <div className="mb-4 grid min-w-0 gap-3 md:grid-cols-3">
+          <Select
+            label={t('accounting.fields.account')}
+            value={accountId}
+            onChange={(e) => { setAccountId(e.target.value); setPage(1) }}
+            options={[
+              { value: '', label: t('common.none') },
+              ...(accountsQuery.data ?? []).map((row) => ({ value: row.id, label: `${row.code} — ${row.name}` })),
+            ]}
+          />
+          <Input label={t('accounting.fields.from')} type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPage(1) }} />
+          <Input label={t('accounting.fields.to')} type="date" value={to} onChange={(e) => { setTo(e.target.value); setPage(1) }} />
+          <Input label={t('accounting.fields.customerId')} value={customerId} onChange={(e) => { setCustomerId(e.target.value); setPage(1) }} />
+          <Input label={t('accounting.fields.branchId')} value={branchId} onChange={(e) => { setBranchId(e.target.value); setPage(1) }} />
+          <Select
+            label={t('accounting.fields.sourceType')}
+            value={sourceType}
+            onChange={(e) => { setSourceType(e.target.value); setPage(1) }}
+            options={[
+              { value: '', label: t('common.all') },
+              { value: 'INVOICE', label: t('accounting.sourceTypes.invoice') },
+              { value: 'PAYMENT', label: t('accounting.sourceTypes.payment') },
+              { value: 'REVERSAL', label: t('accounting.sourceTypes.reversal') },
+            ]}
+          />
+        </div>
+      )}
+      {!accountId && accountsQuery.data ? <p className="text-muted text-sm">{t('accounting.ledger.selectAccount')}</p> : null}
+      {accountsQuery.data && accountsQuery.data.length === 0 ? (
+        <p className="text-muted text-sm">{t('accounting.accounts.empty')}</p>
+      ) : null}
       {accountId ? (
-        <QueryState data={query.data} isLoading={query.isLoading} error={query.error} onRetry={query.refetch} isEmpty={(d) => d.items.length === 0} emptyTitle={t('accounting.ledger.empty')}>
+        <QueryState
+          data={query.data}
+          isLoading={query.isLoading}
+          isFetching={query.isFetching && !query.isLoading}
+          error={query.error}
+          onRetry={query.refetch}
+          isEmpty={(d) => !Array.isArray(d.items) || d.items.length === 0}
+          emptyTitle={t('accounting.ledger.empty')}
+        >
           {(data) => (
             <div className="grid min-w-0 gap-3">
               <p className="text-sm" dir="ltr">{data.account.code} — {data.account.name}</p>

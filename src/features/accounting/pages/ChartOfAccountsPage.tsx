@@ -273,7 +273,7 @@ export function ChartOfAccountsPage() {
             isFetching={query.isFetching && !query.isLoading}
             error={query.error}
             onRetry={query.refetch}
-            isEmpty={(data) => data.items.length === 0}
+            isEmpty={(data) => !Array.isArray(data.items) || data.items.length === 0}
             emptyTitle={t('accounting.accounts.empty')}
             emptyDescription={t('accounting.accounts.emptyDescription')}
           >

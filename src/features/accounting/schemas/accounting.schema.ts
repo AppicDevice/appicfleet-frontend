@@ -145,6 +145,51 @@ export const overviewSchema = z.object({
   closedPeriodCount: z.number(),
 })
 
+export const trialBalanceSchema = z.object({
+  fiscalPeriodId: z.string().optional(),
+  periodName: z.string().optional(),
+  rows: z.array(
+    z.object({
+      accountId: z.string().optional(),
+      accountCode: z.string(),
+      accountName: z.string(),
+      debitBalance: money,
+      creditBalance: money,
+    }),
+  ),
+  totalDebit: money,
+  totalCredit: money,
+  difference: money,
+  balanced: z.boolean(),
+})
+export type TrialBalance = z.infer<typeof trialBalanceSchema>
+
+export const ledgerReportSchema = z.object({
+  account: z.object({
+    id: z.string(),
+    code: z.string(),
+    name: z.string(),
+    normalBalance: z.string().optional(),
+  }),
+  items: z.array(
+    z.object({
+      id: z.string(),
+      accountingDate: iso.optional(),
+      journalId: z.string().optional(),
+      journalNumber: z.string().optional(),
+      reference: z.string().optional(),
+      description: z.string().optional(),
+      debit: money,
+      credit: money,
+      runningBalance: money,
+    }),
+  ),
+  page: z.number(),
+  pageSize: z.number(),
+  total: z.number(),
+})
+export type LedgerReport = z.infer<typeof ledgerReportSchema>
+
 export type JournalWriteBody = {
   legalEntityId: string
   branchId: string

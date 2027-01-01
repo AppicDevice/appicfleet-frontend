@@ -363,7 +363,7 @@ export function EmployeesPage() {
         isFetching={query.isFetching && !query.isLoading}
         error={query.error}
         onRetry={query.refetch}
-        isEmpty={(data) => data.items.length === 0}
+        isEmpty={(data) => !Array.isArray(data.items) || data.items.length === 0}
         emptyTitle={t('hr.employees.emptyTitle')}
         emptyDescription={hasFilters ? t('hr.employees.emptyFiltered') : t('hr.employees.emptyDescription')}
       >

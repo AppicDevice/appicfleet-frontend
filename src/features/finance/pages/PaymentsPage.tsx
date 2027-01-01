@@ -220,7 +220,7 @@ export function PaymentsPage() {
           isFetching={query.isFetching && !query.isLoading}
           error={query.error}
           onRetry={query.refetch}
-          isEmpty={(data) => data.items.length === 0}
+          isEmpty={(data) => !Array.isArray(data.items) || data.items.length === 0}
           emptyTitle={t('finance.payments.empty')}
           emptyDescription={hasFilters ? t('finance.payments.emptyFiltered') : undefined}
         >

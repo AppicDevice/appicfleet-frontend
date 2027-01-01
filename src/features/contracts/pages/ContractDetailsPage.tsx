@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { PERMISSIONS, contractDirectoryRoles, financeDirectoryRoles } from '@/app/router/access'
 import { useAppSelector } from '@/app/hooks'
@@ -22,6 +22,15 @@ import {
   useUpdateContractMutation,
   useUploadContractDocumentMutation,
 } from '@/features/contracts/api/contractsApi'
+import { useGetVehicleInspectionsQuery, useGetVehicleQuery } from '@/features/vehicles/api/vehiclesApi'
+import {
+  lastRecordedMileage,
+  latestInspectionReading,
+  parseFuelPercent,
+  parseMileageKm,
+  resolveHandoverPrefill,
+  resolveReturnPrefill,
+} from '@/features/contracts/utils/custodyReadings'
 import { DeleteContractDialog } from '@/features/contracts/components/DeleteContractDialog'
 import { RestoreContractDialog } from '@/features/contracts/components/RestoreContractDialog'
 import { SignaturePadDialog } from '@/features/contracts/components/SignaturePadDialog'
@@ -69,7 +78,16 @@ export function ContractDetailsPage() {
   const { can } = usePermissions()
   const roles = useAppSelector((state) => state.auth.user?.roles)
   const options = useContractOptions()
-  const query = useGetContractQuery(contractId, { skip: !contractId })
+  const query = useGetContractQuery(contractId, {
+    skip: !contractId,
+    refetchOnMountOrArgChange: true,
+  })
+  const currentVehicleQuery = useGetVehicleQuery(query.data?.currentVehicleId ?? '', {
+    skip: !query.data?.currentVehicleId,
+  })
+  const currentInspectionsQuery = useGetVehicleInspectionsQuery(query.data?.currentVehicleId ?? '', {
+    skip: !query.data?.currentVehicleId,
+  })
   const [amendEffectiveAt, setAmendEffectiveAt] = useState(() => new Date().toISOString())
   const [amendIdempotencyKey, setAmendIdempotencyKey] = useState(() => crypto.randomUUID())
   const canViewInvoice =
@@ -87,6 +105,7 @@ export function ContractDetailsPage() {
   const [issueStatement, statementState] = useIssueFinalStatementMutation()
   const [lookupFinancialOperation] = useLazyLookupFinancialOperationQuery()
   const [error, setError] = useState<string>()
+  const [notice, setNotice] = useState<string>()
   const [documentError, setDocumentError] = useState<string>()
   const [editing, setEditing] = useState(false)
   const [updatingContract, setUpdatingContract] = useState(false)
@@ -99,14 +118,68 @@ export function ContractDetailsPage() {
   const [uploadContractDocument] = useUploadContractDocumentMutation()
   const [reason, setReason] = useState('')
   const [extra, setExtra] = useState('')
-  const [mileage, setMileage] = useState('0')
-  const [fuel, setFuel] = useState('50')
+  const [mileage, setMileage] = useState('')
+  const [fuel, setFuel] = useState('')
+  const [readingsEdited, setReadingsEdited] = useState(false)
   const [downloadDocument, downloadState] = useLazyGetContractDocumentContentQuery()
   const [downloadAgreementPdf, agreementPdfState] = useLazyGetAgreementHistoryContentQuery()
   const [historyError, setHistoryError] = useState<string>()
   const [openingHistoryId, setOpeningHistoryId] = useState<string>()
   const [openingDocumentId, setOpeningDocumentId] = useState<string>()
   const row = query.data
+  const liveCustodyForReadings = row
+    ? [...row.assignments]
+        .reverse()
+        .find((assignment) => assignment.status === 'active' && assignment.assignmentType !== 'hold')
+    : undefined
+  const originalAssignmentForReadings = row
+    ? [...row.assignments]
+        .filter((assignment) => assignment.assignmentType !== 'hold')
+        .sort((left, right) => Date.parse(left.startsAt) - Date.parse(right.startsAt))[0]
+    : undefined
+  const currentInspection = latestInspectionReading(currentInspectionsQuery.data?.items)
+  const useOriginalHandover = Boolean(
+    liveCustodyForReadings && liveCustodyForReadings.id === originalAssignmentForReadings?.id,
+  )
+  const currentVehicleMileageKm = currentVehicleQuery.data?.mileageKm ?? row?.currentMileageKm
+  const handoverPrefill = resolveHandoverPrefill({
+    vehicleMileageKm: currentVehicleMileageKm,
+    assignmentKmOut: liveCustodyForReadings?.kmOut,
+    assignmentFuelOut: liveCustodyForReadings?.fuelOut,
+    inspectionMileageKm: currentInspection.mileageKm,
+    inspectionFuelPercent: currentInspection.fuelPercent ?? row?.currentFuelPercent,
+    originalHandoverMileageKm: row?.handover?.mileageKm ?? originalAssignmentForReadings?.kmOut,
+    originalHandoverFuelPercent: row?.handover?.fuelPercent ?? originalAssignmentForReadings?.fuelOut,
+    useOriginalHandover,
+  })
+  const returnPrefill = resolveReturnPrefill({
+    vehicleMileageKm: currentVehicleMileageKm,
+    assignmentKmOut: liveCustodyForReadings?.kmOut,
+    assignmentFuelOut: liveCustodyForReadings?.fuelOut ?? row?.currentFuelPercent,
+    inspectionMileageKm: currentInspection.mileageKm,
+    inspectionFuelPercent: currentInspection.fuelPercent,
+    originalHandoverMileageKm: row?.handover?.mileageKm ?? originalAssignmentForReadings?.kmOut,
+    originalHandoverFuelPercent: row?.handover?.fuelPercent ?? originalAssignmentForReadings?.fuelOut,
+    useOriginalHandover,
+  })
+  const lastHandoverMileage = handoverPrefill.mileageKm
+  const lastReturnMileage = returnPrefill.mileageKm
+  const lastHandoverFuel = handoverPrefill.fuelPercent
+  const lastReturnFuel = returnPrefill.fuelPercent
+  useEffect(() => {
+    if (dialog !== 'handover' && dialog !== 'return') return
+    if (readingsEdited) return
+    const prefill = dialog === 'handover' ? handoverPrefill : returnPrefill
+    setMileage(prefill.mileageKm != null ? String(prefill.mileageKm) : '')
+    setFuel(prefill.fuelPercent != null ? String(prefill.fuelPercent) : '')
+  }, [
+    dialog,
+    readingsEdited,
+    handoverPrefill.fuelPercent,
+    handoverPrefill.mileageKm,
+    returnPrefill.fuelPercent,
+    returnPrefill.mileageKm,
+  ])
   useDocumentTitle(row?.contractNumber ?? t('contracts.title'))
   const branches = useBranchOptions({ organizationId: row?.organizationId })
   const zone = operationalTimeZone(row?.timezone, branches.timezoneById.get(row?.branchId ?? ''))
@@ -115,6 +188,20 @@ export function ContractDetailsPage() {
   // Staff fallback matches update — sessions may predate contract.delete.
   const canDelete = can(PERMISSIONS.contractDelete) || staff
   const isTrashed = Boolean(row?.deletedAt)
+
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(undefined), 4000)
+    return () => window.clearTimeout(timer)
+  }, [notice])
+
+  async function saveContractEdit(body: ContractWriteBody) {
+    const saved = await updateContract({ id: contractId, body }).unwrap()
+    setNotice(t('contracts.form.updated'))
+    setEditing(false)
+    await query.refetch()
+    return saved
+  }
 
   async function run(action: string, body?: unknown) {
     setError(undefined)
@@ -127,6 +214,7 @@ export function ContractDetailsPage() {
         return
       }
       setDialog(null)
+      await query.refetch()
     } catch (caught) {
       const normalized = normalizeApiError(caught)
       if (longRunning && isUnknownFinancialOutcome(caught)) {
@@ -135,6 +223,7 @@ export function ContractDetailsPage() {
           await act({ id: contractId, action, body }).unwrap()
           setError(undefined)
           setDialog(null)
+          await query.refetch()
           return
         } catch (retryCaught) {
           await query.refetch()
@@ -228,6 +317,7 @@ export function ContractDetailsPage() {
     <QueryState
       data={query.data}
       isLoading={query.isLoading}
+      isFetching={query.isFetching && !query.isLoading}
       error={query.error}
       onRetry={query.refetch}
       isEmpty={(data) => !data.id}
@@ -380,7 +470,15 @@ export function ContractDetailsPage() {
                       ((contract.status === 'active' || contract.status === 'suspended') &&
                         !contract.handover)) &&
                     staff ? (
-                      <Button type="button" onClick={() => setDialog('handover')}>
+                      <Button
+                        type="button"
+                        onClick={() => {
+                          setReadingsEdited(false)
+                          setMileage(lastHandoverMileage != null ? String(lastHandoverMileage) : '')
+                          setFuel(lastHandoverFuel != null ? String(lastHandoverFuel) : '')
+                          setDialog('handover')
+                        }}
+                      >
                         {t('contracts.actions.handover')}
                       </Button>
                     ) : null}
@@ -388,7 +486,16 @@ export function ContractDetailsPage() {
                     contract.handover &&
                     !contract.vehicleReturn &&
                     staff ? (
-                      <Button type="button" variant="secondary" onClick={() => setDialog('return')}>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => {
+                          setReadingsEdited(false)
+                          setMileage(lastReturnMileage != null ? String(lastReturnMileage) : '')
+                          setFuel(lastReturnFuel != null ? String(lastReturnFuel) : '')
+                          setDialog('return')
+                        }}
+                      >
                         {t('contracts.actions.return')}
                       </Button>
                     ) : null}
@@ -480,6 +587,7 @@ export function ContractDetailsPage() {
             }
           />
           {isTrashed ? <Alert tone="warning">{t('contracts.trash.banner')}</Alert> : null}
+          {notice ? <Alert tone="success">{notice}</Alert> : null}
           {state.isLoading ? <Alert tone="info">{t('contracts.actions.processing')}</Alert> : null}
           {error ? (
             <Alert
@@ -900,7 +1008,7 @@ export function ContractDetailsPage() {
             ) : null}
             {contract.vehicleReturn ? (
               <p className="text-sm" dir="ltr">
-                {t('contracts.sections.return')}: {contract.vehicleReturn.mileageKm} km · {contract.vehicleReturn.condition}
+                {t('contracts.sections.return')}: {contract.vehicleReturn.mileageKm} km · {contract.vehicleReturn.fuelPercent}% · {contract.vehicleReturn.condition}
                 {contract.vehicleReturn.occurredAt ? ` · ${formatInZone(contract.vehicleReturn.occurredAt, zone, locale)}` : ''}
               </p>
             ) : null}
@@ -1155,9 +1263,7 @@ export function ContractDetailsPage() {
               open
               contract={contract}
               onClose={() => setEditing(false)}
-              onSubmit={async (body: ContractWriteBody) => {
-                return updateContract({ id: contract.id, body }).unwrap()
-              }}
+              onSubmit={saveContractEdit}
             />
           ) : null}
           {editing && isB2bFormContractType(contract.type) ? (
@@ -1165,9 +1271,7 @@ export function ContractDetailsPage() {
               open
               contract={contract}
               onClose={() => setEditing(false)}
-              onSubmit={async (body: ContractWriteBody) => {
-                return updateContract({ id: contract.id, body }).unwrap()
-              }}
+              onSubmit={saveContractEdit}
             />
           ) : null}
           {editing && isLpoFormContractType(contract.type) ? (
@@ -1175,9 +1279,7 @@ export function ContractDetailsPage() {
               open
               contract={contract}
               onClose={() => setEditing(false)}
-              onSubmit={async (body: ContractWriteBody) => {
-                return updateContract({ id: contract.id, body }).unwrap()
-              }}
+              onSubmit={saveContractEdit}
             />
           ) : null}
           {editing && isNrcFormContractType(contract.type) ? (
@@ -1185,9 +1287,7 @@ export function ContractDetailsPage() {
               open
               contract={contract}
               onClose={() => setEditing(false)}
-              onSubmit={async (body: ContractWriteBody) => {
-                return updateContract({ id: contract.id, body }).unwrap()
-              }}
+              onSubmit={saveContractEdit}
             />
           ) : null}
           <ContractReplaceVehicleDialog
@@ -1199,13 +1299,11 @@ export function ContractDetailsPage() {
             currentVehicleName={contract.currentVehicleName}
             handoverMileageKm={
               liveCustody?.kmOut ??
-              (liveCustody?.id === originalAssignment?.id && Number.isFinite(originalKmOut) ? originalKmOut : undefined) ??
-              contract.handover?.mileageKm
+              (liveCustody?.id === originalAssignment?.id && Number.isFinite(originalKmOut) ? originalKmOut : undefined)
             }
             handoverFuelPercent={
               liveCustody?.fuelOut ??
-              (liveCustody?.id === originalAssignment?.id && Number.isFinite(originalFuelOut) ? originalFuelOut : undefined) ??
-              contract.handover?.fuelPercent
+              (liveCustody?.id === originalAssignment?.id && Number.isFinite(originalFuelOut) ? originalFuelOut : undefined)
             }
             currency={String(contract.currency || 'AED')}
             contractNumber={contract.contractNumber}
@@ -1234,7 +1332,12 @@ export function ContractDetailsPage() {
             loading={state.isLoading}
             originalPlate={openTemporary?.previousPlate}
             replacementPlate={openTemporary?.replacementPlate ?? contract.currentPlate}
+            originalVehicleId={openTemporary?.previousVehicleId}
+            replacementVehicleId={openTemporary?.replacementVehicleId ?? contract.currentVehicleId}
             replacementKmOut={liveCustody?.kmOut}
+            replacementFuelOut={liveCustody?.fuelOut}
+            originalLastMileageKm={openTemporary?.previousMileageKm ?? originalAssignment?.kmIn}
+            originalLastFuelPercent={openTemporary?.previousFuelPercent ?? originalAssignment?.fuelIn}
             onClose={() => setDialog(null)}
             onSubmit={(body) => {
               const start = liveCustody ? new Date(liveCustody.startsAt).getTime() : Date.now()
@@ -1261,7 +1364,10 @@ export function ContractDetailsPage() {
           <Modal
             open={dialog !== null && dialog !== 'replace' && dialog !== 'extend' && dialog !== 'restoreOriginal'}
             title={t('contracts.actions.more')}
-            onClose={() => setDialog(null)}
+            onClose={() => {
+              setReadingsEdited(false)
+              setDialog(null)
+            }}
           >
             <form
               className="grid gap-3"
@@ -1279,10 +1385,28 @@ export function ContractDetailsPage() {
                   })
                 }
                 if (dialog === 'handover' || dialog === 'return') {
+                  const mileageKm = parseMileageKm(mileage)
+                  const fuelPercent = parseFuelPercent(fuel)
+                  const floor =
+                    dialog === 'return'
+                      ? lastReturnMileage
+                      : lastRecordedMileage(currentVehicleMileageKm, currentInspection.mileageKm)
+                  if (mileageKm == null) {
+                    setError(t('contracts.form.returnMileageInvalid'))
+                    return
+                  }
+                  if (floor != null && mileageKm < floor) {
+                    setError(t('contracts.form.returnMileageBelowLast', { km: floor }))
+                    return
+                  }
+                  if (fuelPercent == null) {
+                    setError(t('contracts.form.fuelInvalid'))
+                    return
+                  }
                   void run(dialog === 'handover' ? '/handover' : '/return', {
                     occurredAt: new Date().toISOString(),
-                    mileageKm: Number(mileage),
-                    fuelPercent: Number(fuel),
+                    mileageKm,
+                    fuelPercent,
                     condition: reason || 'Recorded',
                     acknowledged: true,
                   })
@@ -1309,24 +1433,64 @@ export function ContractDetailsPage() {
                   required={dialog !== 'handover' && dialog !== 'return'}
                 />
               ) : null}
+              {error && (dialog === 'handover' || dialog === 'return' || dialog === 'cancel' || dialog === 'amend') ? (
+                <p className="text-danger text-sm" role="alert">
+                  {tm(error)}
+                </p>
+              ) : null}
               {dialog === 'handover' || dialog === 'return' ? (
                 <>
                   <Input
                     label={t('contracts.form.mileage')}
                     value={mileage}
-                    onChange={(event) => setMileage(event.target.value)}
+                    onChange={(event) => {
+                      setReadingsEdited(true)
+                      setMileage(event.target.value)
+                    }}
                     numeric="integer"
+                    required
                   />
+                  {dialog === 'handover' && lastHandoverMileage != null ? (
+                    <p className="text-muted text-sm" dir="ltr">
+                      {t('contracts.form.handoverMileageHint', { km: lastHandoverMileage })}
+                    </p>
+                  ) : null}
+                  {dialog === 'return' && lastReturnMileage != null ? (
+                    <p className="text-muted text-sm" dir="ltr">
+                      {t('contracts.form.returnMileageHint', { km: lastReturnMileage })}
+                    </p>
+                  ) : null}
                   <Input
                     label={t('contracts.form.fuel')}
                     value={fuel}
-                    onChange={(event) => setFuel(event.target.value)}
+                    onChange={(event) => {
+                      setReadingsEdited(true)
+                      setFuel(event.target.value)
+                    }}
                     numeric="integer"
+                    required
                   />
+                  {dialog === 'handover' && lastHandoverFuel != null ? (
+                    <p className="text-muted text-sm" dir="ltr">
+                      {t('contracts.form.handoverFuelHint', { fuel: lastHandoverFuel })}
+                    </p>
+                  ) : null}
+                  {dialog === 'return' && lastReturnFuel != null ? (
+                    <p className="text-muted text-sm" dir="ltr">
+                      {t('contracts.form.returnFuelHint', { fuel: lastReturnFuel })}
+                    </p>
+                  ) : null}
                 </>
               ) : null}
               <div className="flex justify-end gap-2">
-                <Button type="button" variant="secondary" onClick={() => setDialog(null)}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setReadingsEdited(false)
+                    setDialog(null)
+                  }}
+                >
                   {t('common.close')}
                 </Button>
                 <Button type="submit" loading={state.isLoading}>

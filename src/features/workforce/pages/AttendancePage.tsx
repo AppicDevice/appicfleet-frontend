@@ -1,4 +1,5 @@
 import { PERMISSIONS } from '@/app/router/access'
+import { PermissionDeniedState } from '@/components/feedback/PermissionDeniedState'
 import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
@@ -33,6 +34,16 @@ export function AttendancePage() {
 
   const todayRecord = today.data
   const personalAttendance = todayRecord?.personalAttendance !== false && Boolean(todayRecord?.employeeId ?? todayRecord?.id)
+  const queriesSkipped = !canClock && !canViewTeam
+
+  if (queriesSkipped) {
+    return (
+      <>
+        <PageHeader title={t('workforce.attendance.title')} description={t('workforce.attendance.description')} />
+        <PermissionDeniedState />
+      </>
+    )
+  }
 
   return (
     <>
