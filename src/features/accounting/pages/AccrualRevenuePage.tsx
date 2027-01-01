@@ -11,7 +11,9 @@ import { Input, Select } from '@/components/ui/Input'
 import { appConfig } from '@/config/app.config'
 import {
   useCreateAccrualScheduleMutation,
+  useGetAccrualScheduleQuery,
   useGetAccrualSchedulesQuery,
+  useGetRevenueConceptsQuery,
   useLazyPreviewAccrualQuery,
   useRecognizeAccrualMutation,
 } from '@/features/accounting/api/accountingApi'
@@ -29,8 +31,10 @@ type ScheduleRow = {
   totalAmount: string
   recognizedAmount: string
   remainingAmount?: string
+  dailyAmount?: string
   totalDays: number
   status: string
+  periodStatus?: string
   startDate: string
   endDate: string
 }
@@ -59,7 +63,7 @@ export function AccrualRevenuePage() {
   )
   const [selectedId, setSelectedId] = useState('')
   const [fromDay, setFromDay] = useState('1')
-  const [toDay, setToDay] = useState('9')
+  const [toDay, setToDay] = useState('1')
   const [preview, setPreview] = useState<Record<string, unknown>>()
   const [error, setError] = useState<string>()
   const canManage = can(PERMISSIONS.accountingManageAccruals)
@@ -68,6 +72,11 @@ export function AccrualRevenuePage() {
     { page: 1, pageSize: 50, legalEntityId: legalEntityId || undefined, organizationId: organizationScope.organizationId },
     { skip: organizationScope.needsOrganization },
   )
+  const concepts = useGetRevenueConceptsQuery(
+    { legalEntityId, organizationId: organizationScope.organizationId },
+    { skip: !legalEntityId || organizationScope.needsOrganization },
+  )
+  const detail = useGetAccrualScheduleQuery(selectedId, { skip: !selectedId })
   const [createSchedule, createState] = useCreateAccrualScheduleMutation()
   const [recognize, recognizeState] = useRecognizeAccrualMutation()
   const [loadPreview] = useLazyPreviewAccrualQuery()
@@ -86,6 +95,7 @@ export function AccrualRevenuePage() {
       cell: (row) => <span dir="ltr">{row.recognizedAmount}</span>,
     },
     { id: 'days', header: t('accounting.accruals.days'), cell: (row) => String(row.totalDays) },
+    { id: 'period', header: t('accounting.accruals.periodStatus'), cell: (row) => row.periodStatus ?? row.status },
     { id: 'status', header: t('common.status'), cell: (row) => row.status },
     {
       id: 'actions',
@@ -104,17 +114,15 @@ export function AccrualRevenuePage() {
       return
     }
     setError(undefined)
-    const year = new Date().getUTCFullYear()
-    const month = new Date().getUTCMonth()
     try {
       const created = await createSchedule({
         organizationId: organizationScope.organizationId,
         legalEntityId,
         branchId,
-        description: 'Manual test accrual 2500 / 30 days',
-        totalAmount: '2500.00',
-        startDate: new Date(Date.UTC(year, month, 1)).toISOString(),
-        endDate: new Date(Date.UTC(year, month, 30)).toISOString(),
+        description: 'QA rental 3000 / 30 days',
+        totalAmount: '3000.00',
+        startDate: new Date(Date.UTC(2027, 0, 1)).toISOString(),
+        endDate: new Date(Date.UTC(2027, 0, 30)).toISOString(),
         activate: true,
       }).unwrap()
       setSelectedId(String(created.id))
@@ -198,6 +206,35 @@ export function AccrualRevenuePage() {
         />
       </div>
 
+      {concepts.data ? (
+        <dl className="border-line bg-surface grid gap-3 rounded-xl border p-4 md:grid-cols-3" dir="ltr">
+          <div>
+            <dt>{t('accounting.accruals.invoiceAmount')}</dt>
+            <dd>{String(concepts.data.invoiceAmount)}</dd>
+          </div>
+          <div>
+            <dt>{t('accounting.accruals.recognizedRevenue')}</dt>
+            <dd>{String(concepts.data.recognizedRevenue)}</dd>
+          </div>
+          <div>
+            <dt>{t('accounting.accruals.cashReceived')}</dt>
+            <dd>{String(concepts.data.cashReceived)}</dd>
+          </div>
+          <div>
+            <dt>{t('accounting.accruals.accountsReceivable')}</dt>
+            <dd>{String(concepts.data.accountsReceivable)}</dd>
+          </div>
+          <div>
+            <dt>{t('accounting.accruals.depositLiability')}</dt>
+            <dd>{String(concepts.data.customerDepositLiability)}</dd>
+          </div>
+          <div>
+            <dt>{t('accounting.accruals.refundPayable')}</dt>
+            <dd>{String(concepts.data.refundPayable)}</dd>
+          </div>
+        </dl>
+      ) : null}
+
       {error ? <Alert tone="danger">{error}</Alert> : null}
 
       <QueryState
@@ -219,8 +256,16 @@ export function AccrualRevenuePage() {
         <section className="border-line bg-surface grid gap-3 rounded-xl border p-4 md:grid-cols-4">
           <p className="text-muted md:col-span-4 text-sm">
             {t('accounting.accruals.selected')}: {selected.description} ({selected.totalAmount} / {selected.totalDays}{' '}
-            {t('accounting.accruals.days')})
+            {t('accounting.accruals.days')}, {t('accounting.accruals.daily')} {selected.dailyAmount ?? '—'})
           </p>
+          {detail.data ? (
+            <p className="text-muted md:col-span-4 text-sm" dir="ltr">
+              {t('accounting.accruals.invoiceAmount')}: {String(detail.data.invoiceAmount ?? '0.00')} ·{' '}
+              {t('accounting.accruals.recognizedRevenue')}: {String(detail.data.recognizedAmount ?? selected.recognizedAmount)} ·{' '}
+              {t('accounting.accruals.cashReceived')}: {String(detail.data.cashReceived ?? '0.00')} ·{' '}
+              {t('accounting.accruals.accountsReceivable')}: {String(detail.data.accountsReceivable ?? '0.00')}
+            </p>
+          ) : null}
           <Input label={t('accounting.accruals.fromDay')} value={fromDay} onChange={(e) => setFromDay(e.target.value)} dir="ltr" />
           <Input label={t('accounting.accruals.toDay')} value={toDay} onChange={(e) => setToDay(e.target.value)} dir="ltr" />
           <Button type="button" variant="secondary" onClick={() => void runPreview()}>

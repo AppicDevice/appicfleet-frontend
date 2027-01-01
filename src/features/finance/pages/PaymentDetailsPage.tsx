@@ -82,6 +82,7 @@ export function PaymentDetailsPage() {
                     (payment.status === 'completed' && !payment.accountingJournalId)) &&
                   canComplete ? (
                     <Button
+                      loading={posting.busy || actionState.isLoading}
                       disabled={posting.busy || actionState.isLoading}
                       onClick={() =>
                         void posting.run(() => action({ id: payment.id, action: 'complete' }).unwrap())

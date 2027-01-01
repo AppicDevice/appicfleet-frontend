@@ -45,6 +45,11 @@ export const workforceApi = baseApi.injectEndpoints({
       transformResponse: (response: unknown) => parseRecord(response, 'workforce.loadError'),
       invalidatesTags: ['WorkforceAttendance', 'WorkforceSummary'],
     }),
+    markAbsent: builder.mutation<Record<string, unknown>, Record<string, unknown>>({
+      query: (body) => ({ url: `${base}/attendance/mark-absent`, method: 'POST', body }),
+      transformResponse: (response: unknown) => parseRecord(response, 'workforce.loadError'),
+      invalidatesTags: ['WorkforceAttendance', 'WorkforceSummary'],
+    }),
     getSchedules: builder.query<Record<string, unknown>, ListQuery>({
       query: (query) => ({
         url: `${base}/schedules`,
@@ -70,6 +75,19 @@ export const workforceApi = baseApi.injectEndpoints({
       query: (body) => ({ url: `${base}/shifts`, method: 'POST', body }),
       transformResponse: (response: unknown) => parseRecord(response, 'workforce.loadError'),
       invalidatesTags: ['WorkforceShifts'],
+    }),
+    getEmployeeSchedules: builder.query<Record<string, unknown>, ListQuery>({
+      query: (query) => ({
+        url: `${base}/employee-schedules`,
+        params: buildListParams(query as never),
+      }),
+      transformResponse: (response: unknown) => parseRecord(response, 'workforce.loadError'),
+      providesTags: ['WorkforceSchedules'],
+    }),
+    assignSchedule: builder.mutation<Record<string, unknown>, Record<string, unknown>>({
+      query: (body) => ({ url: `${base}/employee-schedules`, method: 'POST', body }),
+      transformResponse: (response: unknown) => parseRecord(response, 'workforce.loadError'),
+      invalidatesTags: ['WorkforceSchedules', 'WorkforceAttendance'],
     }),
     getLeaveRequests: builder.query<Record<string, unknown>, ListQuery>({
       query: (query) => ({
@@ -108,8 +126,23 @@ export const workforceApi = baseApi.injectEndpoints({
       transformResponse: (response: unknown) => parseRecord(response, 'workforce.loadError'),
       invalidatesTags: ['WorkforceLeave', 'WorkforceSummary'],
     }),
+    createLeaveType: builder.mutation<Record<string, unknown>, Record<string, unknown>>({
+      query: (body) => ({ url: `${base}/leave/types`, method: 'POST', body }),
+      transformResponse: (response: unknown) => parseRecord(response, 'workforce.loadError'),
+      invalidatesTags: ['WorkforceLeave'],
+    }),
+    adjustLeaveBalance: builder.mutation<Record<string, unknown>, Record<string, unknown>>({
+      query: (body) => ({ url: `${base}/leave/balances/adjust`, method: 'POST', body }),
+      transformResponse: (response: unknown) => parseRecord(response, 'workforce.loadError'),
+      invalidatesTags: ['WorkforceLeave'],
+    }),
     approveLeaveRequest: builder.mutation<Record<string, unknown>, string>({
       query: (id) => ({ url: `${base}/leave/requests/${id}/approve`, method: 'POST', body: {} }),
+      transformResponse: (response: unknown) => parseRecord(response, 'workforce.loadError'),
+      invalidatesTags: ['WorkforceLeave', 'WorkforceSummary', 'WorkforceAttendance'],
+    }),
+    rejectLeaveRequest: builder.mutation<Record<string, unknown>, string>({
+      query: (id) => ({ url: `${base}/leave/requests/${id}/reject`, method: 'POST', body: {} }),
       transformResponse: (response: unknown) => parseRecord(response, 'workforce.loadError'),
       invalidatesTags: ['WorkforceLeave', 'WorkforceSummary'],
     }),
@@ -153,16 +186,22 @@ export const {
   useGetAttendanceListQuery,
   useClockInMutation,
   useClockOutMutation,
+  useMarkAbsentMutation,
   useGetSchedulesQuery,
   useCreateScheduleMutation,
   useGetShiftsQuery,
   useCreateShiftMutation,
+  useGetEmployeeSchedulesQuery,
+  useAssignScheduleMutation,
   useGetLeaveRequestsQuery,
   useGetLeaveBalancesQuery,
   useGetLeavePoliciesQuery,
   useGetLeaveTypesQuery,
   useSubmitLeaveRequestMutation,
+  useCreateLeaveTypeMutation,
+  useAdjustLeaveBalanceMutation,
   useApproveLeaveRequestMutation,
+  useRejectLeaveRequestMutation,
   useGetHolidaysQuery,
   useCreateHolidayMutation,
   useGetOvertimeQuery,

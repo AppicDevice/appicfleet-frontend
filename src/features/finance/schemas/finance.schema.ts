@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-const money = z.string()
+const money = z.union([z.string(), z.number()]).transform((value) => String(value))
 const iso = z.string()
 
 export const invoiceSchema = z.object({
@@ -19,13 +19,15 @@ export const invoiceSchema = z.object({
   vehicleName: z.string().optional(),
   rentalStartsAt: iso.optional(),
   rentalEndsAt: iso.optional(),
-  rentalDays: z.number().optional(),
-  finesTotal: money.optional(),
+  rentalDays: z.coerce.number().optional().nullable(),
+  finesTotal: money.optional().nullable(),
   source: z.string().optional(),
+  kind: z.string().optional(),
   currency: z.string(),
   documentDate: iso,
   dueDate: iso,
   status: z.string(),
+  collectionStatus: z.string().optional(),
   paymentStatus: z.string().optional(),
   subtotal: money,
   discountTotal: money,
@@ -45,7 +47,7 @@ export const invoiceSchema = z.object({
 export const invoiceLineSchema = z.object({
   id: z.string(),
   description: z.string(),
-  quantity: z.number(),
+  quantity: z.coerce.number(),
   unitPrice: money,
   discountAmount: money,
   taxRatePercent: money,
@@ -63,7 +65,7 @@ export const invoiceLineSchema = z.object({
   lineTotal: money,
   sourceType: z.string().optional(),
   sourceId: z.string().optional(),
-  sortOrder: z.number(),
+  sortOrder: z.coerce.number(),
 })
 
 export const taxSummaryRowSchema = z.object({
@@ -187,6 +189,7 @@ export const receiptSchema = z.object({
   paymentStatus: z.string().optional(),
   allocatedAmount: money.optional(),
   unallocatedAmount: money.optional(),
+  remainingBalance: money.optional(),
   externalReference: z.string().optional(),
   allocations: z
     .array(
@@ -195,6 +198,7 @@ export const receiptSchema = z.object({
         invoiceId: z.string(),
         invoiceNumber: z.string().optional(),
         amount: money,
+        remainingBalance: money.optional(),
         createdAt: iso.optional(),
       }),
     )
@@ -256,6 +260,11 @@ export const depositSchema = z.object({
   appliedAmount: money,
   releasedAmount: money,
   remainingAmount: money,
+  refundableAmount: money.optional(),
+  deductions: money.optional(),
+  refundAmount: money.optional(),
+  outstandingLiability: money.optional(),
+  contractNumber: z.string().optional(),
   status: z.string(),
   liabilityKind: z.string().optional().default('security'),
   paymentId: z.string().optional(),
@@ -356,6 +365,7 @@ export type InvoiceWriteBody = {
     taxRatePercent?: string
   }>
   chargeIds?: string[]
+  kind?: string
 }
 
 export type PaymentWriteBody = {
@@ -367,6 +377,7 @@ export type PaymentWriteBody = {
   paymentDate: string
   externalReference?: string
   notes?: string
-  idempotencyKey?: string
+  idempotencyKey: string
+  treatAsCredit?: boolean
   allocations?: Array<{ invoiceId: string; amount: string }>
 }

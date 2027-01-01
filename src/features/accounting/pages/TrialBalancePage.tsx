@@ -1,10 +1,12 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { QueryState } from '@/components/feedback/QueryState'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { LoadingState } from '@/components/feedback/LoadingState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable'
 import { Select } from '@/components/ui/Input'
+import { appConfig } from '@/config/app.config'
 import { useGetFiscalPeriodsQuery, useGetTrialBalanceQuery } from '@/features/accounting/api/accountingApi'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
@@ -18,7 +20,19 @@ export function TrialBalancePage() {
 
   type Row = NonNullable<typeof query.data>['rows'][number]
   const columns: DataTableColumn<Row>[] = [
-    { id: 'code', header: t('accounting.fields.code'), cell: (row) => <span dir="ltr">{row.accountCode}</span> },
+    {
+      id: 'code',
+      header: t('accounting.fields.code'),
+      cell: (row) => (
+        <Link
+          className="text-brand"
+          dir="ltr"
+          to={`${appConfig.routes.accountingLedger}?accountId=${encodeURIComponent(row.accountId ?? '')}`}
+        >
+          {row.accountCode}
+        </Link>
+      ),
+    },
     { id: 'name', header: t('accounting.fields.name'), cell: (row) => row.accountName },
     { id: 'debit', header: t('accounting.fields.debit'), cell: (row) => <span dir="ltr">{row.debitBalance}</span> },
     { id: 'credit', header: t('accounting.fields.credit'), cell: (row) => <span dir="ltr">{row.creditBalance}</span> },

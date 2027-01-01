@@ -39,6 +39,14 @@ export function TaxOverviewPage() {
               <p dir="ltr">{data.outputVat}</p>
             </div>
             <div>
+              <p className="text-muted text-sm">{t('tax.overview.inputVat')}</p>
+              <p dir="ltr">{data.inputVat ?? '0.00'}</p>
+            </div>
+            <div>
+              <p className="text-muted text-sm">{t('tax.overview.netVat')}</p>
+              <p dir="ltr">{data.netVat ?? '0.00'} {data.netVatPosition ? `(${data.netVatPosition})` : ''}</p>
+            </div>
+            <div>
               <p className="text-muted text-sm">{t('tax.overview.adjustments')}</p>
               <p dir="ltr">{data.adjustments}</p>
             </div>
@@ -50,6 +58,7 @@ export function TaxOverviewPage() {
               <p className="text-muted text-sm">{t('tax.overview.einvoices')}</p>
               <p dir="ltr">{Object.entries(data.einvoiceStatusCounts).map(([k, v]) => `${k}: ${v}`).join(', ') || t('common.none')}</p>
             </div>
+            {data.note ? <p className="text-muted text-sm md:col-span-3">{data.note}</p> : null}
           </div>
         )}
       </QueryState>

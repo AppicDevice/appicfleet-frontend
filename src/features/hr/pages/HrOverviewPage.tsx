@@ -58,6 +58,15 @@ export function HrOverviewPage() {
             <Link className={secondaryLink} to={appConfig.routes.workforce}>
               {t('navigation.workforce')}
             </Link>
+            <Link className={secondaryLink} to={appConfig.routes.workforceAttendance}>
+              {t('hr.employees.attendanceLink')}
+            </Link>
+            <Link className={secondaryLink} to={appConfig.routes.workforceLeave}>
+              {t('hr.employees.leaveLink')}
+            </Link>
+            <Link className={secondaryLink} to={appConfig.routes.recruitment}>
+              {t('hr.employees.recruitmentLink')}
+            </Link>
           </div>
         }
       />

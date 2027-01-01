@@ -59,9 +59,25 @@ export function useProcurementOptions() {
         ['partial', t('procurement.paymentStatus.partial')],
         ['paid', t('procurement.paymentStatus.paid')],
       ]),
+      expenseStatusOptions: opts([
+        ['draft', t('procurement.expenseStatus.draft')],
+        ['submitted', t('procurement.expenseStatus.submitted')],
+        ['approved', t('procurement.expenseStatus.approved')],
+        ['posted', t('procurement.expenseStatus.posted')],
+        ['rejected', t('procurement.expenseStatus.rejected')],
+        ['cancelled', t('procurement.expenseStatus.cancelled')],
+      ]),
       expensePaymentStatusOptions: opts([
+        ['unpaid', t('procurement.expensePaymentStatus.unpaid')],
+        ['partial', t('procurement.expensePaymentStatus.partial')],
         ['paid', t('procurement.expensePaymentStatus.paid')],
         ['pending', t('procurement.expensePaymentStatus.pending')],
+      ]),
+      expenseTaxCodeOptions: opts([
+        ['standard', t('procurement.expenseTaxCode.standard')],
+        ['zero_rated', t('procurement.expenseTaxCode.zeroRated')],
+        ['exempt', t('procurement.expenseTaxCode.exempt')],
+        ['out_of_scope', t('procurement.expenseTaxCode.outOfScope')],
       ]),
       expensePaymentTypeOptions: opts([
         ['cash', t('procurement.expensePaymentType.cash')],

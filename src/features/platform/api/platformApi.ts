@@ -37,6 +37,33 @@ export const platformApi = baseApi.injectEndpoints({
       transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
       invalidatesTags: [{ type: 'PlatformOutbox', id: 'LIST' }],
     }),
+    getIntegrationFailures: builder.query<Paginated<Record<string, unknown>>, ListQuery | void>({
+      query: (query) => ({
+        url: `${API_ENDPOINTS.platform}/integrations/failures`,
+        params: buildListParams((query ?? {}) as ListQuery),
+      }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Paginated<Record<string, unknown>>,
+      providesTags: [{ type: 'PlatformOutbox', id: 'FAILURES' }],
+    }),
+    retryIntegrationFailure: builder.mutation<Record<string, unknown>, string>({
+      query: (id) => ({
+        url: `${API_ENDPOINTS.platform}/integrations/failures/${encodeURIComponent(id)}/retry`,
+        method: 'POST',
+      }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      invalidatesTags: [
+        { type: 'PlatformOutbox', id: 'LIST' },
+        { type: 'PlatformOutbox', id: 'FAILURES' },
+      ],
+    }),
+    getIntegrationReconciliation: builder.query<{ items: Array<Record<string, string>> }, { organizationId?: string } | void>({
+      query: (query) => ({
+        url: `${API_ENDPOINTS.platform}/integrations/reconciliation`,
+        params: query ?? {},
+      }),
+      transformResponse: (response: unknown) =>
+        unwrapEnvelope(response) as { items: Array<Record<string, string>> },
+    }),
     getModuleRegistry: builder.query<Record<string, unknown>[], void>({
       query: () => `${API_ENDPOINTS.platform}/modules`,
       transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>[],
@@ -127,6 +154,9 @@ export const {
   useGetOutboxEventsQuery,
   useEnqueueOutboxEventMutation,
   useCompleteOutboxEventMutation,
+  useGetIntegrationFailuresQuery,
+  useRetryIntegrationFailureMutation,
+  useGetIntegrationReconciliationQuery,
   useGetModuleRegistryQuery,
   useGetTenantRegistryQuery,
   useGetAuditEventsQuery,

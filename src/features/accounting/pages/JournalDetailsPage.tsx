@@ -118,8 +118,11 @@ export function JournalDetailsPage() {
             <div><p className="text-muted text-sm">{t('accounting.fields.totalDebit')}</p><p dir="ltr">{journal.totalDebit}</p></div>
             <div><p className="text-muted text-sm">{t('accounting.fields.totalCredit')}</p><p dir="ltr">{journal.totalCredit}</p></div>
             <div><p className="text-muted text-sm">{t('accounting.fields.accountingDate')}</p><p dir="ltr">{journal.accountingDate}</p></div>
+            <div><p className="text-muted text-sm">{t('accounting.fields.postingDate')}</p><p dir="ltr">{journal.postingDate ?? '—'}</p></div>
             <div><p className="text-muted text-sm">{t('accounting.fields.sourceModule')}</p><p>{journal.sourceModule}</p></div>
             <div><p className="text-muted text-sm">{t('accounting.fields.sourceId')}</p><p dir="ltr">{journal.sourceId ?? '—'}</p></div>
+            <div><p className="text-muted text-sm">{t('accounting.fields.createdBy')}</p><p dir="ltr">{journal.createdBy ?? '—'}</p></div>
+            <div><p className="text-muted text-sm">{t('accounting.fields.approvedBy')}</p><p dir="ltr">{journal.approvedBy ?? '—'}</p></div>
             <div><p className="text-muted text-sm">{t('accounting.fields.reference')}</p><p dir="ltr">{journal.reference ?? '—'}</p></div>
             <div><p className="text-muted text-sm">{t('accounting.fields.customer')}</p><p>{journal.customerName ?? journal.customerId ?? '—'}</p></div>
             <div>

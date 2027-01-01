@@ -537,6 +537,11 @@ const AccountingSettingsPage = lazy(() =>
     default: module.AccountingSettingsPage,
   })),
 )
+const AccountingReconciliationPage = lazy(() =>
+  import('@/features/accounting/pages/AccountingReconciliationPage').then((module) => ({
+    default: module.AccountingReconciliationPage,
+  })),
+)
 const TaxOverviewPage = lazy(() =>
   import('@/features/tax/pages/TaxOverviewPage').then((module) => ({ default: module.TaxOverviewPage })),
 )
@@ -618,6 +623,80 @@ const VatReportsLinkPage = lazy(() =>
 )
 const EInvoiceReportPage = lazy(() =>
   import('@/features/reports/pages/reportPages').then((module) => ({ default: module.EInvoiceReportPage })),
+)
+const ProfitAndLossPage = lazy(() =>
+  import('@/features/reports/pages/financialReportPages').then((module) => ({ default: module.ProfitAndLossPage })),
+)
+const BalanceSheetPage = lazy(() =>
+  import('@/features/reports/pages/financialReportPages').then((module) => ({ default: module.BalanceSheetPage })),
+)
+const CashFlowPage = lazy(() =>
+  import('@/features/reports/pages/financialReportPages').then((module) => ({ default: module.CashFlowPage })),
+)
+const JournalRegisterPage = lazy(() =>
+  import('@/features/reports/pages/financialReportPages').then((module) => ({ default: module.JournalRegisterPage })),
+)
+const PayablesReportPage = lazy(() =>
+  import('@/features/reports/pages/financialReportPages').then((module) => ({ default: module.PayablesReportPage })),
+)
+const BankReconciliationReportPage = lazy(() =>
+  import('@/features/reports/pages/financialReportPages').then((module) => ({
+    default: module.BankReconciliationReportPage,
+  })),
+)
+const SupplierReportPage = lazy(() =>
+  import('@/features/reports/pages/financialReportPages').then((module) => ({ default: module.SupplierReportPage })),
+)
+const PayrollReportPage = lazy(() =>
+  import('@/features/reports/pages/financialReportPages').then((module) => ({ default: module.PayrollReportPage })),
+)
+const AssetRegisterReportPage = lazy(() =>
+  import('@/features/reports/pages/financialReportPages').then((module) => ({
+    default: module.AssetRegisterReportPage,
+  })),
+)
+const DepreciationScheduleReportPage = lazy(() =>
+  import('@/features/reports/pages/financialReportPages').then((module) => ({
+    default: module.DepreciationScheduleReportPage,
+  })),
+)
+const VehicleProfitabilityReportPage = lazy(() =>
+  import('@/features/reports/pages/financialReportPages').then((module) => ({
+    default: module.VehicleProfitabilityReportPage,
+  })),
+)
+const VehicleRunningCostReportPage = lazy(() =>
+  import('@/features/reports/pages/financialReportPages').then((module) => ({
+    default: module.VehicleRunningCostReportPage,
+  })),
+)
+const VehicleMaintenanceCostReportPage = lazy(() =>
+  import('@/features/reports/pages/financialReportPages').then((module) => ({
+    default: module.VehicleMaintenanceCostReportPage,
+  })),
+)
+const VehicleDepreciationReportPage = lazy(() =>
+  import('@/features/reports/pages/financialReportPages').then((module) => ({
+    default: module.VehicleDepreciationReportPage,
+  })),
+)
+const VehicleFinancingReportPage = lazy(() =>
+  import('@/features/reports/pages/financialReportPages').then((module) => ({
+    default: module.VehicleFinancingReportPage,
+  })),
+)
+const RentalIncomeReportPage = lazy(() =>
+  import('@/features/reports/pages/financialReportPages').then((module) => ({
+    default: module.RentalIncomeReportPage,
+  })),
+)
+const InvestorVehicleProfitabilityReportPage = lazy(() =>
+  import('@/features/reports/pages/financialReportPages').then((module) => ({
+    default: module.InvestorVehicleProfitabilityReportPage,
+  })),
+)
+const CostPerKmReportPage = lazy(() =>
+  import('@/features/reports/pages/financialReportPages').then((module) => ({ default: module.CostPerKmReportPage })),
 )
 const InvestorsPage = lazy(() =>
   import('@/features/investors/pages/InvestorsPage').then((module) => ({
@@ -1386,6 +1465,7 @@ export function AppRoutes() {
               <Route path="accounting/close" element={<FinancialClosePage />} />
               <Route path="accounting/periods" element={<FiscalPeriodsPage />} />
               <Route path="accounting/settings" element={<AccountingSettingsPage />} />
+              <Route path="accounting/reconciliation" element={<AccountingReconciliationPage />} />
             </Route>
             <Route
               element={
@@ -1447,6 +1527,24 @@ export function AppRoutes() {
               <Route path="reports/accounting" element={<AccountingReportsPage />} />
               <Route path="reports/vat" element={<VatReportsLinkPage />} />
               <Route path="reports/e-invoices" element={<EInvoiceReportPage />} />
+              <Route path="reports/profit-and-loss" element={<ProfitAndLossPage />} />
+              <Route path="reports/balance-sheet" element={<BalanceSheetPage />} />
+              <Route path="reports/cash-flow" element={<CashFlowPage />} />
+              <Route path="reports/journal-register" element={<JournalRegisterPage />} />
+              <Route path="reports/payables" element={<PayablesReportPage />} />
+              <Route path="reports/bank-reconciliation" element={<BankReconciliationReportPage />} />
+              <Route path="reports/suppliers" element={<SupplierReportPage />} />
+              <Route path="reports/payroll" element={<PayrollReportPage />} />
+              <Route path="reports/assets" element={<AssetRegisterReportPage />} />
+              <Route path="reports/depreciation-schedule" element={<DepreciationScheduleReportPage />} />
+              <Route path="reports/vehicle-profitability" element={<VehicleProfitabilityReportPage />} />
+              <Route path="reports/vehicle-running-cost" element={<VehicleRunningCostReportPage />} />
+              <Route path="reports/vehicle-maintenance-cost" element={<VehicleMaintenanceCostReportPage />} />
+              <Route path="reports/vehicle-depreciation" element={<VehicleDepreciationReportPage />} />
+              <Route path="reports/vehicle-financing" element={<VehicleFinancingReportPage />} />
+              <Route path="reports/rental-income" element={<RentalIncomeReportPage />} />
+              <Route path="reports/investor-vehicle-profitability" element={<InvestorVehicleProfitabilityReportPage />} />
+              <Route path="reports/cost-per-km" element={<CostPerKmReportPage />} />
             </Route>
             <Route path="unauthorized" element={<UnauthorizedPage />} />
           </Route>

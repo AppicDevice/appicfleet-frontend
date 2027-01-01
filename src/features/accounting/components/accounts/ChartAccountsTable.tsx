@@ -17,6 +17,7 @@ export function ChartAccountsTable({ rows, canManage, onEdit, onArchive, onResto
 
   const statusOptions = [
     { value: 'active', label: t('accounting.accounts.status.active'), tone: 'success' as const },
+    { value: 'inactive', label: t('accounting.accounts.status.inactive'), tone: 'warning' as const },
     { value: 'archived', label: t('accounting.accounts.status.archived'), tone: 'warning' as const },
   ]
 

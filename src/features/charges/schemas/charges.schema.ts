@@ -53,6 +53,10 @@ export const fineSchema = z.object({
   status: z.string(),
   recoveryId: z.string().optional(),
   recoveryAmount: money.optional(),
+  contractChargeId: z.string().optional(),
+  invoiceId: z.string().optional(),
+  collectedAmount: money.optional(),
+  outstandingAmount: money.optional(),
   createdAt: iso,
   updatedAt: iso,
 })
@@ -91,6 +95,10 @@ export const tollSchema = z.object({
   status: z.string(),
   recoveryId: z.string().optional(),
   recoveryAmount: money.optional(),
+  contractChargeId: z.string().optional(),
+  invoiceId: z.string().optional(),
+  collectedAmount: money.optional(),
+  outstandingAmount: money.optional(),
   createdAt: iso,
   updatedAt: iso,
 })

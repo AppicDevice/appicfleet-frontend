@@ -43,6 +43,41 @@ export function InvestorFinancialPage() {
                 value={data.outstandingReceivables ?? '—'}
               />
             </div>
+            {data.statement ? (
+              <div className="grid gap-3">
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  <KpiCard label={t('investorPortal.financial.rentalIncome')} value={data.statement.totals.rentalIncome} />
+                  <KpiCard
+                    label={t('investorPortal.financial.eligibleExpenses')}
+                    value={data.statement.totals.eligibleExpenses}
+                  />
+                  <KpiCard
+                    label={t('investorPortal.financial.agreedDeductions')}
+                    value={data.statement.totals.agreedDeductions}
+                  />
+                  <KpiCard label={t('investorPortal.financial.profitShare')} value={data.statement.totals.profitShare} />
+                  <KpiCard
+                    label={t('investorPortal.financial.previousSettlements')}
+                    value={data.statement.totals.previousSettlements}
+                  />
+                  <KpiCard
+                    label={t('investorPortal.financial.currentPayable')}
+                    value={data.statement.totals.currentPayable}
+                  />
+                </div>
+                <p className="text-sm">
+                  {t('investorPortal.financial.paymentStatus')}: {data.statement.totals.paymentStatus}
+                </p>
+                <ul className="border-line bg-surface divide-line divide-y rounded-lg border">
+                  {data.statement.settlements.map((row) => (
+                    <li key={row.id} className="px-4 py-3 text-sm">
+                      {row.settlementNumber} · {t('investorPortal.financial.profitShare')}: {row.profitShare} ·{' '}
+                      {t('investorPortal.financial.currentPayable')}: {row.currentPayable} · {row.paymentStatus}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             {data.note ? <p className="text-muted text-sm">{data.note}</p> : null}
           </div>
         )}

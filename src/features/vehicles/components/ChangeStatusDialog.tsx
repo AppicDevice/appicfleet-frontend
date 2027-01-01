@@ -21,14 +21,33 @@ import { useTranslation } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
 import { applyApiFieldErrors } from '@/utils/forms'
 
+const STATUS_TRANSITIONS: Record<VehicleStatus, readonly VehicleStatus[]> = {
+  available: ['reserved', 'rented', 'maintenance', 'inspection', 'accident', 'out_of_service', 'inactive', 'sold'],
+  reserved: ['available', 'rented', 'out_of_service', 'accident'],
+  rented: ['available', 'reserved', 'maintenance', 'inspection', 'accident'],
+  maintenance: ['available', 'inspection', 'out_of_service', 'inactive', 'accident'],
+  inspection: ['available', 'maintenance', 'out_of_service', 'inactive', 'accident'],
+  accident: ['maintenance', 'inspection', 'out_of_service', 'available'],
+  out_of_service: ['available', 'maintenance', 'inactive', 'sold'],
+  inactive: ['available', 'sold'],
+  sold: [],
+}
+
+function allowedStatuses(currentStatus: string, canDeactivate: boolean): VehicleStatus[] {
+  const current = (vehicleStatuses as readonly string[]).includes(currentStatus)
+    ? (currentStatus as VehicleStatus)
+    : 'available'
+  return STATUS_TRANSITIONS[current].filter(
+    (status) => (status !== 'inactive' && status !== 'sold') || canDeactivate,
+  )
+}
+
 function defaultValues(
   currentStatus: string,
   canDeactivate: boolean,
   deactivate: boolean,
 ): ChangeStatusFormValues {
-  const allowed = vehicleStatuses.filter(
-    (status) => status !== currentStatus && (status !== 'inactive' || canDeactivate),
-  )
+  const allowed = allowedStatuses(currentStatus, canDeactivate)
   const status = deactivate && canDeactivate ? 'inactive' : (allowed[0] ?? 'available')
   return { status, reason: '' }
 }
@@ -56,9 +75,8 @@ export function ChangeStatusDialog({
   const canDeactivate = can(PERMISSIONS.vehicleDeactivate)
   const isDeactivate = presetStatus === 'inactive' && canDeactivate
 
-  const selectable = statusOptions.filter(
-    (option) =>
-      option.value !== vehicle.status && (option.value !== 'inactive' || canDeactivate),
+  const selectable = statusOptions.filter((option) =>
+    allowedStatuses(vehicle.status, canDeactivate).includes(option.value as VehicleStatus),
   )
 
   const form = useForm<ChangeStatusFormValues>({

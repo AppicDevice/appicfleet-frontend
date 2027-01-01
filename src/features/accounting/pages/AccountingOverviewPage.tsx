@@ -108,6 +108,13 @@ const MODULE_LINKS: ModuleLink[] = [
     icon: 'settings',
     tone: 'blue',
   },
+  {
+    to: appConfig.routes.accountingReconciliation,
+    labelKey: 'accounting.overview.links.reconciliation',
+    descriptionKey: 'accounting.overview.modules.reconciliationHelp',
+    icon: 'trialBalance',
+    tone: 'teal',
+  },
 ]
 
 export function AccountingOverviewPage() {

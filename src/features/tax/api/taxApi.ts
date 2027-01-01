@@ -44,6 +44,15 @@ export const taxApi = baseApi.injectEndpoints({
       transformResponse: (response: unknown) => parseResource(taxCodeSchema, response, 'tax.loadError'),
       invalidatesTags: [codesTag],
     }),
+    updateTaxCode: builder.mutation<TaxCode, { id: string } & Record<string, unknown>>({
+      query: ({ id, ...body }) => ({
+        url: `${API_ENDPOINTS.tax}/codes/${encodeURIComponent(id)}`,
+        method: 'PATCH',
+        body,
+      }),
+      transformResponse: (response: unknown) => parseResource(taxCodeSchema, response, 'tax.loadError'),
+      invalidatesTags: [codesTag],
+    }),
     getTaxPeriods: builder.query<TaxPeriod[], { legalEntityId?: string } | void>({
       query: (query) => ({ url: `${API_ENDPOINTS.tax}/periods`, params: query ?? {} }),
       transformResponse: (response: unknown) => z.array(taxPeriodSchema).parse(unwrapEnvelope(response)),
@@ -69,11 +78,33 @@ export const taxApi = baseApi.injectEndpoints({
       providesTags: [txTag],
     }),
     getVatReport: builder.query<
-      { rows: Array<Record<string, string | number>>; note?: string },
+      {
+        rows: Array<Record<string, string | number>>
+        note?: string
+        outputVat?: string
+        inputVat?: string
+        netVat?: string
+        netVatPosition?: string
+        periodSummary?: Record<string, string | number>
+        salesRegister?: Array<Record<string, string | undefined>>
+        purchaseRegister?: Array<Record<string, string | undefined>>
+        adjustments?: Array<Record<string, string | undefined>>
+      },
       { legalEntityId: string; taxPeriodId?: string }
     >({
       query: (query) => ({ url: `${API_ENDPOINTS.tax}/reports/vat`, params: query }),
-      transformResponse: (response: unknown) => unwrapEnvelope(response) as { rows: Array<Record<string, string | number>>; note?: string },
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as {
+        rows: Array<Record<string, string | number>>
+        note?: string
+        outputVat?: string
+        inputVat?: string
+        netVat?: string
+        netVatPosition?: string
+        periodSummary?: Record<string, string | number>
+        salesRegister?: Array<Record<string, string | undefined>>
+        purchaseRegister?: Array<Record<string, string | undefined>>
+        adjustments?: Array<Record<string, string | undefined>>
+      },
     }),
     getTaxCodeMismatches: builder.query<
       {
@@ -161,7 +192,7 @@ export const taxApi = baseApi.injectEndpoints({
         taxTreatment?: string
         message?: string
       },
-      { legalEntityId: string; vatApplicable?: boolean; organizationId?: string }
+      { legalEntityId: string; vatApplicable?: boolean; organizationId?: string; taxCode?: string }
     >({
       query: (query) => ({
         url: `${API_ENDPOINTS.tax}/applicable`,
@@ -169,6 +200,7 @@ export const taxApi = baseApi.injectEndpoints({
           legalEntityId: query.legalEntityId,
           vatApplicable: query.vatApplicable ?? true,
           organizationId: query.organizationId,
+          taxCode: query.taxCode,
         },
       }),
       transformResponse: (response: unknown) => {
@@ -211,7 +243,7 @@ export const taxApi = baseApi.injectEndpoints({
       transformResponse: (response: unknown) => parseResource(einvoiceSchema, response, 'tax.loadError'),
       invalidatesTags: [einvoicesTag],
     }),
-    einvoiceAction: builder.mutation<EInvoice, { id: string; action: 'submit' | 'retry' | 'cancel'; body?: unknown }>({
+    einvoiceAction: builder.mutation<EInvoice, { id: string; action: 'submit' | 'retry' | 'cancel' | 'refresh'; body?: unknown }>({
       query: ({ id, action, body }) => ({
         url: `${API_ENDPOINTS.tax}/einvoices/${encodeURIComponent(id)}/${action}`,
         method: 'POST',
@@ -228,6 +260,7 @@ export const {
   useGetTaxCodesQuery,
   useSeedTaxCodesMutation,
   useCreateTaxCodeMutation,
+  useUpdateTaxCodeMutation,
   useGetTaxPeriodsQuery,
   useCreateTaxPeriodMutation,
   useTaxPeriodActionMutation,

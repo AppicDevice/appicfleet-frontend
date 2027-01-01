@@ -58,6 +58,7 @@ export function ChartOfAccountsPage() {
       accountType: accountType || undefined,
       status: status || undefined,
       organizationId: organizationScope.organizationId,
+      legalEntityId: legalEntityId || undefined,
       sort: 'code',
       order: 'asc',
     },
@@ -256,6 +257,7 @@ export function ChartOfAccountsPage() {
               options={[
                 { value: '', label: t('common.all') },
                 { value: 'active', label: t('accounting.accounts.status.active') },
+                { value: 'inactive', label: t('accounting.accounts.status.inactive') },
                 { value: 'archived', label: t('accounting.accounts.status.archived') },
               ]}
             />

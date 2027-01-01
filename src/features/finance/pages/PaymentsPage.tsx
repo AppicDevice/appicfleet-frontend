@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { PERMISSIONS, financeDirectoryRoles } from '@/app/router/access'
 import { useAppSelector } from '@/app/hooks'
 import { SearchField } from '@/components/common/SearchField'
@@ -56,6 +56,7 @@ export function PaymentsPage() {
   const { t } = useTranslation()
   useDocumentTitle(t('finance.payments.title'))
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const { can } = usePermissions()
   const roles = useAppSelector((state) => state.auth.user?.roles)
   const options = useFinanceOptions()
@@ -66,6 +67,22 @@ export function PaymentsPage() {
   const [creating, setCreating] = useState(false)
   const [createPayment] = useCreatePaymentMutation()
   const canCreate = can(PERMISSIONS.paymentCreate) || hasAnyRole(roles, financeDirectoryRoles)
+  const payCustomerId = searchParams.get('customerId') ?? ''
+  const payInvoiceId = searchParams.get('invoiceId') ?? ''
+  const payFromInvoice = Boolean(canCreate && payCustomerId && payInvoiceId)
+
+  useEffect(() => {
+    if (payFromInvoice) setCreating(true)
+  }, [payFromInvoice])
+
+  const closePaymentForm = () => {
+    setCreating(false)
+    if (!payCustomerId && !payInvoiceId) return
+    const next = new URLSearchParams(searchParams)
+    next.delete('customerId')
+    next.delete('invoiceId')
+    setSearchParams(next, { replace: true })
+  }
   const hasFilters = Boolean(search || status || method)
   const waitingForOrganization = organizationScope.isLoading || organizationScope.needsOrganization
 
@@ -238,7 +255,9 @@ export function PaymentsPage() {
       {creating ? (
         <PaymentFormDialog
           open={creating}
-          onClose={() => setCreating(false)}
+          customerId={payFromInvoice ? payCustomerId : undefined}
+          invoiceId={payFromInvoice ? payInvoiceId : undefined}
+          onClose={closePaymentForm}
           onSubmit={async (body) => {
             const created = await createPayment(body).unwrap()
             navigate(`${appConfig.routes.payments}/${created.id}`)

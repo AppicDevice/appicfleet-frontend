@@ -7,6 +7,8 @@ export const fleetAssistantWriteNameSchema = z.enum([
   'update_vehicle',
   'create_booking',
   'update_booking',
+  'confirm_booking',
+  'cancel_booking',
   'create_contract',
   'create_employee',
   'update_employee',
@@ -45,6 +47,7 @@ export const fleetAssistantPendingFormSchema = z.object({
   fields: z.array(fleetAssistantFormFieldSchema),
   values: z.record(z.string(), z.string()),
   error: z.string().optional(),
+  fieldSets: z.record(z.string(), z.array(fleetAssistantFormFieldSchema)).optional(),
 })
 
 export const fleetAssistantTurnResultSchema = z.object({

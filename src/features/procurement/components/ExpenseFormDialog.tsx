@@ -26,6 +26,9 @@ import {
 } from '@/features/procurement/utils/expenseOcrApply'
 import { CatalogCombobox } from '@/features/vehicles/components/CatalogCombobox'
 import { useGetVehiclesQuery } from '@/features/vehicles/api/vehiclesApi'
+import { useGetContractsQuery } from '@/features/contracts/api/contractsApi'
+import { useGetApplicableTaxQuery } from '@/features/tax/api/taxApi'
+import { splitExclusiveCharge, splitInclusiveCredit } from '@/features/financial-adjustments/utils/creditAmounts'
 import {
   Check,
   FieldGrid,
@@ -62,13 +65,46 @@ function fileToDataUrl(file: File): Promise<string> {
   })
 }
 
-/** Keep amount as entered; VAT = amount × 5/105 everywhere; total = amount + VAT unless amount already includes VAT. */
-function computeVat(amountValue: string, addVat: boolean, amountContainsVat: boolean) {
-  const amount = toNumber(amountValue)
-  if (!addVat) return { vat: 0, total: amount, amountWithVat: amount }
-  const vat = amount * (5 / 105)
-  if (amountContainsVat) return { vat, total: amount, amountWithVat: amount }
-  return { vat, total: amount + vat, amountWithVat: amount + vat }
+const ZERO_TAX_CODES = new Set(['zero_rated', 'exempt', 'out_of_scope', 'ZERO_RATED', 'EXEMPT', 'OUT_OF_SCOPE'])
+const VEHICLE_CATEGORIES = new Set([
+  'FUEL',
+  'MAINTENANCE',
+  'REPAIRS',
+  'INSURANCE',
+  'REGISTRATION',
+  'SALIK',
+  'PARKING',
+  'TYRES',
+  'CLEANING',
+  'TOWING',
+  'SPARE_PARTS',
+])
+
+function computeVat(amountValue: string, taxRatePercent: string, amountContainsVat: boolean) {
+  const amount = amountValue.trim() || '0.00'
+  if (!/^\d+(\.\d{1,2})?$/.test(amount) || Number.parseFloat(taxRatePercent) <= 0) {
+    const value = Number.parseFloat(amount)
+    const safe = Number.isFinite(value) ? value : 0
+    return { vat: 0, total: safe, amountWithVat: safe, net: safe, rate: '0.00' }
+  }
+  if (amountContainsVat) {
+    const split = splitInclusiveCredit(amount, taxRatePercent)
+    return {
+      vat: Number(split.vatAmount),
+      total: Number(split.totalAmount),
+      amountWithVat: Number(split.totalAmount),
+      net: Number(split.taxableAmount),
+      rate: taxRatePercent,
+    }
+  }
+  const split = splitExclusiveCharge(amount, taxRatePercent)
+  return {
+    vat: Number(split.vatAmount),
+    total: Number(split.totalAmount),
+    amountWithVat: Number(split.totalAmount),
+    net: Number(split.taxableAmount),
+    rate: taxRatePercent,
+  }
 }
 
 const EMIRATE_OPTIONS = [
@@ -103,6 +139,10 @@ export function ExpenseFormDialog({ open, expense, onClose, onSubmit }: Props) {
     { page: 1, pageSize: API_MAX_PAGE_SIZE, status: 'active' },
     { skip: !open },
   )
+  const contractsQuery = useGetContractsQuery(
+    { page: 1, pageSize: API_MAX_PAGE_SIZE },
+    { skip: !open },
+  )
 
   const [organizationId, setOrganizationId] = useState('')
   const [legalEntityId, setLegalEntityId] = useState('')
@@ -111,9 +151,10 @@ export function ExpenseFormDialog({ open, expense, onClose, onSubmit }: Props) {
   const [expenseType, setExpenseType] = useState('')
   const [vehicleId, setVehicleId] = useState('')
   const [amount, setAmount] = useState('')
-  const [addVat, setAddVat] = useState(true)
+  const [taxCode, setTaxCode] = useState('standard')
   const [amountContainsVat, setAmountContainsVat] = useState(false)
-  const [paymentStatus, setPaymentStatus] = useState('pending')
+  const [paymentStatus, setPaymentStatus] = useState('unpaid')
+  const [contractId, setContractId] = useState('')
   const [paymentType, setPaymentType] = useState('cash')
   const [addToVehiclePnL, setAddToVehiclePnL] = useState(false)
   const [expenseDate, setExpenseDate] = useState(() => todayDateInput())
@@ -131,6 +172,10 @@ export function ExpenseFormDialog({ open, expense, onClose, onSubmit }: Props) {
   const [vendorId, setVendorId] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const applicableTax = useGetApplicableTaxQuery(
+    { legalEntityId, taxCode, vatApplicable: taxCode !== 'out_of_scope' },
+    { skip: !open || !legalEntityId },
+  )
   const [ocrOpen, setOcrOpen] = useState(false)
   const sessionKeyRef = useRef('')
 
@@ -153,9 +198,10 @@ export function ExpenseFormDialog({ open, expense, onClose, onSubmit }: Props) {
       setExpenseType(expense.categoryName || expense.categoryCode || '')
       setVehicleId(expense.vehicleId ?? '')
       setAmount(expense.amount)
-      setAddVat(expense.addVat ?? Number(expense.taxAmount) > 0)
+      setTaxCode(expense.taxCode ?? (expense.addVat || Number(expense.taxAmount) > 0 ? 'standard' : 'exempt'))
       setAmountContainsVat(expense.amountContainsVat ?? false)
-      setPaymentStatus(expense.paymentStatus ?? 'pending')
+      setPaymentStatus(expense.paymentStatus === 'pending' ? 'unpaid' : (expense.paymentStatus ?? 'unpaid'))
+      setContractId(expense.contractId ?? '')
       setPaymentType(expense.paymentType ?? 'cash')
       setAddToVehiclePnL(expense.addToVehiclePnL ?? false)
       setExpenseDate(expense.expenseDate.slice(0, 10))
@@ -186,9 +232,10 @@ export function ExpenseFormDialog({ open, expense, onClose, onSubmit }: Props) {
     setExpenseType('')
     setVehicleId('')
     setAmount('')
-    setAddVat(true)
+    setTaxCode('standard')
     setAmountContainsVat(false)
-    setPaymentStatus('pending')
+    setPaymentStatus('unpaid')
+    setContractId('')
     setPaymentType('cash')
     setAddToVehiclePnL(false)
     setExpenseDate(todayDateInput())
@@ -263,7 +310,9 @@ export function ExpenseFormDialog({ open, expense, onClose, onSubmit }: Props) {
         : t(`contracts.form.emirates.${key}` as MessageKey),
   }))
 
-  const pricing = computeVat(amount, addVat, amountContainsVat)
+  const addVat = !ZERO_TAX_CODES.has(taxCode)
+  const configuredRate = addVat ? (applicableTax.data?.taxRatePercent ?? '0.00') : '0.00'
+  const pricing = computeVat(amount, configuredRate, amountContainsVat)
   const selectedEmployee = (employeesQuery.data?.items ?? []).find(
     (item) => item.id === expenseByEmployeeId,
   )
@@ -294,7 +343,7 @@ export function ExpenseFormDialog({ open, expense, onClose, onSubmit }: Props) {
     }
     if (result.description) setDescription(result.description)
     if (result.emirate) setEmirate(result.emirate)
-    if (result.addVat != null) setAddVat(result.addVat)
+    if (result.addVat != null) setTaxCode(result.addVat ? 'standard' : 'exempt')
     if (result.amountContainsVat != null) setAmountContainsVat(result.amountContainsVat)
     if (result.paymentType) setPaymentType(result.paymentType)
     if (result.paymentStatus) setPaymentStatus(result.paymentStatus)
@@ -328,6 +377,16 @@ export function ExpenseFormDialog({ open, expense, onClose, onSubmit }: Props) {
       setError(t('procurement.form.required'))
       return
     }
+    const categoryCodeCheck = expenseType
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 40)
+    if (VEHICLE_CATEGORIES.has(categoryCodeCheck) && !vehicleId) {
+      setError(t('procurement.form.vehicleRequired'))
+      return
+    }
     if (expiresOn && !isTodayOrFutureDate(expiresOn)) {
       setError(t('procurement.form.expiryMustBeFuture'))
       return
@@ -349,6 +408,7 @@ export function ExpenseFormDialog({ open, expense, onClose, onSubmit }: Props) {
         receiptNumber: receiptNumber.trim() || undefined,
         vendorId: vendorId || undefined,
         vehicleId: vehicleId || undefined,
+        contractId: contractId || undefined,
         expenseByEmployeeId: expenseByEmployeeId || undefined,
         expenseByName: selectedEmployeeName,
         expenseDate: new Date(`${expenseDate}T00:00:00.000Z`).toISOString(),
@@ -357,9 +417,10 @@ export function ExpenseFormDialog({ open, expense, onClose, onSubmit }: Props) {
           : undefined,
         description: description.trim(),
         amount: money(toNumber(amount)),
-        taxRatePercent: addVat ? '5.00' : '0.00',
+        taxRatePercent: addVat ? configuredRate : '0.00',
+        taxCode,
         addVat,
-        amountContainsVat,
+        amountContainsVat: addVat ? amountContainsVat : false,
         addToVehiclePnL,
         paymentStatus,
         paymentType,
@@ -465,30 +526,29 @@ export function ExpenseFormDialog({ open, expense, onClose, onSubmit }: Props) {
               options={vehicleOptions}
             />
             <Input
-              label={t('procurement.fields.amount')}
+              label={amountContainsVat ? t('procurement.fields.amountWithVat') : t('procurement.fields.amountExVat')}
               value={amount}
               onChange={(event) => setAmount(event.target.value)}
               numeric="decimal"
               dir="ltr"
               required
             />
-            <div className="grid gap-2 sm:col-span-2 xl:col-span-1">
+            <Select
+              label={t('procurement.fields.taxCode')}
+              value={taxCode}
+              onChange={(event) => {
+                setTaxCode(event.target.value)
+                if (ZERO_TAX_CODES.has(event.target.value)) setAmountContainsVat(false)
+              }}
+              options={options.expenseTaxCodeOptions}
+            />
+            {addVat ? (
               <Check
-                label={t('procurement.fields.addVat')}
-                checked={addVat}
-                onChange={(value) => {
-                  setAddVat(value)
-                  if (!value) setAmountContainsVat(false)
-                }}
+                label={t('procurement.fields.amountContainsVat')}
+                checked={amountContainsVat}
+                onChange={setAmountContainsVat}
               />
-              {addVat ? (
-                <Check
-                  label={t('procurement.fields.amountContainsVat')}
-                  checked={amountContainsVat}
-                  onChange={setAmountContainsVat}
-                />
-              ) : null}
-            </div>
+            ) : null}
             <Input
               label={t('procurement.fields.amountWithVat')}
               value={money(pricing.amountWithVat)}
@@ -505,7 +565,9 @@ export function ExpenseFormDialog({ open, expense, onClose, onSubmit }: Props) {
               label={t('procurement.fields.paymentStatus')}
               value={paymentStatus}
               onChange={(event) => setPaymentStatus(event.target.value)}
-              options={options.expensePaymentStatusOptions}
+              options={options.expensePaymentStatusOptions.filter(
+                (option) => option.value === 'unpaid' || option.value === 'paid',
+              )}
             />
             <Select
               label={t('procurement.fields.paymentType')}
@@ -595,12 +657,24 @@ export function ExpenseFormDialog({ open, expense, onClose, onSubmit }: Props) {
               onChange={(event) => setVendorId(event.target.value)}
               options={vendorOptions}
             />
+            <Select
+              label={t('procurement.fields.contract')}
+              value={contractId}
+              onChange={(event) => setContractId(event.target.value)}
+              options={[
+                { value: '', label: t('common.none') },
+                ...(contractsQuery.data?.items ?? []).map((item) => ({
+                  value: item.id,
+                  label: item.contractNumber,
+                })),
+              ]}
+            />
           </FieldGrid>
         </Section>
 
         <Section title={t('procurement.expenses.sections.summary')}>
           <div className="grid gap-2">
-            <SummaryRow label={t('procurement.fields.amount')} value={money(toNumber(amount))} />
+            <SummaryRow label={t('procurement.fields.amountExVat')} value={money(pricing.net)} />
             <SummaryRow label={t('procurement.fields.vat')} value={money(pricing.vat)} />
             <SummaryRow
               label={t('procurement.fields.amountWithVat')}

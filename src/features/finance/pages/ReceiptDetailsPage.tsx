@@ -114,6 +114,14 @@ export function ReceiptDetailsPage() {
                 </p>
               </div>
             ) : null}
+            {receipt.remainingBalance ? (
+              <div>
+                <p className="text-sm text-muted">{t('finance.columns.remaining')}</p>
+                <p dir="ltr">
+                  {receipt.currency} {receipt.remainingBalance}
+                </p>
+              </div>
+            ) : null}
             {receipt.externalReference ? (
               <div>
                 <p className="text-sm text-muted">{t('finance.fields.reference')}</p>
@@ -140,6 +148,7 @@ export function ReceiptDetailsPage() {
                     </Link>
                     <span dir="ltr">
                       {receipt.currency} {row.amount}
+                      {row.remainingBalance ? ` · ${t('finance.columns.remaining')} ${row.remainingBalance}` : ''}
                     </span>
                   </li>
                 ))}

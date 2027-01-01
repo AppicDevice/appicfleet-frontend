@@ -61,6 +61,7 @@ export function SettlementsPage() {
       employeeId: form.employeeId,
       payrollAlreadySettled: form.payrollAlreadySettled,
       organizationId: organizationScope.organizationId,
+      lastWorkingDate: form.lastWorkingDate || undefined,
     },
     { skip: !open || !form.employeeId },
   )
@@ -79,6 +80,7 @@ export function SettlementsPage() {
       authorizedRecoveries: String(
         preview.data?.authorizedRecoveries ?? current.authorizedRecoveries,
       ),
+      gratuityAmount: String(preview.data?.gratuityAmount ?? current.gratuityAmount),
     }))
   }, [preview.data])
 
@@ -144,7 +146,8 @@ export function SettlementsPage() {
                     <TD>{text(row.status)}</TD>
                     <TD>
                       <div className="flex flex-wrap gap-2">
-                        {can(PERMISSIONS.hrSettlementApprove) && String(row.status) === 'draft' ? (
+                        {can(PERMISSIONS.hrSettlementApprove) &&
+                        (String(row.status) === 'draft' || String(row.status) === 'hr_approved') ? (
                           <Button
                             type="button"
                             size="sm"
@@ -154,7 +157,9 @@ export function SettlementsPage() {
                                 .catch((caught) => setError(normalizeApiError(caught).message))
                             }
                           >
-                            {t('hrFinance.actions.approve')}
+                            {String(row.status) === 'hr_approved'
+                              ? t('hrFinance.settlements.legalApprove')
+                              : t('hrFinance.settlements.hrApprove')}
                           </Button>
                         ) : null}
                         {can(PERMISSIONS.hrSettlementApprove) && String(row.status) === 'approved' ? (

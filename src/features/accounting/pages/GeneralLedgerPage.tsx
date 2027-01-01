@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link } from 'react-router'
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { QueryState } from '@/components/feedback/QueryState'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { LoadingState } from '@/components/feedback/LoadingState'
@@ -28,9 +28,18 @@ export function GeneralLedgerPage() {
   useDocumentTitle(t('accounting.ledger.title'))
   const accountsQuery = useGetAccountTreeQuery()
   const { page, setPage } = useSearchPagination()
-  const [accountId, setAccountId] = useState('')
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
+  const [searchParams] = useSearchParams()
+  const [accountId, setAccountId] = useState(searchParams.get('accountId') ?? '')
+  const [from, setFrom] = useState(searchParams.get('from') ?? '')
+  const [to, setTo] = useState(searchParams.get('to') ?? '')
+  useEffect(() => {
+    const next = searchParams.get('accountId')
+    if (next) setAccountId(next)
+    const nextFrom = searchParams.get('from')
+    const nextTo = searchParams.get('to')
+    if (nextFrom) setFrom(nextFrom)
+    if (nextTo) setTo(nextTo)
+  }, [searchParams])
   const [customerId, setCustomerId] = useState('')
   const [branchId, setBranchId] = useState('')
   const [sourceType, setSourceType] = useState('')

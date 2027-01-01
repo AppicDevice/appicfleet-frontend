@@ -13,9 +13,13 @@ export const bankAccountSchema = z.object({
   bankName: z.string(),
   currency: z.string(),
   glAccountId: z.string(),
+  glAccountCode: z.string().optional(),
   iban: z.string().optional(),
   swiftCode: z.string().optional(),
   openingBalance: money,
+  bookBalance: money.optional(),
+  glBalance: money.optional(),
+  glAgrees: z.boolean().optional(),
   status: z.string(),
   notes: z.string().optional(),
   createdAt: date,
@@ -49,11 +53,24 @@ export const bankStatementLineSchema = z.object({
   description: z.string(),
   amount: money,
   reference: z.string().optional(),
+  counterparty: z.string().optional(),
+  bankTransactionId: z.string().optional(),
   matchStatus: z.string(),
+  ignoreReason: z.string().optional(),
+  unmatchedBucket: z.string().optional(),
   sortOrder: z.number(),
 })
 
 export const bankStatementDetailSchema = bankStatementSchema.extend({
+  unmatched: z
+    .object({
+      deposits: z.number(),
+      withdrawals: z.number(),
+      duplicates: z.number(),
+      bankCharges: z.number(),
+      timingDifferences: z.number(),
+    })
+    .optional(),
   lines: z.array(bankStatementLineSchema),
 })
 export type BankStatementDetail = z.infer<typeof bankStatementDetailSchema>
@@ -111,10 +128,10 @@ export type CreateBankAccountBody = {
   legalEntityId: string
   branchId: string
   name: string
-  accountNumber: string
+  accountNumber?: string
   bankName: string
   currency: string
-  glAccountId: string
+  glAccountId?: string
   iban?: string
   swiftCode?: string
   openingBalance?: string
@@ -134,7 +151,32 @@ export type ImportBankStatementBody = {
     description: string
     amount: string
     reference?: string
+    counterparty?: string
+    bankTransactionId?: string
   }>
+}
+
+export const bankTransactionSchema = z.object({
+  id: z.string(),
+  kind: z.string(),
+  targetType: z.string(),
+  date: date,
+  amount: money,
+  signedAmount: money,
+  reference: z.string().optional(),
+  counterparty: z.string().optional(),
+  bankTransactionId: z.string().optional(),
+  description: z.string(),
+})
+export type BankTransaction = z.infer<typeof bankTransactionSchema>
+
+export type CreateBankChargeBody = {
+  organizationId?: string
+  bankAccountId: string
+  amount: string
+  chargeDate: string
+  description: string
+  reference?: string
 }
 
 export type CreateBankTransferBody = {

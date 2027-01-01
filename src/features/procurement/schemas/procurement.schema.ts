@@ -19,6 +19,12 @@ export const vendorSchema = z.object({
   city: z.string().optional(),
   country: z.string().optional(),
   paymentTerms: z.string(),
+  currency: z.string().optional(),
+  bankName: z.string().optional(),
+  bankAccountNumber: z.string().optional(),
+  bankAccountMasked: z.string().optional(),
+  iban: z.string().optional(),
+  bankRestricted: z.boolean().optional(),
   taxRegistration: z.string().optional(),
   isVatRegistered: z.boolean().optional(),
   licenseExpiresOn: iso.optional(),
@@ -117,10 +123,30 @@ export const lpoDetailSchema = lpoSchema.extend({
       taxAmount: money,
       lineTotal: money,
       billedQuantity: z.number(),
+      receivedQuantity: z.number().optional(),
       vehicleId: z.string().optional(),
       sortOrder: z.number(),
     }),
   ),
+  receipts: z
+    .array(
+      z.object({
+        id: z.string(),
+        documentNumber: z.string(),
+        receivedAt: iso,
+        notes: z.string().optional(),
+        overReceiveApproved: z.boolean().optional(),
+        lines: z.array(
+          z.object({
+            id: z.string(),
+            lpoLineId: z.string(),
+            quantity: z.number(),
+            condition: z.string(),
+          }),
+        ),
+      }),
+    )
+    .optional(),
   history: z.array(
     z.object({
       id: z.string(),
@@ -190,7 +216,50 @@ export const vendorBillDetailSchema = vendorBillSchema.extend({
     }),
   ),
 })
-export type VendorBillDetail = z.infer<typeof vendorBillDetailSchema>
+export const vendorBillDetailSchemaWithCredits = vendorBillDetailSchema.extend({
+  creditNotes: z
+    .array(
+      z.object({
+        id: z.string(),
+        documentNumber: z.string(),
+        amount: money,
+        reason: z.string(),
+        createdAt: iso.optional(),
+      }),
+    )
+    .optional(),
+})
+export type VendorBillDetail = z.infer<typeof vendorBillDetailSchemaWithCredits>
+
+export const vendorStatementSchema = z.object({
+  vendorId: z.string(),
+  vendorName: z.string(),
+  currency: z.string(),
+  outstanding: money,
+  lines: z.array(
+    z.object({
+      date: iso,
+      type: z.string(),
+      reference: z.string(),
+      debit: money,
+      credit: money,
+      balance: money,
+    }),
+  ),
+})
+export type VendorStatement = z.infer<typeof vendorStatementSchema>
+
+export const apReconciliationSchema = z.object({
+  organizationId: z.string(),
+  legalEntityId: z.string(),
+  billOutstanding: money,
+  expenseOutstanding: money,
+  registerBalance: money,
+  ledgerBalance: money,
+  difference: money,
+  status: z.string(),
+})
+export type ApReconciliation = z.infer<typeof apReconciliationSchema>
 
 export const expenseSchema = z.object({
   id: z.string(),
@@ -213,16 +282,23 @@ export const expenseSchema = z.object({
   expenseDate: iso,
   expiresOn: iso.optional(),
   description: z.string(),
+  status: z.string().optional(),
   paymentStatus: z.string().optional(),
   paymentType: z.string().optional(),
   addVat: z.boolean().optional(),
   amountContainsVat: z.boolean().optional(),
   addToVehiclePnL: z.boolean().optional(),
   emirate: z.string().optional(),
+  taxCode: z.string().optional(),
   amount: money,
+  taxableAmount: money.optional(),
   taxRatePercent: money,
   taxAmount: money,
   totalAmount: money,
+  paidAmount: money.optional(),
+  outstandingAmount: money.optional(),
+  rejectionReason: z.string().optional(),
+  createdBy: z.string().optional(),
   notes: z.string().optional(),
   attachmentKey: z.string().optional(),
   attachmentDataUrl: z.string().optional(),
@@ -233,8 +309,39 @@ export const expenseSchema = z.object({
 })
 export type Expense = z.infer<typeof expenseSchema>
 
-export const expenseDetailSchema = expenseSchema
+export const expenseDetailSchema = expenseSchema.extend({
+  history: z
+    .array(
+      z.object({
+        id: z.string(),
+        fromStatus: z.string().optional(),
+        toStatus: z.string(),
+        reason: z.string().optional(),
+        createdAt: iso.optional(),
+      }),
+    )
+    .optional(),
+})
 export type ExpenseDetail = z.infer<typeof expenseDetailSchema>
+
+export const vehicleExpenseSummarySchema = z.object({
+  vehicleId: z.string(),
+  plateNumber: z.string(),
+  totalExpenses: money,
+  fuelCost: money,
+  maintenanceCost: money,
+  insuranceCost: money.optional(),
+  repairCost: money.optional(),
+  fineCost: money.optional(),
+  workOrderCost: money.optional(),
+  byCategory: z.array(z.object({ categoryCode: z.string(), amount: money })),
+  byMonth: z.array(z.object({ month: z.string(), amount: money })),
+  mileageKm: z.number(),
+  costPerKm: z.string().nullable(),
+  revenue: money,
+  profitability: money,
+})
+export type VehicleExpenseSummary = z.infer<typeof vehicleExpenseSummarySchema>
 
 export const workOrderAttachmentSchema = z.object({
   fileName: z.string(),
@@ -349,6 +456,10 @@ export type VendorWriteBody = {
   city?: string
   country?: string
   paymentTerms?: string
+  currency?: string
+  bankName?: string
+  bankAccountNumber?: string
+  iban?: string
   taxRegistration?: string
   isVatRegistered?: boolean
   licenseExpiresOn?: string
@@ -374,6 +485,7 @@ export type LpoWriteBody = {
     unitPrice: string
     discountAmount?: string
     taxRatePercent?: string
+    taxCode?: string
     vehicleId?: string
   }>
 }
@@ -393,6 +505,8 @@ export type VendorBillWriteBody = {
     unitPrice: string
     discountAmount?: string
     taxRatePercent?: string
+    taxCode?: string
+    pricingMode?: string
     lpoLineId?: string
   }>
 }
@@ -415,6 +529,7 @@ export type ExpenseWriteBody = {
   description: string
   amount: string
   taxRatePercent?: string
+  taxCode?: string
   addVat?: boolean
   amountContainsVat?: boolean
   addToVehiclePnL?: boolean

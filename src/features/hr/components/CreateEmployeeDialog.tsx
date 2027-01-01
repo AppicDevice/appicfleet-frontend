@@ -509,6 +509,7 @@ export function CreateEmployeeDialog({
           moduleAccess,
           employmentType: values.employmentType || 'full_time',
           jobTitle: values.jobTitle.trim() || undefined,
+          personalPhone: values.personalPhone.trim() || undefined,
           hireDate: dateInstant(values.hireDate),
           probationStartsAt: dateInstant(values.probationStartsAt),
           probationEndsAt: dateInstant(values.probationEndsAt),
@@ -632,7 +633,8 @@ export function CreateEmployeeDialog({
       for (const slot of documentSlots) {
         const file = files[slot.key]?.file
         let uploaded = uploadedSlots.has(slot.key)
-        if (file && !uploaded && canManageDocuments) {
+        const identitySlot = slot.type !== 'SIGNATURE'
+        if (file && !uploaded && canManageDocuments && (!identitySlot || canEditSensitive)) {
           await uploadDocument({
             employeeId: saved.id,
             body: {

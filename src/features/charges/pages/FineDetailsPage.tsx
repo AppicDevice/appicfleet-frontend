@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Modal, ModalActions } from '@/components/ui/Modal'
 import { StatusBadge } from '@/components/ui/StatusBadge'
-import { Textarea } from '@/components/ui/Textarea'
 import { appConfig } from '@/config/app.config'
 import { hasAnyRole } from '@/features/auth/access'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
@@ -19,6 +18,10 @@ import { useTranslation } from '@/i18n'
 import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
 import { formatInZone } from '@/features/bookings/utils/zonedTime'
 import { operationalTimeZone } from '@/features/bookings/utils/operationalTime'
+
+const REVIEW_STATUSES = ['recorded', 'imported', 'pending_review']
+const DISPUTE_STATUSES = ['assigned', 'approved', 'recovery_pending', 'charged', 'invoiced', 'partially_recovered']
+const CANCEL_STATUSES = ['recorded', 'imported', 'pending_review', 'assigned', 'approved', 'recovery_pending', 'charged', 'disputed']
 
 export function FineDetailsPage() {
   const { t, locale } = useTranslation()
@@ -34,6 +37,7 @@ export function FineDetailsPage() {
   const [customerId, setCustomerId] = useState('')
   const [disputeReason, setDisputeReason] = useState('')
   const [waiveReason, setWaiveReason] = useState('')
+  const [cancelReason, setCancelReason] = useState('')
   useDocumentTitle(query.data?.documentNumber ?? t('charges.fines.title'))
   const roleOk = hasAnyRole(roles, chargesDirectoryRoles)
 
@@ -50,16 +54,19 @@ export function FineDetailsPage() {
             }}
             action={
               <div className="flex flex-wrap gap-2">
-                {['imported', 'pending_review'].includes(fine.status) && (can(PERMISSIONS.fineReview) || roleOk) ? (
+                {REVIEW_STATUSES.includes(fine.status) && (can(PERMISSIONS.fineReview) || roleOk) ? (
                   <Button disabled={actionState.isLoading} onClick={() => setReviewOpen(true)}>{t('charges.actions.review')}</Button>
                 ) : null}
                 {fine.status === 'assigned' && (can(PERMISSIONS.fineApprove) || roleOk) ? (
                   <Button disabled={actionState.isLoading} onClick={() => void action({ id: fine.id, action: 'approve' })}>{t('charges.actions.approve')}</Button>
                 ) : null}
-                {fine.status === 'approved' && (can(PERMISSIONS.fineRecover) || roleOk) ? (
+                {['approved', 'recovery_pending'].includes(fine.status) && (can(PERMISSIONS.fineRecover) || roleOk) ? (
                   <Button disabled={actionState.isLoading} onClick={() => void action({ id: fine.id, action: 'recover', body: { policy: 'exact' } })}>{t('charges.actions.recover')}</Button>
                 ) : null}
-                {['assigned', 'approved', 'recovery_pending'].includes(fine.status) && (can(PERMISSIONS.fineDispute) || roleOk) ? (
+                {['charged', 'recovery_pending'].includes(fine.status) && (can(PERMISSIONS.fineRecover) || roleOk) ? (
+                  <Button disabled={actionState.isLoading} onClick={() => void action({ id: fine.id, action: 'invoice' })}>{t('charges.actions.invoice')}</Button>
+                ) : null}
+                {DISPUTE_STATUSES.includes(fine.status) && (can(PERMISSIONS.fineDispute) || roleOk) ? (
                   <Button
                     variant="ghost"
                     disabled={actionState.isLoading || !disputeReason}
@@ -68,13 +75,22 @@ export function FineDetailsPage() {
                     {t('charges.actions.dispute')}
                   </Button>
                 ) : null}
-                {['assigned', 'approved', 'recovery_pending', 'disputed'].includes(fine.status) && (can(PERMISSIONS.fineWaive) || roleOk) ? (
+                {['assigned', 'approved', 'recovery_pending', 'charged', 'disputed'].includes(fine.status) && (can(PERMISSIONS.fineWaive) || roleOk) ? (
                   <Button
                     variant="ghost"
                     disabled={actionState.isLoading || !waiveReason}
                     onClick={() => void action({ id: fine.id, action: 'waive', body: { reason: waiveReason } })}
                   >
                     {t('charges.actions.waive')}
+                  </Button>
+                ) : null}
+                {CANCEL_STATUSES.includes(fine.status) && (can(PERMISSIONS.fineEdit) || roleOk) ? (
+                  <Button
+                    variant="ghost"
+                    disabled={actionState.isLoading || !cancelReason}
+                    onClick={() => void action({ id: fine.id, action: 'cancel', body: { reason: cancelReason } })}
+                  >
+                    {t('charges.actions.cancel')}
                   </Button>
                 ) : null}
               </div>
@@ -84,6 +100,9 @@ export function FineDetailsPage() {
             <div><p className="text-muted text-sm">{t('common.status')}</p><StatusBadge value={fine.status} options={options.fineStatusOptions} /></div>
             <div><p className="text-muted text-sm">{t('charges.fields.amount')}</p><p dir="ltr">{fine.currency} {fine.amount}</p></div>
             <div><p className="text-muted text-sm">{t('charges.fields.recoveryAmount')}</p><p dir="ltr">{fine.recoveryAmount ? `${fine.currency} ${fine.recoveryAmount}` : '—'}</p></div>
+            <div><p className="text-muted text-sm">{t('charges.fields.collectedAmount')}</p><p dir="ltr">{fine.collectedAmount ? `${fine.currency} ${fine.collectedAmount}` : '—'}</p></div>
+            <div><p className="text-muted text-sm">{t('charges.fields.outstandingAmount')}</p><p dir="ltr">{fine.outstandingAmount ? `${fine.currency} ${fine.outstandingAmount}` : '—'}</p></div>
+            <div><p className="text-muted text-sm">{t('charges.fields.invoiceId')}</p><p dir="ltr">{fine.invoiceId ?? '—'}</p></div>
             <div><p className="text-muted text-sm">{t('charges.fields.vehicle')}</p><p dir="ltr">{fine.vehiclePlate ?? '—'}</p></div>
             <div><p className="text-muted text-sm">{t('charges.fields.customer')}</p><p>{fine.customerName ?? '—'}</p></div>
             <div><p className="text-muted text-sm">{t('charges.fields.contract')}</p><p dir="ltr">{fine.contractId ?? '—'}</p></div>
@@ -91,9 +110,10 @@ export function FineDetailsPage() {
             <div><p className="text-muted text-sm">{t('charges.fields.externalReference')}</p><p dir="ltr">{fine.externalReference}</p></div>
             <div><p className="text-muted text-sm">{t('charges.fields.assignmentResolution')}</p><p>{fine.assignmentResolution}</p></div>
           </div>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-3 md:grid-cols-3">
             <Input label={t('charges.fields.disputeReason')} value={disputeReason} onChange={(e) => setDisputeReason(e.target.value)} />
             <Input label={t('charges.fields.waiveReason')} value={waiveReason} onChange={(e) => setWaiveReason(e.target.value)} />
+            <Input label={t('charges.fields.cancelReason')} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} />
           </div>
           <section className="space-y-2">
             <h2 className="text-lg font-semibold">{t('charges.sections.timeline')}</h2>

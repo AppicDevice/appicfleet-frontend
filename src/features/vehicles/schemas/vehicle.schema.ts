@@ -12,8 +12,10 @@ export const vehicleStatuses = [
   'rented',
   'maintenance',
   'inspection',
+  'accident',
   'out_of_service',
   'inactive',
+  'sold',
 ] as const
 export type VehicleStatus = (typeof vehicleStatuses)[number]
 
@@ -151,6 +153,7 @@ export const vehicleDetailSchema = vehicleListItemSchema
     seatingCapacity: z.number(),
     engineNumber: z.string().nullish(),
     mileageKm: z.number(),
+    fuelPercent: z.number().nullish(),
     physicalStatus: z.string().optional().default('ready'),
     financialStatus: z.string().optional().default('clear'),
     preparationRequired: z.boolean().optional().default(false),
@@ -185,6 +188,7 @@ export const vehicleDetailSchema = vehicleListItemSchema
         fixedAssetId: z.string().nullish(),
         depreciable: z.boolean(),
         purchasable: z.boolean(),
+        accountingTreatment: z.string().optional(),
       })
       .nullish(),
     salikTagNumber: z.string().nullish(),
@@ -447,6 +451,7 @@ const vehicleFormObjectSchema = z.object({
   seatingCapacity: integerInRange(1, 60),
   engineNumber: optionalText(60),
   mileageKm: optionalWholeNumber(5_000_000, 'vehicles.validation.mileageRange'),
+  fuelPercent: optionalWholeNumber(100, 'vehicles.validation.integerRange'),
   notes: optionalText(2000),
   ownershipType: z.enum(ownershipTypes),
   investorName: optionalText(120),
@@ -647,6 +652,7 @@ export const vehicleFormFields: ReadonlySet<string> = new Set([
   'seatingCapacity',
   'engineNumber',
   'mileageKm',
+  'fuelPercent',
   'notes',
   'ownershipType',
   'investorName',
@@ -879,6 +885,7 @@ export type VehicleCreateBody = {
   seatingCapacity: number
   engineNumber?: string
   mileageKm?: number
+  fuelPercent?: number
   purchasedOn?: string
   salikTagNumber?: string
   mulkiyaNumber?: string
@@ -911,6 +918,7 @@ export type VehicleUpdateBody = {
   seatingCapacity: number
   engineNumber: string | null
   mileageKm?: number
+  fuelPercent?: number | null
   purchasedOn: string | null
   salikTagNumber: string | null
   mulkiyaNumber: string | null
@@ -1087,6 +1095,7 @@ export function toVehicleCreateBody(values: VehicleFormValues): VehicleCreateBod
     seatingCapacity: Number(values.seatingCapacity),
     ...(engineNumber ? { engineNumber } : {}),
     ...(mileage !== undefined ? { mileageKm: Number(mileage) } : {}),
+    ...(optional(values.fuelPercent) !== undefined ? { fuelPercent: Number(values.fuelPercent) } : {}),
     ...(purchasedOn ? { purchasedOn } : {}),
     ...(salikTagNumber ? { salikTagNumber } : {}),
     ...(mulkiyaNumber ? { mulkiyaNumber } : {}),
@@ -1120,6 +1129,7 @@ export function toVehicleUpdateBody(values: VehicleFormValues): VehicleUpdateBod
     seatingCapacity: Number(values.seatingCapacity),
     engineNumber: clearable(values.engineNumber || values.chassisNumber),
     ...(mileage !== undefined ? { mileageKm: Number(mileage) } : {}),
+    ...(optional(values.fuelPercent) !== undefined ? { fuelPercent: Number(values.fuelPercent) } : {}),
     purchasedOn: clearable(values.purchasingDate),
     salikTagNumber: clearable(values.salikTagNumber),
     mulkiyaNumber: clearable(values.mulkiyaNumber),

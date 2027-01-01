@@ -302,6 +302,47 @@ export const vehiclesApi = baseApi.injectEndpoints({
       transformResponse: (response: unknown) => parsePage(statusEventSchema, response, LOAD_ERROR),
       providesTags: (_result, _error, query) => [history(query.id)],
     }),
+    getVehicleMileageHistory: builder.query<
+      {
+        items: Array<{
+          id: string
+          mileageKm: number
+          fuelPercent: number | null
+          source: string
+          occurredAt: string
+          reason: string
+        }>
+      },
+      string
+    >({
+      query: (id) => vehicleUrl(id, '/mileage-history'),
+      transformResponse: (response: unknown) =>
+        unwrapEnvelope(response) as {
+          items: Array<{
+            id: string
+            mileageKm: number
+            fuelPercent: number | null
+            source: string
+            occurredAt: string
+            reason: string
+          }>
+        },
+      providesTags: (_r, _e, id) => [{ type: 'Vehicle', id: `${id}:mileage` }],
+    }),
+    correctVehicleMileage: builder.mutation<
+      unknown,
+      { id: string; body: { mileageKm: number; fuelPercent?: number; reason: string } }
+    >({
+      query: ({ id, body }) => ({ url: vehicleUrl(id, '/mileage-correction'), method: 'POST', body }),
+      invalidatesTags: (_r, error, arg) =>
+        error
+          ? []
+          : [
+              { type: 'Vehicle', id: arg.id },
+              { type: 'Vehicle', id: `${arg.id}:mileage` },
+              { type: 'Vehicles', id: 'LIST' },
+            ],
+    }),
 
     getVehicleRates: builder.query<Paginated<VehicleRate>, VehicleSubListQuery>({
       query: (query) => ({ url: vehicleUrl(query.id, '/rates'), params: subListParams(query) }),
@@ -501,6 +542,8 @@ export const {
   useDeleteVehicleMutation,
   useChangeVehicleStatusMutation,
   useGetVehicleStatusHistoryQuery,
+  useGetVehicleMileageHistoryQuery,
+  useCorrectVehicleMileageMutation,
   useGetVehicleRatesQuery,
   useCreateVehicleRateMutation,
   useGetVehicleDocumentsQuery,

@@ -70,10 +70,39 @@ export const payrollApi = baseApi.injectEndpoints({
       transformResponse: (response: unknown) => parseRecord(response, 'payroll.loadError'),
       invalidatesTags: ['PayrollRuns', 'PayrollSummary'],
     }),
+    hrReviewPayrollRun: builder.mutation<Record<string, unknown>, string>({
+      query: (id) => ({ url: `${API_ENDPOINTS.payroll}/runs/${id}/hr-review`, method: 'POST' }),
+      transformResponse: (response: unknown) => parseRecord(response, 'payroll.loadError'),
+      invalidatesTags: ['PayrollRuns', 'PayrollSummary'],
+    }),
     approvePayrollRun: builder.mutation<Record<string, unknown>, string>({
       query: (id) => ({ url: `${API_ENDPOINTS.payroll}/runs/${id}/approve`, method: 'POST' }),
       transformResponse: (response: unknown) => parseRecord(response, 'payroll.loadError'),
       invalidatesTags: ['PayrollRuns', 'PayrollPayslips', 'PayrollSummary'],
+    }),
+    approveInactivePayrollException: builder.mutation<
+      Record<string, unknown>,
+      { id: string; employeeId: string; reason: string }
+    >({
+      query: ({ id, employeeId, reason }) => ({
+        url: `${API_ENDPOINTS.payroll}/runs/${id}/inactive-exception`,
+        method: 'POST',
+        body: { employeeId, reason },
+      }),
+      transformResponse: (response: unknown) => parseRecord(response, 'payroll.loadError'),
+      invalidatesTags: ['PayrollRuns'],
+    }),
+    preparePayrollPayment: builder.mutation<
+      Record<string, unknown>,
+      { id: string; paymentMethod?: string }
+    >({
+      query: ({ id, paymentMethod }) => ({
+        url: `${API_ENDPOINTS.payroll}/runs/${id}/prepare-payment`,
+        method: 'POST',
+        body: paymentMethod ? { paymentMethod } : {},
+      }),
+      transformResponse: (response: unknown) => parseRecord(response, 'payroll.loadError'),
+      invalidatesTags: ['PayrollRuns', 'PayrollPayments', 'PayrollSummary'],
     }),
     payPayrollRun: builder.mutation<Record<string, unknown>, { id: string; paymentMethod?: string }>({
       query: ({ id, paymentMethod }) => ({
@@ -83,6 +112,63 @@ export const payrollApi = baseApi.injectEndpoints({
       }),
       transformResponse: (response: unknown) => parseRecord(response, 'payroll.loadError'),
       invalidatesTags: ['PayrollRuns', 'PayrollPayments', 'PayrollSummary'],
+    }),
+    reconcilePayrollRun: builder.mutation<
+      Record<string, unknown>,
+      { id: string; reconciliationReference: string }
+    >({
+      query: ({ id, reconciliationReference }) => ({
+        url: `${API_ENDPOINTS.payroll}/runs/${id}/reconcile`,
+        method: 'POST',
+        body: { reconciliationReference },
+      }),
+      transformResponse: (response: unknown) => parseRecord(response, 'payroll.loadError'),
+      invalidatesTags: ['PayrollRuns', 'PayrollPayments', 'PayrollSummary'],
+    }),
+    getPayrollFormula: builder.query<Record<string, unknown>, { organizationId?: string } | void>({
+      query: (query) => ({
+        url: `${API_ENDPOINTS.payroll}/formulas`,
+        params: query ?? {},
+      }),
+      transformResponse: (response: unknown) => parseRecord(response, 'payroll.loadError'),
+      providesTags: ['PayrollCompensation'],
+    }),
+    savePayrollFormula: builder.mutation<Record<string, unknown>, Record<string, unknown>>({
+      query: (body) => ({ url: `${API_ENDPOINTS.payroll}/formulas`, method: 'PUT', body }),
+      transformResponse: (response: unknown) => parseRecord(response, 'payroll.loadError'),
+      invalidatesTags: ['PayrollCompensation'],
+    }),
+    approvePayrollFormulaHr: builder.mutation<Record<string, unknown>, Record<string, unknown>>({
+      query: (body) => ({
+        url: `${API_ENDPOINTS.payroll}/formulas/approve-hr`,
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (response: unknown) => parseRecord(response, 'payroll.loadError'),
+      invalidatesTags: ['PayrollCompensation'],
+    }),
+    approvePayrollFormulaLegal: builder.mutation<Record<string, unknown>, Record<string, unknown>>({
+      query: (body) => ({
+        url: `${API_ENDPOINTS.payroll}/formulas/approve-legal`,
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (response: unknown) => parseRecord(response, 'payroll.loadError'),
+      invalidatesTags: ['PayrollCompensation'],
+    }),
+    approvePayrollFormulaFinance: builder.mutation<Record<string, unknown>, Record<string, unknown>>({
+      query: (body) => ({
+        url: `${API_ENDPOINTS.payroll}/formulas/approve-finance`,
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (response: unknown) => parseRecord(response, 'payroll.loadError'),
+      invalidatesTags: ['PayrollCompensation'],
+    }),
+    approveSalaryComponent: builder.mutation<Record<string, unknown>, string>({
+      query: (id) => ({ url: `${API_ENDPOINTS.payroll}/components/${id}/approve`, method: 'POST' }),
+      transformResponse: (response: unknown) => parseRecord(response, 'payroll.loadError'),
+      invalidatesTags: ['PayrollCompensation'],
     }),
     getSalaryComponents: builder.query<Record<string, unknown>, ListQuery>({
       query: (query) => ({
@@ -172,8 +258,18 @@ export const {
   useCreatePayrollRunMutation,
   useCalculatePayrollRunMutation,
   useSubmitPayrollRunMutation,
+  useHrReviewPayrollRunMutation,
   useApprovePayrollRunMutation,
+  useApproveInactivePayrollExceptionMutation,
+  usePreparePayrollPaymentMutation,
   usePayPayrollRunMutation,
+  useReconcilePayrollRunMutation,
+  useGetPayrollFormulaQuery,
+  useSavePayrollFormulaMutation,
+  useApprovePayrollFormulaHrMutation,
+  useApprovePayrollFormulaLegalMutation,
+  useApprovePayrollFormulaFinanceMutation,
+  useApproveSalaryComponentMutation,
   useGetSalaryComponentsQuery,
   useGetCompensationStructuresQuery,
   useGetCompensationAssignmentsQuery,

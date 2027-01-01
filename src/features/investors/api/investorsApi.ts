@@ -132,8 +132,136 @@ export const investorsApi = baseApi.injectEndpoints({
         unwrapEnvelope(response) as { items: Array<Record<string, unknown>> },
       providesTags: (_r, _e, id) => [{ type: 'Investor', id }],
     }),
+    getInvestorAgreements: builder.query<{ items: InvestorAgreement[] }, string>({
+      query: (id) => ({ url: `${API_ENDPOINTS.investors}/${id}/agreements` }),
+      transformResponse: (response: unknown) =>
+        unwrapEnvelope(response) as { items: InvestorAgreement[] },
+      providesTags: (_r, _e, id) => [{ type: 'Investor', id }],
+    }),
+    createInvestorAgreement: builder.mutation<InvestorAgreement, { id: string; body: CreateInvestorAgreementBody }>({
+      query: ({ id, body }) => ({
+        url: `${API_ENDPOINTS.investors}/${id}/agreements`,
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as InvestorAgreement,
+      invalidatesTags: (_r, _e, arg) => ['Investors', { type: 'Investor', id: arg.id }],
+    }),
+    closeInvestorAgreement: builder.mutation<InvestorAgreement, { id: string; agreementId: string }>({
+      query: ({ id, agreementId }) => ({
+        url: `${API_ENDPOINTS.investors}/${id}/agreements/${agreementId}/close`,
+        method: 'POST',
+      }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as InvestorAgreement,
+      invalidatesTags: (_r, _e, arg) => [{ type: 'Investor', id: arg.id }],
+    }),
+    getInvestorSettlements: builder.query<{ items: InvestorSettlement[] }, string>({
+      query: (id) => ({ url: `${API_ENDPOINTS.investors}/${id}/settlements` }),
+      transformResponse: (response: unknown) =>
+        unwrapEnvelope(response) as { items: InvestorSettlement[] },
+      providesTags: (_r, _e, id) => [{ type: 'Investor', id }],
+    }),
+    previewInvestorSettlement: builder.mutation<
+      InvestorSettlementPreview,
+      { id: string; body: { agreementId: string; periodStart: string; periodEnd: string } }
+    >({
+      query: ({ id, body }) => ({
+        url: `${API_ENDPOINTS.investors}/${id}/settlements/preview`,
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as InvestorSettlementPreview,
+    }),
+    createInvestorSettlement: builder.mutation<
+      InvestorSettlement,
+      { id: string; body: { agreementId: string; periodStart: string; periodEnd: string } }
+    >({
+      query: ({ id, body }) => ({
+        url: `${API_ENDPOINTS.investors}/${id}/settlements`,
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as InvestorSettlement,
+      invalidatesTags: (_r, _e, arg) => [{ type: 'Investor', id: arg.id }],
+    }),
+    payInvestorSettlement: builder.mutation<
+      InvestorSettlement,
+      { id: string; settlementId: string; body: { amount: string; useBank?: boolean } }
+    >({
+      query: ({ id, settlementId, body }) => ({
+        url: `${API_ENDPOINTS.investors}/${id}/settlements/${settlementId}/pay`,
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as InvestorSettlement,
+      invalidatesTags: (_r, _e, arg) => [{ type: 'Investor', id: arg.id }],
+    }),
+    getInvestorStatement: builder.query<InvestorStatement, string>({
+      query: (id) => ({ url: `${API_ENDPOINTS.investors}/${id}/statement` }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as InvestorStatement,
+      providesTags: (_r, _e, id) => [{ type: 'Investor', id }],
+    }),
   }),
 })
+
+export type InvestorAgreement = {
+  id: string
+  agreementNumber: string
+  investmentAmount: string
+  vehicles: Array<{ vehicleId: string; ownershipPercent: string }>
+  effectiveFrom: string
+  profitShareMethod: string
+  profitSharePercent: string
+  settlementTerms: string
+  status: string
+}
+
+export type CreateInvestorAgreementBody = {
+  investmentAmount: string
+  vehicleIds: string[]
+  ownershipPercent: string
+  effectiveFrom: string
+  profitShareMethod: string
+  profitSharePercent: string
+  agreedDeductionAmount?: string
+  agreedDeductionPercent?: string
+  settlementTerms: string
+}
+
+export type InvestorSettlement = {
+  id: string
+  settlementNumber: string
+  periodStart: string
+  periodEnd: string
+  rentalIncome: string
+  eligibleExpenses: string
+  agreedDeductions: string
+  profitShare: string
+  previousSettlements: string
+  currentPayable: string
+  paidAmount: string
+  unpaidAmount: string
+  paymentStatus: string
+}
+
+export type InvestorSettlementPreview = Omit<InvestorSettlement, 'id' | 'settlementNumber' | 'periodStart' | 'periodEnd'> & {
+  agreementId: string
+}
+
+export type InvestorStatement = {
+  agreements: InvestorAgreement[]
+  settlements: InvestorSettlement[]
+  totals: {
+    rentalIncome: string
+    eligibleExpenses: string
+    agreedDeductions: string
+    profitShare: string
+    previousSettlements: string
+    currentPayable: string
+    paidAmount: string
+    paymentStatus: string
+  }
+}
 
 export const {
   useGetInvestorsQuery,
@@ -146,4 +274,12 @@ export const {
   useActivateInvestorMutation,
   useReplaceInvestorAccessMutation,
   useGetInvestorActivityQuery,
+  useGetInvestorAgreementsQuery,
+  useCreateInvestorAgreementMutation,
+  useCloseInvestorAgreementMutation,
+  useGetInvestorSettlementsQuery,
+  usePreviewInvestorSettlementMutation,
+  useCreateInvestorSettlementMutation,
+  usePayInvestorSettlementMutation,
+  useGetInvestorStatementQuery,
 } = investorsApi

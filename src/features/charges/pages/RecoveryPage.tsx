@@ -19,8 +19,8 @@ export function RecoveryPage() {
   useDocumentTitle(t('charges.recovery.title'))
   const options = useChargesOptions()
   const { page, setPage } = useSearchPagination()
-  const finesQuery = useGetFinesQuery({ page, pageSize: PAGE_SIZE, status: 'approved', sort: 'createdAt', order: 'desc' })
-  const tollsQuery = useGetTollsQuery({ page: 1, pageSize: PAGE_SIZE, status: 'approved', sort: 'createdAt', order: 'desc' })
+  const finesQuery = useGetFinesQuery({ page, pageSize: PAGE_SIZE, sort: 'createdAt', order: 'desc' })
+  const tollsQuery = useGetTollsQuery({ page: 1, pageSize: PAGE_SIZE, sort: 'createdAt', order: 'desc' })
 
   const columns: DataTableColumn<Fine>[] = [
     {

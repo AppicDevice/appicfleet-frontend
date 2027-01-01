@@ -2,11 +2,15 @@ import { API_ENDPOINTS } from '@/config/constants'
 import { env } from '@/config/env'
 import {
   departmentSchema,
+  disciplinarySchema,
+  documentAccessSchema,
   employeeSchema,
   employeeStatsSchema,
+  historyItemSchema,
   type EmployeeDocumentUpload,
   type EmployeeStats,
   hrDocumentSchema,
+  salaryRevisionSchema,
   positionSchema,
   type Department,
   type Employee,
@@ -50,6 +54,15 @@ const documentListSchema = z.object({
   total: z.number(),
   totalPages: z.number().optional(),
 })
+
+const paginated = <T extends z.ZodType>(item: T) =>
+  z.object({
+    items: z.array(item),
+    page: z.number(),
+    pageSize: z.number(),
+    total: z.number(),
+    totalPages: z.number().optional(),
+  })
 
 function readAccessToken(state: unknown): string | null {
   if (!isRecord(state) || !isRecord(state.auth)) return null
@@ -235,6 +248,93 @@ export const hrApi = baseApi.injectEndpoints({
           }
         }
       },
+      invalidatesTags: ['HrDocuments'],
+    }),
+    getEmployeeHistory: builder.query<z.infer<ReturnType<typeof paginated<typeof historyItemSchema>>>, string>({
+      query: (employeeId) => ({ url: `${API_ENDPOINTS.hr}/employees/${employeeId}/history` }),
+      transformResponse: (response: unknown) =>
+        parseResource(paginated(historyItemSchema), response, 'hr.loadError'),
+      providesTags: (_r, _e, id) => [{ type: 'HrEmployee', id }],
+    }),
+    getSalaryHistory: builder.query<z.infer<ReturnType<typeof paginated<typeof salaryRevisionSchema>>>, string>({
+      query: (employeeId) => ({ url: `${API_ENDPOINTS.hr}/employees/${employeeId}/salary-revisions` }),
+      transformResponse: (response: unknown) =>
+        parseResource(paginated(salaryRevisionSchema), response, 'hr.loadError'),
+      providesTags: (_r, _e, id) => [{ type: 'HrEmployee', id }],
+    }),
+    reviseSalary: builder.mutation<
+      Employee,
+      { id: string; newSalary: string; newAllowance?: string; effectiveAt: string; reason: string }
+    >({
+      query: ({ id, ...body }) => ({
+        url: `${API_ENDPOINTS.hr}/employees/${id}/salary-revisions`,
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (response: unknown) =>
+        parseResource(employeeSchema, response, 'hr.loadError'),
+      invalidatesTags: (_r, _e, arg) => ['HrEmployees', { type: 'HrEmployee', id: arg.id }],
+    }),
+    promoteEmployee: builder.mutation<
+      Employee,
+      { id: string; positionId: string; jobTitle?: string; reason?: string }
+    >({
+      query: ({ id, ...body }) => ({
+        url: `${API_ENDPOINTS.hr}/employees/${id}/promote`,
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (response: unknown) =>
+        parseResource(employeeSchema, response, 'hr.loadError'),
+      invalidatesTags: (_r, _e, arg) => ['HrEmployees', { type: 'HrEmployee', id: arg.id }],
+    }),
+    transferEmployee: builder.mutation<
+      Employee,
+      {
+        id: string
+        legalEntityId: string
+        branchId: string
+        departmentId?: string | null
+        positionId?: string | null
+        reason?: string
+      }
+    >({
+      query: ({ id, ...body }) => ({
+        url: `${API_ENDPOINTS.hr}/employees/${id}/transfer`,
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (response: unknown) =>
+        parseResource(employeeSchema, response, 'hr.loadError'),
+      invalidatesTags: (_r, _e, arg) => ['HrEmployees', { type: 'HrEmployee', id: arg.id }],
+    }),
+    getDisciplinary: builder.query<z.infer<ReturnType<typeof paginated<typeof disciplinarySchema>>>, string>({
+      query: (employeeId) => ({ url: `${API_ENDPOINTS.hr}/employees/${employeeId}/disciplinary` }),
+      transformResponse: (response: unknown) =>
+        parseResource(paginated(disciplinarySchema), response, 'hr.loadError'),
+      providesTags: (_r, _e, id) => [{ type: 'HrEmployee', id }],
+    }),
+    createDisciplinary: builder.mutation<
+      z.infer<typeof disciplinarySchema>,
+      { employeeId: string; incidentOn: string; category: string; summary: string; actionTaken?: string }
+    >({
+      query: ({ employeeId, ...body }) => ({
+        url: `${API_ENDPOINTS.hr}/employees/${employeeId}/disciplinary`,
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (response: unknown) =>
+        parseResource(disciplinarySchema, response, 'hr.loadError'),
+      invalidatesTags: (_r, _e, arg) => [{ type: 'HrEmployee', id: arg.employeeId }],
+    }),
+    getDocumentAccess: builder.query<
+      z.infer<ReturnType<typeof paginated<typeof documentAccessSchema>>>,
+      string
+    >({
+      query: (employeeId) => ({ url: `${API_ENDPOINTS.hr}/employees/${employeeId}/document-access` }),
+      transformResponse: (response: unknown) =>
+        parseResource(paginated(documentAccessSchema), response, 'hr.loadError'),
+      providesTags: ['HrDocuments'],
     }),
     getDocumentExpiry: builder.query<z.infer<typeof documentListSchema>, { days?: number; page?: number }>({
       query: (query) => ({
@@ -326,6 +426,14 @@ export const {
   useArchiveEmployeeDocumentMutation,
   usePreviewEmployeeDocumentMutation,
   useGetDocumentExpiryQuery,
+  useGetEmployeeHistoryQuery,
+  useGetSalaryHistoryQuery,
+  useReviseSalaryMutation,
+  usePromoteEmployeeMutation,
+  useTransferEmployeeMutation,
+  useGetDisciplinaryQuery,
+  useCreateDisciplinaryMutation,
+  useGetDocumentAccessQuery,
   useGetDepartmentsQuery,
   useCreateDepartmentMutation,
   useUpdateDepartmentMutation,

@@ -8,6 +8,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge'
 import { PERMISSIONS } from '@/app/router/access'
 import { usePermissions } from '@/features/auth/hooks/usePermissions'
 import { InvestorAccessDialog } from '@/features/investors/components/InvestorAccessDialog'
+import { InvestorAgreementPanel } from '@/features/investors/components/InvestorAgreementPanel'
 import {
   useActivateInvestorMutation,
   useGetInvestorActivityQuery,
@@ -157,6 +158,7 @@ export function InvestorDetailsPage() {
                 {actionError}
               </p>
             ) : null}
+            <InvestorAgreementPanel investorId={investor.id} />
             <section className="grid gap-3">
               <h2 className="text-ink text-lg font-semibold">{t('investors.activity')}</h2>
               <ul className="border-line bg-surface divide-line divide-y rounded-lg border">

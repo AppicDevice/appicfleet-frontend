@@ -15,15 +15,21 @@ export function CustomerStatementSection({ customerId }: { customerId: string })
     {
       id: 'reference',
       header: t('customers.statement.reference'),
-      cell: (row) => (
-        <Link
-          to={row.kind === 'invoice' ? `${appConfig.routes.invoices}/${row.id}` : `${appConfig.routes.payments}/${row.id}`}
-          className="text-brand"
-          dir="ltr"
-        >
-          {row.reference}
-        </Link>
-      ),
+      cell: (row) => {
+        const to =
+          row.kind === 'invoice'
+            ? `${appConfig.routes.invoices}/${row.id}`
+            : row.kind === 'payment'
+              ? `${appConfig.routes.payments}/${row.id}`
+              : row.kind === 'credit_note'
+                ? `${appConfig.routes.creditNotes}/${row.id}`
+                : `${appConfig.routes.debitNotes}/${row.id}`
+        return (
+          <Link to={to} className="text-brand" dir="ltr">
+            {row.reference}
+          </Link>
+        )
+      },
     },
     { id: 'debit', header: t('accounting.fields.debit'), cell: (row) => <span dir="ltr">{row.debit}</span> },
     { id: 'credit', header: t('accounting.fields.credit'), cell: (row) => <span dir="ltr">{row.credit}</span> },
@@ -107,6 +113,10 @@ export function CustomerStatementSection({ customerId }: { customerId: string })
         <div className="grid min-w-0 gap-4">
           <div className="grid gap-3 md:grid-cols-4">
             <div>
+              <p className="text-muted text-sm">{t('customers.statement.openingBalance')}</p>
+              <p dir="ltr">{data.openingBalance}</p>
+            </div>
+            <div>
               <p className="text-muted text-sm">{t('customers.statement.invoiced')}</p>
               <p dir="ltr">{data.invoiced}</p>
             </div>
@@ -117,6 +127,14 @@ export function CustomerStatementSection({ customerId }: { customerId: string })
             <div>
               <p className="text-muted text-sm">{t('customers.statement.outstanding')}</p>
               <p dir="ltr">{data.outstanding}</p>
+            </div>
+            <div>
+              <p className="text-muted text-sm">{t('customers.statement.customerCredit')}</p>
+              <p dir="ltr">{data.customerCredit}</p>
+            </div>
+            <div>
+              <p className="text-muted text-sm">{t('customers.statement.closingBalance')}</p>
+              <p dir="ltr">{data.closingBalance}</p>
             </div>
             <div>
               <p className="text-muted text-sm">{t('customers.statement.currency')}</p>
@@ -134,6 +152,76 @@ export function CustomerStatementSection({ customerId }: { customerId: string })
             <h2 className="text-lg font-semibold">{t('customers.statement.payments')}</h2>
             <div className="border-line bg-surface min-w-0 overflow-x-auto rounded-lg border">
               <DataTable columns={paymentColumns} rows={data.payments} rowKey={(row) => row.id} />
+            </div>
+          </section>
+          <section className="space-y-2">
+            <h2 className="text-lg font-semibold">{t('customers.statement.creditNotes')}</h2>
+            <div className="border-line bg-surface min-w-0 overflow-x-auto rounded-lg border">
+              <DataTable
+                columns={[
+                  {
+                    id: 'number',
+                    header: t('customers.statement.reference'),
+                    cell: (row) => (
+                      <Link to={`${appConfig.routes.creditNotes}/${row.id}`} className="text-brand" dir="ltr">
+                        {row.documentNumber ?? row.id}
+                      </Link>
+                    ),
+                  },
+                  { id: 'date', header: t('customers.statement.date'), cell: (row) => <span dir="ltr">{row.documentDate ?? '—'}</span> },
+                  { id: 'amount', header: t('customers.statement.invoiceAmount'), cell: (row) => <span dir="ltr">{row.totalAmount}</span> },
+                  { id: 'status', header: t('common.status'), cell: (row) => row.status },
+                ]}
+                rows={data.creditNotes}
+                rowKey={(row) => row.id}
+              />
+            </div>
+          </section>
+          <section className="space-y-2">
+            <h2 className="text-lg font-semibold">{t('customers.statement.debitNotes')}</h2>
+            <div className="border-line bg-surface min-w-0 overflow-x-auto rounded-lg border">
+              <DataTable
+                columns={[
+                  {
+                    id: 'number',
+                    header: t('customers.statement.reference'),
+                    cell: (row) => (
+                      <Link to={`${appConfig.routes.debitNotes}/${row.id}`} className="text-brand" dir="ltr">
+                        {row.documentNumber ?? row.id}
+                      </Link>
+                    ),
+                  },
+                  { id: 'date', header: t('customers.statement.date'), cell: (row) => <span dir="ltr">{row.documentDate ?? '—'}</span> },
+                  { id: 'amount', header: t('customers.statement.invoiceAmount'), cell: (row) => <span dir="ltr">{row.totalAmount}</span> },
+                  { id: 'status', header: t('common.status'), cell: (row) => row.status },
+                ]}
+                rows={data.debitNotes}
+                rowKey={(row) => row.id}
+              />
+            </div>
+          </section>
+          <section className="space-y-2">
+            <h2 className="text-lg font-semibold">{t('customers.statement.deposits')}</h2>
+            <div className="border-line bg-surface min-w-0 overflow-x-auto rounded-lg border">
+              <DataTable
+                columns={[
+                  {
+                    id: 'number',
+                    header: t('customers.statement.reference'),
+                    cell: (row) => (
+                      <Link to={`${appConfig.routes.deposits}/${row.id}`} className="text-brand" dir="ltr">
+                        {row.depositNumber}
+                      </Link>
+                    ),
+                  },
+                  { id: 'date', header: t('customers.statement.date'), cell: (row) => <span dir="ltr">{row.heldAt ?? '—'}</span> },
+                  { id: 'amount', header: t('customers.statement.invoiceAmount'), cell: (row) => <span dir="ltr">{row.amount}</span> },
+                  { id: 'remaining', header: t('customers.statement.remaining'), cell: (row) => <span dir="ltr">{row.remainingAmount}</span> },
+                  { id: 'status', header: t('common.status'), cell: (row) => row.status },
+                ]}
+                rows={data.deposits}
+                rowKey={(row) => row.id}
+              />
             </div>
           </section>
           <section className="space-y-2">

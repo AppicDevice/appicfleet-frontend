@@ -1,14 +1,18 @@
 import { z } from 'zod'
 
-const money = z.string()
+const money = z.union([z.string(), z.number()]).transform((value) => String(value))
 
 export const customerStatementSchema = z.object({
   customerId: z.string(),
   customerName: z.string(),
   currency: z.string(),
+  openingBalance: money.optional().default('0.00'),
+  closingBalance: money.optional().default('0.00'),
   invoiced: money,
   paid: money,
   outstanding: money,
+  customerCredit: money.optional().default('0.00'),
+  outstandingBalanced: z.boolean().optional(),
   invoices: z.array(
     z.object({
       id: z.string(),
@@ -30,12 +34,53 @@ export const customerStatementSchema = z.object({
       status: z.string(),
       method: z.string(),
       amount: money,
+      unallocatedAmount: money.optional(),
       accountingJournalId: z.string().optional(),
     }),
   ),
+  creditNotes: z
+    .array(
+      z.object({
+        id: z.string(),
+        documentNumber: z.string().optional(),
+        documentDate: z.string().optional(),
+        status: z.string(),
+        totalAmount: money,
+        invoiceId: z.string().optional(),
+        accountingJournalId: z.string().optional(),
+      }),
+    )
+    .default([]),
+  debitNotes: z
+    .array(
+      z.object({
+        id: z.string(),
+        documentNumber: z.string().optional(),
+        documentDate: z.string().optional(),
+        status: z.string(),
+        totalAmount: money,
+        invoiceId: z.string().optional(),
+        accountingJournalId: z.string().optional(),
+      }),
+    )
+    .default([]),
+  deposits: z
+    .array(
+      z.object({
+        id: z.string(),
+        depositNumber: z.string(),
+        heldAt: z.string().optional(),
+        status: z.string(),
+        amount: money,
+        appliedAmount: money,
+        remainingAmount: money,
+        accountingJournalId: z.string().optional(),
+      }),
+    )
+    .default([]),
   statement: z.array(
     z.object({
-      kind: z.enum(['invoice', 'payment']),
+      kind: z.enum(['invoice', 'payment', 'credit_note', 'debit_note']),
       id: z.string(),
       date: z.string().optional(),
       reference: z.string(),

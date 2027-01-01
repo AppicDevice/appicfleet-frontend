@@ -8,9 +8,27 @@ export function useFinanceOptions() {
     () => ({
       docStatusOptions: [
         { value: 'draft', label: t('finance.status.draft'), tone: 'neutral' },
-        { value: 'posted', label: t('finance.status.posted'), tone: 'success' },
-        { value: 'voided', label: t('finance.status.voided'), tone: 'danger' },
+        { value: 'approved', label: t('finance.status.approved'), tone: 'brand' },
+        { value: 'posted', label: t('finance.status.issued'), tone: 'success' },
+        { value: 'voided', label: t('finance.status.cancelled'), tone: 'danger' },
       ] as const satisfies readonly StatusOption[],
+      collectionStatusOptions: [
+        { value: 'draft', label: t('finance.status.draft'), tone: 'neutral' },
+        { value: 'approved', label: t('finance.status.approved'), tone: 'brand' },
+        { value: 'issued', label: t('finance.status.issued'), tone: 'success' },
+        { value: 'partially_paid', label: t('finance.status.partiallyPaid'), tone: 'warning' },
+        { value: 'paid', label: t('finance.status.paid'), tone: 'success' },
+        { value: 'overdue', label: t('finance.status.overdue'), tone: 'danger' },
+        { value: 'cancelled', label: t('finance.status.cancelled'), tone: 'danger' },
+      ] as const satisfies readonly StatusOption[],
+      invoiceKindOptions: [
+        { value: 'rental', label: t('finance.invoiceKinds.rental') },
+        { value: 'extension', label: t('finance.invoiceKinds.extension') },
+        { value: 'service', label: t('finance.invoiceKinds.service') },
+        { value: 'fine', label: t('finance.invoiceKinds.fine') },
+        { value: 'damage', label: t('finance.invoiceKinds.damage') },
+        { value: 'other', label: t('finance.invoiceKinds.other') },
+      ],
       paymentStatusOptions: [
         { value: 'pending', label: t('finance.paymentStatus.pending'), tone: 'warning' },
         { value: 'completed', label: t('finance.paymentStatus.completed'), tone: 'success' },

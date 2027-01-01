@@ -328,6 +328,7 @@ export function ContractDetailsPage() {
         const liveCustody = [...contract.assignments]
           .reverse()
           .find((assignment) => assignment.status === 'active' && assignment.assignmentType !== 'hold')
+        const latestReplacement = [...contract.replacements].at(-1)
         const originalAssignment = [...contract.assignments]
           .filter((assignment) => assignment.assignmentType !== 'hold')
           .sort((left, right) => Date.parse(left.startsAt) - Date.parse(right.startsAt))[0]
@@ -982,21 +983,31 @@ export function ContractDetailsPage() {
             ) : (
               <p className="text-muted text-sm">{t('common.notSet')}</p>
             )}
-            {liveCustody && liveCustody.id !== originalAssignment?.id ? (
+            {(liveCustody && liveCustody.id !== originalAssignment?.id) ||
+            (!liveCustody && latestReplacement) ? (
               <div className="mt-3 grid gap-1">
                 <p className="text-sm font-medium">
                   {t('contracts.form.replacementNewVehicle')}
-                  {liveCustody.vehiclePlate || contract.currentPlate
-                    ? ` · ${liveCustody.vehiclePlate ?? contract.currentPlate}`
+                  {liveCustody?.vehiclePlate || latestReplacement?.replacementPlate || contract.currentPlate
+                    ? ` · ${liveCustody?.vehiclePlate ?? latestReplacement?.replacementPlate ?? contract.currentPlate}`
                     : ''}
                 </p>
                 <p className="text-sm" dir="ltr">
-                  {liveCustody.kmOut != null ? `${liveCustody.kmOut} km` : '—'} ·{' '}
-                  {liveCustody.fuelOut != null ? `${liveCustody.fuelOut}%` : '—'}
+                  {(liveCustody?.kmOut ?? latestReplacement?.newMileageKm) != null
+                    ? `${liveCustody?.kmOut ?? latestReplacement?.newMileageKm} km`
+                    : '—'}{' '}
+                  ·{' '}
+                  {(liveCustody?.fuelOut ?? latestReplacement?.newFuelPercent) != null
+                    ? `${liveCustody?.fuelOut ?? latestReplacement?.newFuelPercent}%`
+                    : '—'}
                 </p>
-                {liveCustody.handoverAt ? (
+                {liveCustody?.handoverAt || latestReplacement?.occurredAt ? (
                   <p className="text-muted text-sm" dir="ltr">
-                    {formatInZone(liveCustody.handoverAt, zone, locale)}
+                    {formatInZone(
+                      liveCustody?.handoverAt ?? latestReplacement?.occurredAt ?? '',
+                      zone,
+                      locale,
+                    )}
                   </p>
                 ) : null}
               </div>

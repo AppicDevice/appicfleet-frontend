@@ -10,8 +10,10 @@ import { DataTable, type DataTableColumn } from '@/components/ui/DataTable'
 import { Input, Select } from '@/components/ui/Input'
 import { appConfig } from '@/config/app.config'
 import {
+  useActivateFinanceAgreementMutation,
   useCreateFinanceAgreementMutation,
   useCreateInvestorInterestMutation,
+  useGetFinanceAgreementQuery,
   useGetFinanceAgreementsQuery,
   useGetInvestorInterestsQuery,
   useLazyPreviewFinancePaymentQuery,
@@ -33,6 +35,17 @@ type AgreementRow = {
   legalOwnerName: string
   principal: string
   remainingPrincipal: string
+  status: string
+}
+
+type ScheduleRow = {
+  installmentNumber: number
+  dueDate: string
+  openingPrincipal: string
+  interestAmount: string
+  principalRepayment: string
+  totalInstallment: string
+  closingPrincipal: string
   status: string
 }
 
@@ -67,6 +80,8 @@ export function FinancingPage() {
   )
   const [selectedId, setSelectedId] = useState('')
   const [paymentAmount, setPaymentAmount] = useState('1000.00')
+  const [paymentDate, setPaymentDate] = useState(todayDateInput())
+  const [paymentKind, setPaymentKind] = useState('INSTALLMENT')
   const [preview, setPreview] = useState<Record<string, unknown>>()
   const [error, setError] = useState<string>()
   const [success, setSuccess] = useState<string>()
@@ -78,9 +93,17 @@ export function FinancingPage() {
     legalOwnerName: '',
     counterpartyName: '',
     principal: '',
-    interestRatePercent: '0.00',
+    interestRatePercent: '6.00',
     installmentCount: '48',
     startsOn: todayDateInput(),
+    firstInstallmentDate: todayDateInput(),
+    paymentFrequency: 'MONTHLY',
+    installmentAmount: '',
+    downPayment: '0.00',
+    fees: '0.00',
+    balloonPayment: '0.00',
+    interestMethod: 'REDUCING_BALANCE',
+    agreementReference: '',
   })
   const [investorForm, setInvestorForm] = useState({
     investorName: '',
@@ -107,10 +130,14 @@ export function FinancingPage() {
     },
     { skip: organizationScope.needsOrganization },
   )
+  const detailQuery = useGetFinanceAgreementQuery(selectedId, { skip: !selectedId })
   const [createAgreement, createState] = useCreateFinanceAgreementMutation()
+  const [activateAgreement, activateState] = useActivateFinanceAgreementMutation()
   const [createInvestor, investorState] = useCreateInvestorInterestMutation()
   const [recordPayment, paymentState] = useRecordFinancePaymentMutation()
   const [loadPreview] = useLazyPreviewFinancePaymentQuery()
+  const schedule = (detailQuery.data?.schedule as ScheduleRow[] | undefined) ?? []
+  const reports = detailQuery.data?.reports as Record<string, unknown> | undefined
 
   const selected = useMemo(
     () =>
@@ -190,6 +217,15 @@ export function FinancingPage() {
         interestRatePercent: agreementForm.interestRatePercent,
         installmentCount: Number(agreementForm.installmentCount),
         startsOn: new Date(`${agreementForm.startsOn}T00:00:00.000Z`).toISOString(),
+        firstInstallmentDate: new Date(`${agreementForm.firstInstallmentDate}T00:00:00.000Z`).toISOString(),
+        durationMonths: Number(agreementForm.installmentCount),
+        paymentFrequency: agreementForm.paymentFrequency,
+        installmentAmount: agreementForm.installmentAmount || undefined,
+        downPayment: agreementForm.downPayment || '0.00',
+        fees: agreementForm.fees || '0.00',
+        balloonPayment: agreementForm.balloonPayment || '0.00',
+        interestMethod: agreementForm.interestMethod,
+        agreementReference: agreementForm.agreementReference.trim() || undefined,
         activate: true,
       }).unwrap()
       setSelectedId(String(created.id))
@@ -199,9 +235,17 @@ export function FinancingPage() {
         legalOwnerName: '',
         counterpartyName: '',
         principal: '',
-        interestRatePercent: '0.00',
+        interestRatePercent: '6.00',
         installmentCount: '48',
         startsOn: todayDateInput(),
+        firstInstallmentDate: todayDateInput(),
+        paymentFrequency: 'MONTHLY',
+        installmentAmount: '',
+        downPayment: '0.00',
+        fees: '0.00',
+        balloonPayment: '0.00',
+        interestMethod: 'REDUCING_BALANCE',
+        agreementReference: '',
       })
       setShowAgreementForm(false)
       setSuccess(t('accounting.financing.agreementCreated'))
@@ -243,7 +287,14 @@ export function FinancingPage() {
     setError(undefined)
     setSuccess(undefined)
     try {
-      setPreview(await loadPreview({ id: selected.id, paymentAmount }).unwrap())
+      setPreview(
+        await loadPreview({
+          id: selected.id,
+          paymentAmount: paymentKind === 'EARLY_SETTLEMENT' ? '0.00' : paymentAmount,
+          paymentDate: new Date(`${paymentDate}T00:00:00.000Z`).toISOString(),
+          kind: paymentKind,
+        }).unwrap(),
+      )
     } catch (err) {
       setError(normalizeApiError(err).message)
     }
@@ -256,7 +307,13 @@ export function FinancingPage() {
     try {
       await recordPayment({
         id: selected.id,
-        body: { paymentAmount, post: true },
+        body: {
+          paymentAmount: paymentKind === 'EARLY_SETTLEMENT' ? '0.01' : paymentAmount,
+          paymentDate: new Date(`${paymentDate}T00:00:00.000Z`).toISOString(),
+          kind: paymentKind,
+          post: true,
+          useBank: true,
+        },
       }).unwrap()
       setPreview(undefined)
     } catch (err) {
@@ -378,6 +435,66 @@ export function FinancingPage() {
             onChange={(event) => setAgreementForm((current) => ({ ...current, startsOn: event.target.value }))}
             required
           />
+          <Input
+            label={t('accounting.financing.firstInstallmentDate')}
+            type="date"
+            value={agreementForm.firstInstallmentDate}
+            onChange={(event) => setAgreementForm((current) => ({ ...current, firstInstallmentDate: event.target.value }))}
+            required
+          />
+          <Select
+            label={t('accounting.financing.paymentFrequency')}
+            value={agreementForm.paymentFrequency}
+            onChange={(event) => setAgreementForm((current) => ({ ...current, paymentFrequency: event.target.value }))}
+            options={[
+              { value: 'WEEKLY', label: t('accounting.financing.frequencies.weekly') },
+              { value: 'MONTHLY', label: t('accounting.financing.frequencies.monthly') },
+              { value: 'QUARTERLY', label: t('accounting.financing.frequencies.quarterly') },
+              { value: 'YEARLY', label: t('accounting.financing.frequencies.yearly') },
+            ]}
+          />
+          <Select
+            label={t('accounting.financing.interestMethod')}
+            value={agreementForm.interestMethod}
+            onChange={(event) => setAgreementForm((current) => ({ ...current, interestMethod: event.target.value }))}
+            options={[
+              { value: 'REDUCING_BALANCE', label: t('accounting.financing.methods.reducing') },
+              { value: 'FLAT', label: t('accounting.financing.methods.flat') },
+            ]}
+          />
+          <Input
+            label={t('accounting.financing.installmentAmount')}
+            value={agreementForm.installmentAmount}
+            onChange={(event) => setAgreementForm((current) => ({ ...current, installmentAmount: event.target.value }))}
+            inputMode="decimal"
+            dir="ltr"
+          />
+          <Input
+            label={t('accounting.financing.downPayment')}
+            value={agreementForm.downPayment}
+            onChange={(event) => setAgreementForm((current) => ({ ...current, downPayment: event.target.value }))}
+            inputMode="decimal"
+            dir="ltr"
+          />
+          <Input
+            label={t('accounting.financing.fees')}
+            value={agreementForm.fees}
+            onChange={(event) => setAgreementForm((current) => ({ ...current, fees: event.target.value }))}
+            inputMode="decimal"
+            dir="ltr"
+          />
+          <Input
+            label={t('accounting.financing.balloonPayment')}
+            value={agreementForm.balloonPayment}
+            onChange={(event) => setAgreementForm((current) => ({ ...current, balloonPayment: event.target.value }))}
+            inputMode="decimal"
+            dir="ltr"
+          />
+          <Input
+            label={t('accounting.financing.agreementReference')}
+            value={agreementForm.agreementReference}
+            onChange={(event) => setAgreementForm((current) => ({ ...current, agreementReference: event.target.value }))}
+          />
           <div className="md:col-span-2 xl:col-span-3">
             <Button type="button" disabled={createState.isLoading} onClick={() => void submitAgreement()}>
               {t('accounting.financing.createAgreement')}
@@ -432,29 +549,88 @@ export function FinancingPage() {
       </QueryState>
 
       {selected && canManage ? (
-        <section className="border-line bg-surface grid gap-3 rounded-xl border p-4 md:grid-cols-4">
-          <p className="text-muted md:col-span-4 text-sm">
+        <section className="border-line bg-surface grid gap-3 rounded-xl border p-4">
+          <p className="text-muted text-sm">
             {t('accounting.financing.selected')}: {selected.agreementNumber} · remaining{' '}
             <span dir="ltr">{selected.remainingPrincipal}</span>
           </p>
-          <Input
-            label={t('accounting.financing.paymentAmount')}
-            value={paymentAmount}
-            onChange={(event) => setPaymentAmount(event.target.value)}
-            dir="ltr"
-          />
-          <Button type="button" variant="secondary" onClick={() => void runPreview()}>
-            {t('accounting.financing.preview')}
-          </Button>
-          <Button type="button" disabled={paymentState.isLoading} onClick={() => void runPayment()}>
-            {t('accounting.financing.recordPayment')}
-          </Button>
+          {selected.status === 'draft' || selected.status === 'DRAFT' ? (
+            <Button
+              type="button"
+              disabled={activateState.isLoading}
+              onClick={() => void activateAgreement(selected.id).unwrap().catch((err) => setError(normalizeApiError(err).message))}
+            >
+              {t('accounting.financing.activate')}
+            </Button>
+          ) : null}
+          {reports ? (
+            <p className="text-muted text-sm" dir="ltr">
+              {t('accounting.financing.totalFinanced')} {String(reports.totalFinancedAmount)} ·{' '}
+              {t('accounting.financing.remaining')} {String(reports.principalOutstanding)} ·{' '}
+              {t('accounting.financing.interestPaid')} {String(reports.interestPaid)} ·{' '}
+              {t('accounting.financing.futureInstallments')} {String(reports.futureInstallments)} ·{' '}
+              {t('accounting.financing.overdueInstallments')} {String(reports.overdueInstallments)} ·{' '}
+              {t('accounting.financing.earlySettlement')} {String(reports.earlySettlementAmount)} ·{' '}
+              {t('accounting.financing.vehicleFinancingCost')} {String(reports.vehicleFinancingCost)}
+            </p>
+          ) : null}
+          <div className="grid gap-3 md:grid-cols-4">
+            <Input
+              label={t('accounting.financing.paymentAmount')}
+              value={paymentAmount}
+              onChange={(event) => setPaymentAmount(event.target.value)}
+              dir="ltr"
+            />
+            <Input
+              label={t('accounting.financing.paymentDate')}
+              type="date"
+              value={paymentDate}
+              onChange={(event) => setPaymentDate(event.target.value)}
+            />
+            <Select
+              label={t('accounting.financing.paymentKind')}
+              value={paymentKind}
+              onChange={(event) => setPaymentKind(event.target.value)}
+              options={[
+                { value: 'INSTALLMENT', label: t('accounting.financing.kinds.installment') },
+                { value: 'PARTIAL', label: t('accounting.financing.kinds.partial') },
+                { value: 'EXTRA_PRINCIPAL', label: t('accounting.financing.kinds.extra') },
+                { value: 'EARLY_SETTLEMENT', label: t('accounting.financing.kinds.early') },
+              ]}
+            />
+            <Button type="button" variant="secondary" onClick={() => void runPreview()}>
+              {t('accounting.financing.preview')}
+            </Button>
+            <Button type="button" disabled={paymentState.isLoading} onClick={() => void runPayment()}>
+              {t('accounting.financing.recordPayment')}
+            </Button>
+          </div>
           {preview ? (
             <Alert tone="info" title={t('accounting.financing.previewResult')}>
               <span dir="ltr">
-                principal {String(preview.principalPortion)} · interest {String(preview.interestPortion)}
+                principal {String(preview.principalPortion)} · interest {String(preview.interestPortion)} · fees{' '}
+                {String(preview.feePortion ?? '0.00')} · remaining {String(preview.remainingPrincipalAfter)}
               </span>
             </Alert>
+          ) : null}
+          {schedule.length > 0 ? (
+            <div className="overflow-x-auto">
+              <p className="mb-2 text-sm font-medium">{t('accounting.financing.schedule')}</p>
+              <DataTable
+                columns={[
+                  { id: 'n', header: '#', cell: (row) => String(row.installmentNumber) },
+                  { id: 'due', header: t('accounting.financing.dueDate'), cell: (row) => row.dueDate.slice(0, 10) },
+                  { id: 'open', header: t('accounting.financing.openingPrincipal'), cell: (row) => row.openingPrincipal },
+                  { id: 'int', header: t('accounting.financing.interestAmount'), cell: (row) => row.interestAmount },
+                  { id: 'prin', header: t('accounting.financing.principalRepayment'), cell: (row) => row.principalRepayment },
+                  { id: 'tot', header: t('accounting.financing.installmentAmount'), cell: (row) => row.totalInstallment },
+                  { id: 'close', header: t('accounting.financing.closingPrincipal'), cell: (row) => row.closingPrincipal },
+                  { id: 'st', header: t('common.status'), cell: (row) => row.status },
+                ]}
+                rows={schedule}
+                rowKey={(row) => String(row.installmentNumber)}
+              />
+            </div>
           ) : null}
         </section>
       ) : null}

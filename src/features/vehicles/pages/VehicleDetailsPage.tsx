@@ -49,6 +49,7 @@ import {
 } from '@/features/vehicles/components/VehicleOpsSections'
 import { VehicleRatesSection } from '@/features/vehicles/components/VehicleRatesSection'
 import { VehicleStatusSection } from '@/features/vehicles/components/VehicleStatusSection'
+import { VehicleMileageHistorySection } from '@/features/vehicles/components/VehicleMileageHistorySection'
 import { VehicleThumbnail } from '@/features/vehicles/components/VehicleThumbnail'
 import { useVehicleOptions } from '@/features/vehicles/hooks/useVehicleOptions'
 import type { VehicleDetail } from '@/features/vehicles/schemas/vehicle.schema'
@@ -248,6 +249,7 @@ function VehicleDetails({ vehicle }: { vehicle: VehicleDetail }) {
           {nav === 'history' ? (
             <div className="grid gap-4">
               <VehicleStatusSection vehicle={vehicle} />
+              <VehicleMileageHistorySection vehicle={vehicle} />
               <VehicleRatesSection vehicle={vehicle} />
             </div>
           ) : null}
@@ -407,7 +409,11 @@ function OverviewPanel({
         <MetricCard
           icon={<FuelIcon className="size-5" />}
           label={t('vehicles.detail.metrics.fuel')}
-          value={options.labelOf(options.fuelTypeOptions, vehicle.fuelType)}
+          value={
+            vehicle.fuelPercent != null
+              ? `${vehicle.fuelPercent}% · ${options.labelOf(options.fuelTypeOptions, vehicle.fuelType)}`
+              : options.labelOf(options.fuelTypeOptions, vehicle.fuelType)
+          }
         />
       </div>
 

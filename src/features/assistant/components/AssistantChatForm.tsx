@@ -51,7 +51,7 @@ export function AssistantChatForm({
       }}
     >
       <p className="text-ink text-sm font-medium">
-        {form.name.startsWith('create_') ? t('assistant.formCreateTitle') : t('assistant.formUpdateTitle')}
+        {form.title || (form.name.startsWith('create_') ? t('assistant.formCreateTitle') : t('assistant.formUpdateTitle'))}
       </p>
       {form.error ? <p className="text-danger text-sm">{form.error}</p> : null}
       {form.fields.map((field) => {

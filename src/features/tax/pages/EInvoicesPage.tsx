@@ -25,6 +25,8 @@ const statusOptions = [
   { value: 'rejected', label: 'Rejected' },
   { value: 'failed', label: 'Failed' },
   { value: 'cancelled', label: 'Cancelled' },
+  { value: 'delivered', label: 'Delivered' },
+  { value: 'reporting_acknowledged', label: 'Reporting acknowledgement' },
 ]
 
 export function EInvoicesPage() {

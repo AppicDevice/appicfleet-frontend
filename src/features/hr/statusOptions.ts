@@ -1,6 +1,8 @@
 import type { StatusOption } from '@/components/ui/StatusBadge'
 
 export const employmentStatusOptions: readonly StatusOption[] = [
+  { value: 'probation', label: 'Probation', tone: 'warning' },
+  { value: 'confirmed', label: 'Confirmed', tone: 'success' },
   { value: 'active', label: 'Active', tone: 'success' },
   { value: 'on_leave', label: 'On leave', tone: 'warning' },
   { value: 'suspended', label: 'Suspended', tone: 'danger' },

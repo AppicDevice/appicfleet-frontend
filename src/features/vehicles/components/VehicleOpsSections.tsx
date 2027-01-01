@@ -20,6 +20,7 @@ import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
 import { useGetFinesQuery, useGetTollsQuery } from '@/features/charges/api/chargesApi'
 import {
   useGetExpensesQuery,
+  useGetVehicleExpenseSummaryQuery,
   useGetWorkOrdersQuery,
 } from '@/features/procurement/api/procurementApi'
 import {
@@ -1018,6 +1019,7 @@ export function VehicleExpensesSection({ vehicle }: { vehicle: VehicleDetail }) 
     sort: 'expenseDate',
     order: 'desc',
   })
+  const summary = useGetVehicleExpenseSummaryQuery(vehicle.id)
 
   return (
     <Card
@@ -1028,6 +1030,60 @@ export function VehicleExpensesSection({ vehicle }: { vehicle: VehicleDetail }) 
         </Link>
       }
     >
+      {summary.data ? (
+        <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 text-sm">
+          <p>
+            <span className="text-muted">{t('vehicles.ops.expenses.total')}</span>{' '}
+            <span dir="ltr">{summary.data.totalExpenses}</span>
+          </p>
+          <p>
+            <span className="text-muted">{t('vehicles.ops.expenses.fuel')}</span>{' '}
+            <span dir="ltr">{summary.data.fuelCost}</span>
+          </p>
+          <p>
+            <span className="text-muted">{t('vehicles.ops.expenses.maintenance')}</span>{' '}
+            <span dir="ltr">{summary.data.maintenanceCost}</span>
+          </p>
+          <p>
+            <span className="text-muted">{t('vehicles.ops.expenses.costPerKm')}</span>{' '}
+            <span dir="ltr">{summary.data.costPerKm ?? t('common.notSetDash')}</span>
+          </p>
+          <p>
+            <span className="text-muted">{t('vehicles.ops.expenses.revenue')}</span>{' '}
+            <span dir="ltr">{summary.data.revenue}</span>
+          </p>
+          <p>
+            <span className="text-muted">{t('vehicles.ops.expenses.insurance')}</span>{' '}
+            <span dir="ltr">{summary.data.insuranceCost ?? '0.00'}</span>
+          </p>
+          <p>
+            <span className="text-muted">{t('vehicles.ops.expenses.repairs')}</span>{' '}
+            <span dir="ltr">{summary.data.repairCost ?? '0.00'}</span>
+          </p>
+          <p>
+            <span className="text-muted">{t('vehicles.ops.expenses.fines')}</span>{' '}
+            <span dir="ltr">{summary.data.fineCost ?? '0.00'}</span>
+          </p>
+          <p>
+            <span className="text-muted">{t('vehicles.ops.expenses.workOrders')}</span>{' '}
+            <span dir="ltr">{summary.data.workOrderCost ?? '0.00'}</span>
+          </p>
+          <p>
+            <span className="text-muted">{t('vehicles.ops.expenses.profitability')}</span>{' '}
+            <span dir="ltr">{summary.data.profitability}</span>
+          </p>
+          <p>
+            <span className="text-muted">{t('vehicles.ops.expenses.byCategory')}</span>{' '}
+            {summary.data.byCategory.map((row) => `${row.categoryCode} ${row.amount}`).join(' · ') ||
+              t('common.notSetDash')}
+          </p>
+          <p className="sm:col-span-2">
+            <span className="text-muted">{t('vehicles.ops.expenses.byMonth')}</span>{' '}
+            {summary.data.byMonth.map((row) => `${row.month} ${row.amount}`).join(' · ') ||
+              t('common.notSetDash')}
+          </p>
+        </div>
+      ) : null}
       {query.isLoading ? <LoadingState label={t('common.loading')} /> : null}
       {query.error ? <ErrorState error={query.error} onRetry={query.refetch} /> : null}
       {query.data?.items.length === 0 ? (

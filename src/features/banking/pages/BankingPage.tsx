@@ -1,4 +1,4 @@
-import { useMemo, useState, type ChangeEvent } from 'react'
+import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
 import { Link } from 'react-router'
 import { PERMISSIONS } from '@/app/router/access'
 import { QueryState } from '@/components/feedback/QueryState'
@@ -10,15 +10,19 @@ import { DataTable, type DataTableColumn } from '@/components/ui/DataTable'
 import { Input, Select } from '@/components/ui/Input'
 import { appConfig } from '@/config/app.config'
 import {
+  useAutoMatchBankStatementMutation,
   useBankChequeActionMutation,
   useCreateBankAccountMutation,
+  useCreateBankChargeMutation,
   useCreateBankChequeMutation,
   useCreateBankTransferMutation,
   useGetBankAccountsQuery,
   useGetBankChequesQuery,
   useGetBankStatementQuery,
   useGetBankStatementsQuery,
+  useGetBankTransactionsQuery,
   useGetBankTransfersQuery,
+  useIgnoreStatementLineMutation,
   useImportBankStatementMutation,
   useMatchStatementLineMutation,
   useReconcileBankStatementMutation,
@@ -28,6 +32,7 @@ import type {
   BankCheque,
   BankStatement,
   BankStatementDetail,
+  BankTransaction,
   BankTransfer,
 } from '@/features/banking/schemas/banking.schema'
 import { parseBankStatementCsv } from '@/features/banking/utils/bankStatementCsv'
@@ -41,9 +46,9 @@ import { useTranslation } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
 import { todayDateInput } from '@/utils/dates'
 
-type BankingTab = 'accounts' | 'statements' | 'transfers' | 'cheques'
+type BankingTab = 'accounts' | 'transactions' | 'statements' | 'transfers' | 'cheques'
 
-const TABS: BankingTab[] = ['accounts', 'statements', 'transfers', 'cheques']
+const TABS: BankingTab[] = ['accounts', 'transactions', 'statements', 'transfers', 'cheques']
 
 function displayStatus(status: string) {
   return status.replace(/_/g, ' ').toUpperCase()
@@ -97,6 +102,9 @@ export function BankingPage() {
       {tab === 'accounts' ? (
         <AccountsTab organizationId={organizationScope.organizationId} skip={organizationScope.needsOrganization} />
       ) : null}
+      {tab === 'transactions' ? (
+        <TransactionsTab organizationId={organizationScope.organizationId} skip={organizationScope.needsOrganization} />
+      ) : null}
       {tab === 'statements' ? (
         <StatementsTab organizationId={organizationScope.organizationId} skip={organizationScope.needsOrganization} />
       ) : null}
@@ -124,13 +132,19 @@ function AccountsTab({ organizationId, skip }: { organizationId?: string; skip: 
         .map((branch) => ({ value: branch.id, label: branch.name })),
     [branches.items, legalEntityId],
   )
+  useEffect(() => {
+    if (!legalEntityId && legalEntities.options[0]) setLegalEntityId(legalEntities.options[0].value)
+  }, [legalEntities.options, legalEntityId])
+  useEffect(() => {
+    if (!branchId && branchOptions[0]) setBranchId(branchOptions[0].value)
+  }, [branchOptions, branchId])
   const accounts = useGetBankAccountsQuery(
     { page: 1, pageSize: 100, organizationId },
     { skip },
   )
   const glAccounts = useGetAccountsQuery(
-    { page: 1, pageSize: 100, organizationId },
-    { skip },
+    { page: 1, pageSize: 100, organizationId, legalEntityId: legalEntityId || undefined, accountType: 'asset' },
+    { skip: skip || !legalEntityId },
   )
   const [createAccount, createState] = useCreateBankAccountMutation()
   const canManage = can(PERMISSIONS.bankingManage)
@@ -159,13 +173,18 @@ function AccountsTab({ organizationId, skip }: { organizationId?: string; skip: 
       ),
     [glAccounts.data],
   )
+  useEffect(() => {
+    if (form.glAccountId || !postableAssets.length) return
+    const bank = postableAssets.find((account) => account.code === '1110') ?? postableAssets[0]
+    setForm((current) => ({ ...current, glAccountId: bank.id }))
+  }, [form.glAccountId, postableAssets])
   const accountColumns: DataTableColumn<BankAccount>[] = [
     { id: 'name', header: t('banking.fields.name'), cell: (row) => row.name },
     { id: 'bank', header: t('banking.fields.bankName'), cell: (row) => row.bankName },
     {
       id: 'number',
       header: t('banking.fields.accountNumber'),
-      cell: (row) => <span dir="ltr">•••• {row.accountNumber.slice(-4)}</span>,
+      cell: (row) => <span dir="ltr">{row.accountNumber}</span>,
     },
     { id: 'currency', header: t('banking.fields.currency'), cell: (row) => row.currency },
     {
@@ -173,12 +192,28 @@ function AccountsTab({ organizationId, skip }: { organizationId?: string; skip: 
       header: t('banking.fields.openingBalance'),
       cell: (row) => <span dir="ltr">{row.openingBalance}</span>,
     },
+    {
+      id: 'book',
+      header: t('banking.fields.bookBalance'),
+      cell: (row) => <span dir="ltr">{row.bookBalance ?? row.openingBalance}</span>,
+    },
+    {
+      id: 'gl',
+      header: t('banking.fields.glBalance'),
+      cell: (row) => (
+        <span dir="ltr">
+          {row.glAccountCode ? `${row.glAccountCode} · ` : ''}
+          {row.glBalance ?? '—'}
+          {row.glAgrees === false ? ` · ${t('banking.fields.glMismatch')}` : ''}
+        </span>
+      ),
+    },
     { id: 'status', header: t('common.status'), cell: (row) => displayStatus(row.status) },
   ]
 
   async function submitAccount() {
     if (!organizationId || !legalEntityId || !branchId || !form.name.trim() || !form.bankName.trim() ||
-      !form.accountNumber.trim() || !form.glAccountId || !/^[A-Z]{3}$/.test(form.currency)) {
+      (!form.accountNumber.trim() && !form.iban.trim()) || !form.glAccountId || !/^[A-Z]{3}$/.test(form.currency)) {
       setError(t('banking.errors.requiredFields'))
       return
     }
@@ -192,8 +227,9 @@ function AccountsTab({ organizationId, skip }: { organizationId?: string; skip: 
         ...form,
         name: form.name.trim(),
         bankName: form.bankName.trim(),
-        accountNumber: form.accountNumber.trim(),
+        accountNumber: form.accountNumber.trim() || undefined,
         currency: form.currency.toUpperCase(),
+        openingBalance: form.openingBalance.replace(/,/g, ''),
         iban: form.iban.trim() || undefined,
         swiftCode: form.swiftCode.trim() || undefined,
       }).unwrap()
@@ -270,7 +306,6 @@ function AccountsTab({ organizationId, skip }: { organizationId?: string; skip: 
             onChange={(event) => setForm((current) => ({ ...current, accountNumber: event.target.value }))}
             autoComplete="off"
             dir="ltr"
-            required
           />
           <Input
             label={t('banking.fields.currency')}
@@ -347,6 +382,126 @@ function AccountsTab({ organizationId, skip }: { organizationId?: string; skip: 
   )
 }
 
+function TransactionsTab({ organizationId, skip }: { organizationId?: string; skip: boolean }) {
+  const { t } = useTranslation()
+  const { can } = usePermissions()
+  const accounts = useGetBankAccountsQuery({ page: 1, pageSize: 100, organizationId }, { skip })
+  const [bankAccountId, setBankAccountId] = useState('')
+  const transactions = useGetBankTransactionsQuery(
+    { page: 1, pageSize: 100, organizationId, bankAccountId },
+    { skip: skip || !bankAccountId },
+  )
+  const [createCharge, chargeState] = useCreateBankChargeMutation()
+  const [error, setError] = useState<string>()
+  const [success, setSuccess] = useState<string>()
+  const [form, setForm] = useState({
+    amount: '',
+    chargeDate: todayDateInput(),
+    description: '',
+    reference: '',
+  })
+  const columns: DataTableColumn<BankTransaction>[] = [
+    { id: 'date', header: t('banking.fields.lineDate'), cell: (row) => <span dir="ltr">{row.date}</span> },
+    { id: 'kind', header: t('banking.fields.kind'), cell: (row) => displayStatus(row.kind) },
+    { id: 'description', header: t('banking.fields.description'), cell: (row) => row.description },
+    { id: 'party', header: t('banking.fields.counterparty'), cell: (row) => row.counterparty ?? '—' },
+    { id: 'reference', header: t('banking.fields.reference'), cell: (row) => row.reference ?? row.bankTransactionId ?? '—' },
+    { id: 'amount', header: t('banking.fields.amount'), cell: (row) => <span dir="ltr">{row.signedAmount}</span> },
+  ]
+
+  async function submitCharge() {
+    if (!organizationId || !bankAccountId || !form.amount || !form.description.trim() || !form.chargeDate) {
+      setError(t('banking.errors.requiredFields'))
+      return
+    }
+    setError(undefined)
+    setSuccess(undefined)
+    try {
+      await createCharge({
+        organizationId,
+        bankAccountId,
+        amount: form.amount.replace(/,/g, ''),
+        chargeDate: form.chargeDate,
+        description: form.description.trim(),
+        reference: form.reference.trim() || undefined,
+      }).unwrap()
+      setSuccess(t('banking.result.chargePosted'))
+      setForm((current) => ({ ...current, amount: '', description: '', reference: '' }))
+    } catch (reason) {
+      setError(normalizeApiError(reason).message)
+    }
+  }
+
+  return (
+    <section className="grid gap-4">
+      {error ? <Alert tone="danger">{error}</Alert> : null}
+      {success ? <Alert tone="success">{success}</Alert> : null}
+      <Select
+        label={t('banking.fields.bankAccount')}
+        value={bankAccountId}
+        onChange={(event) => setBankAccountId(event.target.value)}
+        options={[
+          { value: '', label: t('common.none') },
+          ...(accounts.data?.items ?? []).map((account) => ({ value: account.id, label: accountLabel(account) })),
+        ]}
+      />
+      {can(PERMISSIONS.bankingManage) && bankAccountId ? (
+        <section className="border-line bg-surface grid gap-3 rounded-xl border p-4 md:grid-cols-2 xl:grid-cols-4">
+          <Input
+            label={t('banking.fields.amount')}
+            value={form.amount}
+            onChange={(event) => setForm((current) => ({ ...current, amount: event.target.value }))}
+            inputMode="decimal"
+            dir="ltr"
+            required
+          />
+          <Input
+            label={t('banking.fields.lineDate')}
+            type="date"
+            value={form.chargeDate}
+            onChange={(event) => setForm((current) => ({ ...current, chargeDate: event.target.value }))}
+            required
+          />
+          <Input
+            label={t('banking.fields.description')}
+            value={form.description}
+            onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))}
+            required
+          />
+          <Input
+            label={t('banking.fields.reference')}
+            value={form.reference}
+            onChange={(event) => setForm((current) => ({ ...current, reference: event.target.value }))}
+          />
+          <div className="flex items-end">
+            <Button type="button" disabled={chargeState.isLoading} onClick={() => void submitCharge()}>
+              {t('banking.actions.postCharge')}
+            </Button>
+          </div>
+        </section>
+      ) : null}
+      {bankAccountId ? (
+        <QueryState
+          data={transactions.data}
+          isLoading={transactions.isLoading}
+          error={transactions.error}
+          onRetry={transactions.refetch}
+          isEmpty={(data) => data.items.length === 0}
+          emptyTitle={t('banking.empty.transactions')}
+        >
+          {(data) => (
+            <div className="border-line bg-surface min-w-0 overflow-x-auto rounded-lg border">
+              <DataTable columns={columns} rows={data.items} rowKey={(row) => `${row.kind}-${row.id}`} />
+            </div>
+          )}
+        </QueryState>
+      ) : (
+        <p className="text-muted text-sm">{t('banking.hints.selectAccount')}</p>
+      )}
+    </section>
+  )
+}
+
 function StatementsTab({ organizationId, skip }: { organizationId?: string; skip: boolean }) {
   const { t } = useTranslation()
   const { can } = usePermissions()
@@ -354,7 +509,10 @@ function StatementsTab({ organizationId, skip }: { organizationId?: string; skip
   const statements = useGetBankStatementsQuery({ page: 1, pageSize: 100, organizationId }, { skip })
   const [importStatement, importState] = useImportBankStatementMutation()
   const [matchLine, matchState] = useMatchStatementLineMutation()
+  const [autoMatch, autoMatchState] = useAutoMatchBankStatementMutation()
+  const [ignoreLine, ignoreState] = useIgnoreStatementLineMutation()
   const [reconcileStatement, reconcileState] = useReconcileBankStatementMutation()
+  const [ignoreReason, setIgnoreReason] = useState('')
   const [selectedId, setSelectedId] = useState('')
   const [selectedLineId, setSelectedLineId] = useState('')
   const [targetType, setTargetType] = useState('PAYMENT')
@@ -363,7 +521,14 @@ function StatementsTab({ organizationId, skip }: { organizationId?: string; skip
   const [error, setError] = useState<string>()
   const [success, setSuccess] = useState<string>()
   const [csvLines, setCsvLines] = useState<
-    Array<{ lineDate: string; description: string; amount: string; reference?: string }>
+    Array<{
+      lineDate: string
+      description: string
+      amount: string
+      reference?: string
+      counterparty?: string
+      bankTransactionId?: string
+    }>
   >([])
   const [form, setForm] = useState({
     bankAccountId: '',
@@ -408,7 +573,10 @@ function StatementsTab({ organizationId, skip }: { organizationId?: string; skip
       cell: (row) => <span dir="ltr">{row.amount}</span>,
     },
     { id: 'reference', header: t('banking.fields.reference'), cell: (row) => row.reference ?? '—' },
+    { id: 'party', header: t('banking.fields.counterparty'), cell: (row) => row.counterparty ?? '—' },
+    { id: 'bankTxn', header: t('banking.fields.bankTransactionId'), cell: (row) => row.bankTransactionId ?? '—' },
     { id: 'status', header: t('common.status'), cell: (row) => displayStatus(row.matchStatus) },
+    { id: 'bucket', header: t('banking.fields.unmatchedBucket'), cell: (row) => row.unmatchedBucket ? displayStatus(row.unmatchedBucket) : '—' },
     {
       id: 'select',
       header: t('common.actions'),
@@ -607,8 +775,26 @@ function StatementsTab({ organizationId, skip }: { organizationId?: string; skip
                   <span dir="ltr">{detail.data.periodStart} – {detail.data.periodEnd}</span>
                 </p>
               ) : null}
+              {detail.data?.unmatched ? (
+                <p className="text-muted text-sm">
+                  {t('banking.unmatched.deposits')}: {detail.data.unmatched.deposits} ·{' '}
+                  {t('banking.unmatched.withdrawals')}: {detail.data.unmatched.withdrawals} ·{' '}
+                  {t('banking.unmatched.duplicates')}: {detail.data.unmatched.duplicates} ·{' '}
+                  {t('banking.unmatched.bankCharges')}: {detail.data.unmatched.bankCharges} ·{' '}
+                  {t('banking.unmatched.timing')}: {detail.data.unmatched.timingDifferences}
+                </p>
+              ) : null}
+              <p className="text-muted text-sm">{t('banking.hints.noForceRecon')}</p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={!can(PERMISSIONS.bankingReconcile) || autoMatchState.isLoading}
+                onClick={() => void autoMatch(selectedId).unwrap().then(() => setSuccess(t('banking.result.autoMatched'))).catch((reason) => setError(normalizeApiError(reason).message))}
+              >
+                {t('banking.actions.autoMatch')}
+              </Button>
               <Button
                 type="button"
                 variant="secondary"
@@ -644,8 +830,12 @@ function StatementsTab({ organizationId, skip }: { organizationId?: string; skip
                 onChange={(event) => setTargetType(event.target.value)}
                 options={[
                   { value: 'PAYMENT', label: t('banking.targetTypes.payment') },
+                  { value: 'AP_PAYMENT', label: t('banking.targetTypes.apPayment') },
+                  { value: 'PAYROLL', label: t('banking.targetTypes.payroll') },
+                  { value: 'REFUND', label: t('banking.targetTypes.refund') },
                   { value: 'TRANSFER', label: t('banking.targetTypes.transfer') },
                   { value: 'CHEQUE', label: t('banking.targetTypes.cheque') },
+                  { value: 'CHARGE', label: t('banking.targetTypes.charge') },
                   { value: 'MANUAL', label: t('banking.targetTypes.manual') },
                 ]}
               />
@@ -668,6 +858,30 @@ function StatementsTab({ organizationId, skip }: { organizationId?: string; skip
                 </Button>
                 <Button type="button" variant="ghost" onClick={() => setSelectedLineId('')}>
                   {t('banking.actions.cancel')}
+                </Button>
+              </div>
+              <Input
+                label={t('banking.fields.ignoreReason')}
+                value={ignoreReason}
+                onChange={(event) => setIgnoreReason(event.target.value)}
+              />
+              <div className="flex items-end">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={ignoreState.isLoading || !ignoreReason.trim()}
+                  onClick={() => {
+                    void ignoreLine({ id: selectedId, lineId: selectedLineId, reason: ignoreReason.trim() })
+                      .unwrap()
+                      .then(() => {
+                        setSelectedLineId('')
+                        setIgnoreReason('')
+                        setSuccess(t('banking.result.lineIgnored'))
+                      })
+                      .catch((reason) => setError(normalizeApiError(reason).message))
+                  }}
+                >
+                  {t('banking.actions.ignore')}
                 </Button>
               </div>
             </div>

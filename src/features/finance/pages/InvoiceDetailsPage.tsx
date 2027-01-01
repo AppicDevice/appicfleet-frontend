@@ -26,6 +26,31 @@ import { useGenerateEInvoiceMutation } from '@/features/tax/api/taxApi'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
 import { normalizeApiError } from '@/lib/api/apiError'
+import type { InvoiceDetail } from '@/features/finance/schemas/finance.schema'
+
+function moneyAmount(value?: string | null): number {
+  if (value == null || value === '') return Number.NaN
+  return Number(String(value).replace(/,/g, '').trim())
+}
+
+function invoiceRemainingBalance(invoice: InvoiceDetail): number {
+  const outstanding = moneyAmount(invoice.outstandingAmount)
+  if (Number.isFinite(outstanding)) return outstanding
+  const total = moneyAmount(invoice.totalAmount)
+  const paid = moneyAmount(invoice.paidAmount)
+  const credited = moneyAmount(invoice.creditedAmount)
+  return (
+    (Number.isFinite(total) ? total : 0) -
+    (Number.isFinite(paid) ? paid : 0) -
+    (Number.isFinite(credited) ? credited : 0)
+  )
+}
+
+function canPayInvoice(invoice: InvoiceDetail): boolean {
+  if (invoice.status.toLowerCase() === 'voided') return false
+  if ((invoice.paymentStatus ?? '').toLowerCase() === 'paid') return false
+  return invoiceRemainingBalance(invoice) > 0
+}
 
 export function InvoiceDetailsPage() {
   const { t, locale, tm } = useTranslation()
@@ -48,9 +73,13 @@ export function InvoiceDetailsPage() {
   const [generateError, setGenerateError] = useState('')
   const [pdfError, setPdfError] = useState<string>()
   const [openingHistoryId, setOpeningHistoryId] = useState<string>()
+  const [paying, setPaying] = useState(false)
   useDocumentTitle(query.data?.documentNumber ?? t('finance.invoices.title'))
 
   const canPost = can(PERMISSIONS.invoicePost) || hasAnyRole(roles, financeDirectoryRoles)
+  const canApprove = can(PERMISSIONS.invoiceEdit) || hasAnyRole(roles, financeDirectoryRoles)
+  const canVoid = can(PERMISSIONS.invoiceVoid) || hasAnyRole(roles, financeDirectoryRoles)
+  const canPay = can(PERMISSIONS.paymentCreate) || hasAnyRole(roles, financeDirectoryRoles)
   const canGenerateEInvoice =
     can(PERMISSIONS.einvoiceGenerate) || hasAnyRole(roles, taxDirectoryRoles) || hasAnyRole(roles, financeDirectoryRoles)
   const branches = useBranchOptions({ organizationId: query.data?.organizationId })
@@ -116,14 +145,52 @@ export function InvoiceDetailsPage() {
                     {t('finance.pdfHistory.viewCurrent')}
                   </span>
                 </Button>
-                {invoice.status === 'draft' && canPost ? (
+                {canPay && canPayInvoice(invoice) ? (
+                  <Button
+                    type="button"
+                    loading={paying}
+                    disabled={paying}
+                    onClick={() => {
+                      setPaying(true)
+                      const params = new URLSearchParams({
+                        customerId: invoice.customerId,
+                        invoiceId: invoice.id,
+                      })
+                      navigate(`${appConfig.routes.payments}?${params.toString()}`)
+                    }}
+                  >
+                    {t('finance.actions.payNow')}
+                  </Button>
+                ) : null}
+                {invoice.status === 'draft' && canApprove ? (
+                  <Button
+                    disabled={posting.busy}
+                    onClick={() => void action({ id: invoice.id, action: 'approve' }).unwrap()}
+                  >
+                    {t('finance.actions.approve')}
+                  </Button>
+                ) : null}
+                {invoice.status === 'approved' && canPost ? (
                   <Button
                     disabled={posting.busy}
                     onClick={() =>
                       void posting.run(() => action({ id: invoice.id, action: 'post' }).unwrap())
                     }
                   >
-                    {t('finance.actions.post')}
+                    {t('finance.actions.issue')}
+                  </Button>
+                ) : null}
+                {canVoid && invoice.status !== 'voided' && Number(invoice.paidAmount) <= 0 ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      const reason = window.prompt(t('finance.actions.cancelReason'))
+                      if (!reason?.trim()) return
+                      void action({ id: invoice.id, action: 'void', body: { reason: reason.trim() } }).unwrap()
+                    }}
+                  >
+                    {t('finance.actions.cancel')}
                   </Button>
                 ) : null}
                 {invoice.status === 'posted' && canGenerateEInvoice ? (
@@ -149,7 +216,10 @@ export function InvoiceDetailsPage() {
           <div className="grid gap-4 md:grid-cols-3">
             <div>
               <p className="text-muted text-sm">{t('common.status')}</p>
-              <StatusBadge value={invoice.status} options={options.docStatusOptions} />
+              <StatusBadge
+                value={invoice.collectionStatus ?? invoice.status}
+                options={options.collectionStatusOptions}
+              />
             </div>
             <div>
               <p className="text-muted text-sm">{t('finance.fields.currency')}</p>

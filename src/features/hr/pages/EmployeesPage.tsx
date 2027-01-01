@@ -122,6 +122,8 @@ export function EmployeesPage() {
     admin: t('hr.employees.categories.admin'),
   }
   const statusLabels: Record<string, string> = {
+    probation: t('hr.employees.statuses.probation'),
+    confirmed: t('hr.employees.statuses.confirmed'),
     active: t('hr.employees.statuses.active'),
     on_leave: t('hr.employees.statuses.on_leave'),
     suspended: t('hr.employees.statuses.suspended'),

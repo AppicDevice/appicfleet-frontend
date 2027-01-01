@@ -60,15 +60,56 @@ export function VatReportsPage() {
         />
       </div>
       {legalEntityId ? (
-        <QueryState data={query.data} isLoading={query.isLoading} error={query.error} onRetry={query.refetch} isEmpty={(d) => d.rows.length === 0} emptyTitle={t('tax.reports.empty')}>
-          {(data) => (
-            <div className="space-y-3">
-              <div className="border-line bg-surface min-w-0 overflow-x-auto rounded-lg border">
-                <DataTable columns={columns} rows={data.rows as unknown as Row[]} rowKey={(row, i) => `${row.taxCode}-${row.sourceType}-${i}`} />
+        <QueryState data={query.data} isLoading={query.isLoading} error={query.error} onRetry={query.refetch} isEmpty={(d) => d.rows.length === 0 && !(d.salesRegister?.length || d.purchaseRegister?.length)} emptyTitle={t('tax.reports.empty')}>
+          {(data) => {
+            type RegisterRow = { documentNumber?: string; sourceType: string; taxCode: string; taxableAmount: string; taxAmount: string; grossAmount: string }
+            const registerColumns: DataTableColumn<RegisterRow>[] = [
+              { id: 'doc', header: t('tax.fields.documentNumber'), cell: (row) => <span dir="ltr">{row.documentNumber ?? '—'}</span> },
+              { id: 'source', header: t('tax.fields.source'), cell: (row) => row.sourceType },
+              { id: 'code', header: t('tax.fields.taxCode'), cell: (row) => <span dir="ltr">{row.taxCode}</span> },
+              { id: 'taxable', header: t('tax.fields.taxable'), cell: (row) => <span dir="ltr">{row.taxableAmount}</span> },
+              { id: 'vat', header: t('tax.fields.vat'), cell: (row) => <span dir="ltr">{row.taxAmount}</span> },
+              { id: 'gross', header: t('tax.fields.gross'), cell: (row) => <span dir="ltr">{row.grossAmount}</span> },
+            ]
+            return (
+              <div className="space-y-4">
+                <div className="grid gap-3 md:grid-cols-3">
+                  <div>
+                    <p className="text-muted text-sm">{t('tax.reports.outputVat')}</p>
+                    <p dir="ltr">{data.outputVat ?? '0.00'}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted text-sm">{t('tax.reports.inputVat')}</p>
+                    <p dir="ltr">{data.inputVat ?? '0.00'}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted text-sm">{t('tax.reports.netVat')}</p>
+                    <p dir="ltr">
+                      {data.netVat ?? '0.00'}{' '}
+                      {data.netVatPosition === 'recoverable' ? t('tax.reports.recoverable') : t('tax.reports.payable')}
+                    </p>
+                  </div>
+                </div>
+                <h2 className="text-lg font-semibold">{t('tax.reports.periodSummary')}</h2>
+                <div className="border-line bg-surface min-w-0 overflow-x-auto rounded-lg border">
+                  <DataTable columns={columns} rows={data.rows as unknown as Row[]} rowKey={(row, i) => `${row.taxCode}-${row.sourceType}-${i}`} />
+                </div>
+                <h2 className="text-lg font-semibold">{t('tax.reports.salesRegister')}</h2>
+                <div className="border-line bg-surface min-w-0 overflow-x-auto rounded-lg border">
+                  <DataTable columns={registerColumns} rows={(data.salesRegister ?? []) as RegisterRow[]} rowKey={(row, i) => `sale-${row.documentNumber ?? i}-${i}`} />
+                </div>
+                <h2 className="text-lg font-semibold">{t('tax.reports.purchaseRegister')}</h2>
+                <div className="border-line bg-surface min-w-0 overflow-x-auto rounded-lg border">
+                  <DataTable columns={registerColumns} rows={(data.purchaseRegister ?? []) as RegisterRow[]} rowKey={(row, i) => `purchase-${row.documentNumber ?? i}-${i}`} />
+                </div>
+                <h2 className="text-lg font-semibold">{t('tax.reports.adjustments')}</h2>
+                <div className="border-line bg-surface min-w-0 overflow-x-auto rounded-lg border">
+                  <DataTable columns={registerColumns} rows={(data.adjustments ?? []) as RegisterRow[]} rowKey={(row, i) => `adj-${row.documentNumber ?? i}-${i}`} />
+                </div>
+                {data.note ? <p className="text-muted text-sm">{data.note}</p> : null}
               </div>
-              {data.note ? <p className="text-muted text-sm">{data.note}</p> : null}
-            </div>
-          )}
+            )
+          }}
         </QueryState>
       ) : (
         <p className="text-muted text-sm">{t('tax.reports.selectEntity')}</p>

@@ -48,6 +48,50 @@ export const accountingApi = baseApi.injectEndpoints({
       query: (query) => ({ url: `${API_ENDPOINTS.accounting}/overview`, params: query ?? {} }),
       transformResponse: (response: unknown) => parseResource(overviewSchema, response, 'accounting.loadError'),
     }),
+    getAccountingReconciliation: builder.query<
+      {
+        organizationId: string
+        legalEntityId: string
+        cashBankLedger: string
+        matchedCount: number
+        varianceCount: number
+        checks: Array<{
+          code: string
+          title: string
+          registerBalance: string
+          ledgerBalance: string
+          difference: string
+          status: string
+          details: string
+        }>
+      },
+      { legalEntityId: string; organizationId?: string }
+    >({
+      query: (query) => ({ url: `${API_ENDPOINTS.accounting}/reconciliation`, params: query }),
+      transformResponse: (response: unknown) =>
+        parseResource(
+          z.object({
+            organizationId: z.string(),
+            legalEntityId: z.string(),
+            cashBankLedger: z.string(),
+            matchedCount: z.number(),
+            varianceCount: z.number(),
+            checks: z.array(
+              z.object({
+                code: z.string(),
+                title: z.string(),
+                registerBalance: z.string(),
+                ledgerBalance: z.string(),
+                difference: z.string(),
+                status: z.string(),
+                details: z.string(),
+              }),
+            ),
+          }),
+          response,
+          'accounting.loadError',
+        ),
+    }),
     getAccountingArchitecture: builder.query<
       Paginated<AccountingLedger>,
       {
@@ -249,6 +293,14 @@ export const accountingApi = baseApi.injectEndpoints({
         parseListRecord(response, 'accounting.loadError') as Paginated<Record<string, unknown>>,
       providesTags: [journalsTag],
     }),
+    getRevenueConcepts: builder.query<Record<string, unknown>, { legalEntityId: string; organizationId?: string }>({
+      query: (query) => ({
+        url: `${API_ENDPOINTS.accounting}/accruals/concepts`,
+        params: query,
+      }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      providesTags: [{ type: 'GlAccounts' as const, id: 'ACCRUALS' }],
+    }),
     getAccrualSchedules: builder.query<Paginated<Record<string, unknown>>, ListQuery | void>({
       query: (query) => ({
         url: `${API_ENDPOINTS.accounting}/accruals`,
@@ -325,10 +377,28 @@ export const accountingApi = baseApi.injectEndpoints({
       transformResponse: (response: unknown) => unwrapEnvelope(response) as Paginated<Record<string, unknown>>,
       providesTags: [{ type: 'GlAccounts' as const, id: 'ASSETS' }],
     }),
+    getFixedAsset: builder.query<Record<string, unknown>, string>({
+      query: (id) => `${API_ENDPOINTS.accounting}/assets/${encodeURIComponent(id)}`,
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      providesTags: (_r, _e, id) => [{ type: 'GlAccounts' as const, id: `ASSET-${id}` }],
+    }),
     createFixedAsset: builder.mutation<Record<string, unknown>, Record<string, unknown>>({
       query: (body) => ({ url: `${API_ENDPOINTS.accounting}/assets`, method: 'POST', body }),
       transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
       invalidatesTags: [{ type: 'GlAccounts' as const, id: 'ASSETS' }],
+    }),
+    capitalizeFixedAsset: builder.mutation<Record<string, unknown>, { id: string; body?: Record<string, unknown> }>({
+      query: ({ id, body }) => ({
+        url: `${API_ENDPOINTS.accounting}/assets/${encodeURIComponent(id)}/capitalize`,
+        method: 'POST',
+        body: body ?? {},
+      }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      invalidatesTags: (_r, _e, arg) => [
+        { type: 'GlAccounts' as const, id: 'ASSETS' },
+        { type: 'GlAccounts' as const, id: `ASSET-${arg.id}` },
+        journalsTag,
+      ],
     }),
     previewDepreciation: builder.query<Record<string, unknown>, { id: string; asOf?: string }>({
       query: ({ id, asOf }) => ({
@@ -336,6 +406,7 @@ export const accountingApi = baseApi.injectEndpoints({
         params: asOf ? { asOf } : {},
       }),
       transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      providesTags: (_r, _e, arg) => [{ type: 'GlAccounts' as const, id: `ASSET-PREVIEW-${arg.id}` }],
     }),
     runDepreciation: builder.mutation<Record<string, unknown>, { id: string; body?: Record<string, unknown> }>({
       query: ({ id, body }) => ({
@@ -344,7 +415,68 @@ export const accountingApi = baseApi.injectEndpoints({
         body: body ?? {},
       }),
       transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
-      invalidatesTags: [{ type: 'GlAccounts' as const, id: 'ASSETS' }, journalsTag],
+      invalidatesTags: (_r, _e, arg) => [
+        { type: 'GlAccounts' as const, id: 'ASSETS' },
+        { type: 'GlAccounts' as const, id: `ASSET-${arg.id}` },
+        { type: 'GlAccounts' as const, id: `ASSET-PREVIEW-${arg.id}` },
+        journalsTag,
+      ],
+    }),
+    disposeFixedAsset: builder.mutation<Record<string, unknown>, { id: string; body?: Record<string, unknown> }>({
+      query: ({ id, body }) => ({
+        url: `${API_ENDPOINTS.accounting}/assets/${encodeURIComponent(id)}/dispose`,
+        method: 'POST',
+        body: body ?? {},
+      }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      invalidatesTags: (_r, _e, arg) => [
+        { type: 'GlAccounts' as const, id: 'ASSETS' },
+        { type: 'GlAccounts' as const, id: `ASSET-${arg.id}` },
+        journalsTag,
+      ],
+    }),
+    transferFixedAsset: builder.mutation<Record<string, unknown>, { id: string; body: Record<string, unknown> }>({
+      query: ({ id, body }) => ({
+        url: `${API_ENDPOINTS.accounting}/assets/${encodeURIComponent(id)}/transfer`,
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      invalidatesTags: (_r, _e, arg) => [
+        { type: 'GlAccounts' as const, id: 'ASSETS' },
+        { type: 'GlAccounts' as const, id: `ASSET-${arg.id}` },
+      ],
+    }),
+    revalueFixedAsset: builder.mutation<Record<string, unknown>, { id: string; body: Record<string, unknown> }>({
+      query: ({ id, body }) => ({
+        url: `${API_ENDPOINTS.accounting}/assets/${encodeURIComponent(id)}/revalue`,
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      invalidatesTags: (_r, _e, arg) => [
+        { type: 'GlAccounts' as const, id: 'ASSETS' },
+        { type: 'GlAccounts' as const, id: `ASSET-${arg.id}` },
+        journalsTag,
+      ],
+    }),
+    impairFixedAsset: builder.mutation<Record<string, unknown>, { id: string; body: Record<string, unknown> }>({
+      query: ({ id, body }) => ({
+        url: `${API_ENDPOINTS.accounting}/assets/${encodeURIComponent(id)}/impair`,
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      invalidatesTags: (_r, _e, arg) => [
+        { type: 'GlAccounts' as const, id: 'ASSETS' },
+        { type: 'GlAccounts' as const, id: `ASSET-${arg.id}` },
+        journalsTag,
+      ],
+    }),
+    getFinanceAgreement: builder.query<Record<string, unknown>, string>({
+      query: (id) => `${API_ENDPOINTS.accounting}/financing/agreements/${encodeURIComponent(id)}`,
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      providesTags: (_r, _e, id) => [{ type: 'GlAccounts' as const, id: `FINANCING-${id}` }],
     }),
     getFinanceAgreements: builder.query<Paginated<Record<string, unknown>>, ListQuery | void>({
       query: (query) => ({
@@ -353,6 +485,18 @@ export const accountingApi = baseApi.injectEndpoints({
       }),
       transformResponse: (response: unknown) => unwrapEnvelope(response) as Paginated<Record<string, unknown>>,
       providesTags: [{ type: 'GlAccounts' as const, id: 'FINANCING' }],
+    }),
+    activateFinanceAgreement: builder.mutation<Record<string, unknown>, string>({
+      query: (id) => ({
+        url: `${API_ENDPOINTS.accounting}/financing/agreements/${encodeURIComponent(id)}/activate`,
+        method: 'POST',
+      }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      invalidatesTags: (_r, _e, id) => [
+        { type: 'GlAccounts' as const, id: 'FINANCING' },
+        { type: 'GlAccounts' as const, id: `FINANCING-${id}` },
+        journalsTag,
+      ],
     }),
     createFinanceAgreement: builder.mutation<Record<string, unknown>, Record<string, unknown>>({
       query: (body) => ({
@@ -365,11 +509,11 @@ export const accountingApi = baseApi.injectEndpoints({
     }),
     previewFinancePayment: builder.query<
       Record<string, unknown>,
-      { id: string; paymentAmount: string }
+      { id: string; paymentAmount: string; paymentDate?: string; kind?: string }
     >({
-      query: ({ id, paymentAmount }) => ({
+      query: ({ id, paymentAmount, paymentDate, kind }) => ({
         url: `${API_ENDPOINTS.accounting}/financing/agreements/${encodeURIComponent(id)}/payments/preview`,
-        params: { paymentAmount },
+        params: { paymentAmount, ...(paymentDate ? { paymentDate } : {}), ...(kind ? { kind } : {}) },
       }),
       transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
     }),
@@ -383,7 +527,11 @@ export const accountingApi = baseApi.injectEndpoints({
         body,
       }),
       transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
-      invalidatesTags: [{ type: 'GlAccounts' as const, id: 'FINANCING' }, journalsTag],
+      invalidatesTags: (_r, _e, arg) => [
+        { type: 'GlAccounts' as const, id: 'FINANCING' },
+        { type: 'GlAccounts' as const, id: `FINANCING-${arg.id}` },
+        journalsTag,
+      ],
     }),
     getInvestorInterests: builder.query<Paginated<Record<string, unknown>>, ListQuery | void>({
       query: (query) => ({
@@ -458,6 +606,7 @@ export const accountingApi = baseApi.injectEndpoints({
 
 export const {
   useGetAccountingOverviewQuery,
+  useGetAccountingReconciliationQuery,
   useGetAccountingArchitectureQuery,
   useRunAccountingArchitectureActionMutation,
   useGetAccountsQuery,
@@ -479,6 +628,7 @@ export const {
   useGetTrialBalanceQuery,
   useGetLedgerQuery,
   useGetJournalApprovalsQuery,
+  useGetRevenueConceptsQuery,
   useGetAccrualSchedulesQuery,
   useGetAccrualScheduleQuery,
   useCreateAccrualScheduleMutation,
@@ -489,11 +639,19 @@ export const {
   useStartCloseRunMutation,
   useCloseRunActionMutation,
   useGetFixedAssetsQuery,
+  useGetFixedAssetQuery,
   useCreateFixedAssetMutation,
+  useCapitalizeFixedAssetMutation,
   useLazyPreviewDepreciationQuery,
   useRunDepreciationMutation,
+  useDisposeFixedAssetMutation,
+  useTransferFixedAssetMutation,
+  useRevalueFixedAssetMutation,
+  useImpairFixedAssetMutation,
   useGetFinanceAgreementsQuery,
+  useGetFinanceAgreementQuery,
   useCreateFinanceAgreementMutation,
+  useActivateFinanceAgreementMutation,
   useLazyPreviewFinancePaymentQuery,
   useRecordFinancePaymentMutation,
   useGetInvestorInterestsQuery,

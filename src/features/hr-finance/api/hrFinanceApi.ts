@@ -97,7 +97,12 @@ export const hrFinanceApi = baseApi.injectEndpoints({
     }),
     getSettlementPreview: builder.query<
       Record<string, unknown>,
-      { employeeId: string; payrollAlreadySettled?: boolean; organizationId?: string }
+      {
+        employeeId: string
+        payrollAlreadySettled?: boolean
+        organizationId?: string
+        lastWorkingDate?: string
+      }
     >({
       query: (query) => ({
         url: `${base}/settlements/preview`,

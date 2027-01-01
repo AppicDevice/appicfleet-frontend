@@ -1530,6 +1530,11 @@ export const routeBreadcrumbs: Record<string, MessageKey[]> = {
     'navigation.accounting',
     'navigation.accountingSettings',
   ],
+  '/accounting/reconciliation': [
+    'navigation.financeAndAccounting',
+    'navigation.accounting',
+    'navigation.accountingReconciliation',
+  ],
   '/tax': ['navigation.compliance', 'navigation.taxOverview'],
   '/tax/codes': ['navigation.compliance', 'navigation.taxCodes'],
   '/tax/transactions': ['navigation.compliance', 'navigation.taxTransactions'],

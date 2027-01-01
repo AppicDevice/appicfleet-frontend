@@ -537,6 +537,9 @@ export function SalesReportPage() {
     totalWithoutVat?: string
     currency?: string | null
     contractCount?: number
+    salesInvoiced?: string
+    revenueRecognized?: string
+    cashCollected?: string
   }
   const trend = Array.isArray(query.data?.trend)
     ? (query.data?.trend as Array<{ period: string; amount: string }>).map((row) => ({
@@ -817,6 +820,12 @@ export function SalesReportPage() {
             label={t('reports.sales.contractCount')}
             value={String(summary?.contractCount ?? 0)}
           />
+          <KpiCard label={t('reports.summary.salesInvoiced')} value={`${summary?.salesInvoiced ?? '0.00'} ${currency}`} />
+          <KpiCard
+            label={t('reports.summary.revenueRecognized')}
+            value={`${summary?.revenueRecognized ?? '0.00'} ${currency}`}
+          />
+          <KpiCard label={t('reports.summary.cashCollected')} value={`${summary?.cashCollected ?? '0.00'} ${currency}`} />
         </section>
         <ReportTableBlock
           data={query.data}
@@ -846,7 +855,15 @@ export function PaymentReportPage() {
       showStatus
       useQuery={useGetPaymentReportQuery}
       columns={(t) => [
-        { id: 'number', header: t('reports.columns.number' as never), cell: (row) => cell(row.paymentNumber) },
+        {
+          id: 'number',
+          header: t('reports.columns.number' as never),
+          cell: (row) => (
+            <Link className="text-brand text-sm font-medium" to={`${appConfig.routes.payments}/${String(row.id)}`}>
+              {cell(row.paymentNumber)}
+            </Link>
+          ),
+        },
         { id: 'customer', header: t('reports.columns.customer' as never), cell: (row) => cell(row.customerName) },
         {
           id: 'amount',
@@ -864,6 +881,21 @@ export function PaymentReportPage() {
           header: t('reports.columns.date' as never),
           cell: (row) => <span dir="ltr">{formatDateTime(String(row.paymentDate ?? ''))}</span>,
         },
+        {
+          id: 'journal',
+          header: t('reports.columns.journal' as never),
+          cell: (row) =>
+            row.journalId ? (
+              <Link
+                className="text-brand text-sm font-medium"
+                to={`${appConfig.routes.accountingJournals}/${String(row.journalId)}`}
+              >
+                {cell(row.journalId)}
+              </Link>
+            ) : (
+              '—'
+            ),
+        },
       ]}
     />
   )
@@ -879,7 +911,15 @@ export function ReceivablesReportPage() {
     : []
   const summary = query.data?.summary as { amount?: string; currency?: string | null; count?: number }
   const columns: DataTableColumn<Record<string, unknown>>[] = [
-    { id: 'customer', header: t('reports.columns.customer'), cell: (row) => cell(row.customerName) },
+    {
+      id: 'customer',
+      header: t('reports.columns.customer'),
+      cell: (row) => (
+        <Link className="text-brand text-sm font-medium" to={`${appConfig.routes.customers}/${String(row.customerId)}`}>
+          {cell(row.customerName)}
+        </Link>
+      ),
+    },
     {
       id: 'outstanding',
       header: t('reports.columns.outstanding'),
@@ -936,6 +976,43 @@ export function ReceivablesReportPage() {
               <div className="border-line bg-surface min-w-0 overflow-x-auto rounded-lg border">
                 <DataTable columns={columns} rows={customers} rowKey={(row) => String(row.customerId)} />
               </div>
+              <div className="border-line bg-surface min-w-0 overflow-x-auto rounded-lg border">
+                <DataTable
+                  columns={[
+                    {
+                      id: 'invoice',
+                      header: t('reports.columns.number'),
+                      cell: (row) => (
+                        <Link
+                          className="text-brand text-sm font-medium"
+                          to={`${appConfig.routes.invoices}/${String(row.invoiceId)}`}
+                        >
+                          {cell(row.documentNumber)}
+                        </Link>
+                      ),
+                    },
+                    { id: 'customer', header: t('reports.columns.customer'), cell: (row) => cell(row.customerName) },
+                    { id: 'outstanding', header: t('reports.columns.outstanding'), cell: (row) => cell(row.outstandingAmount) },
+                    {
+                      id: 'journal',
+                      header: t('reports.columns.journal'),
+                      cell: (row) =>
+                        row.journalId ? (
+                          <Link
+                            className="text-brand text-sm font-medium"
+                            to={`${appConfig.routes.accountingJournals}/${String(row.journalId)}`}
+                          >
+                            {cell(row.journalId)}
+                          </Link>
+                        ) : (
+                          '—'
+                        ),
+                    },
+                  ]}
+                  rows={Array.isArray(query.data?.aging) ? (query.data?.aging as Array<Record<string, unknown>>) : []}
+                  rowKey={(row) => String(row.invoiceId)}
+                />
+              </div>
             </div>
           )}
         </QueryState>
@@ -954,7 +1031,15 @@ export function ExpenseReportPage() {
       showStatus
       useQuery={useGetExpenseReportQuery}
       columns={(t) => [
-        { id: 'number', header: t('reports.columns.number' as never), cell: (row) => cell(row.expenseNumber) },
+        {
+          id: 'number',
+          header: t('reports.columns.number' as never),
+          cell: (row) => (
+            <Link className="text-brand text-sm font-medium" to={`${appConfig.routes.expenses}/${String(row.id)}`}>
+              {cell(row.expenseNumber)}
+            </Link>
+          ),
+        },
         { id: 'vendor', header: t('reports.columns.vendor' as never), cell: (row) => cell(row.vendorName) },
         { id: 'category', header: t('reports.columns.category' as never), cell: (row) => cell(row.category) },
         {
@@ -972,6 +1057,21 @@ export function ExpenseReportPage() {
           cell: (row) => <span dir="ltr">{formatDateTime(String(row.expenseDate ?? ''))}</span>,
         },
         { id: 'status', header: t('common.status' as never), cell: (row) => cell(row.status) },
+        {
+          id: 'journal',
+          header: t('reports.columns.journal' as never),
+          cell: (row) =>
+            row.journalId ? (
+              <Link
+                className="text-brand text-sm font-medium"
+                to={`${appConfig.routes.accountingJournals}/${String(row.journalId)}`}
+              >
+                {cell(row.journalId)}
+              </Link>
+            ) : (
+              '—'
+            ),
+        },
       ]}
     />
   )
@@ -989,7 +1089,11 @@ export function MaintenanceReportPage() {
         {
           id: 'number',
           header: t('reports.columns.number' as never),
-          cell: (row) => cell(row.workOrderNumber),
+          cell: (row) => (
+            <Link className="text-brand text-sm font-medium" to={`${appConfig.routes.service}/${String(row.id)}`}>
+              {cell(row.workOrderNumber)}
+            </Link>
+          ),
         },
         { id: 'vehicle', header: t('reports.columns.vehicle' as never), cell: (row) => cell(row.vehiclePlate) },
         { id: 'vendor', header: t('reports.columns.vendor' as never), cell: (row) => cell(row.vendorName) },
@@ -1024,7 +1128,18 @@ export function FinesReportPage() {
       useQuery={useGetFinesReportQuery}
       columns={(t) => [
         { id: 'kind', header: t('reports.columns.type' as never), cell: (row) => cell(row.kind) },
-        { id: 'number', header: t('reports.columns.number' as never), cell: (row) => cell(row.number) },
+        {
+          id: 'number',
+          header: t('reports.columns.number' as never),
+          cell: (row) => (
+            <Link
+              className="text-brand text-sm font-medium"
+              to={`${String(row.kind) === 'toll' ? appConfig.routes.tolls : appConfig.routes.fines}/${String(row.id)}`}
+            >
+              {cell(row.number)}
+            </Link>
+          ),
+        },
         { id: 'vehicle', header: t('reports.columns.vehicle' as never), cell: (row) => cell(row.vehiclePlate) },
         {
           id: 'event',
@@ -1091,6 +1206,24 @@ export function AccountingReportsPage() {
         </Link>
         <Link className="border-line bg-surface rounded-lg border p-4" to={appConfig.routes.accountingLedger}>
           {t('navigation.generalLedger')}
+        </Link>
+        <Link className="border-line bg-surface rounded-lg border p-4" to={appConfig.routes.reportsProfitAndLoss}>
+          {t('reports.statements.profitAndLoss')}
+        </Link>
+        <Link className="border-line bg-surface rounded-lg border p-4" to={appConfig.routes.reportsBalanceSheet}>
+          {t('reports.statements.balanceSheet')}
+        </Link>
+        <Link className="border-line bg-surface rounded-lg border p-4" to={appConfig.routes.reportsCashFlow}>
+          {t('reports.statements.cashFlow')}
+        </Link>
+        <Link className="border-line bg-surface rounded-lg border p-4" to={appConfig.routes.reportsJournalRegister}>
+          {t('reports.journalRegister.title')}
+        </Link>
+        <Link className="border-line bg-surface rounded-lg border p-4" to={appConfig.routes.reportsPayables}>
+          {t('reports.payables.title')}
+        </Link>
+        <Link className="border-line bg-surface rounded-lg border p-4" to={appConfig.routes.reportsBankReconciliation}>
+          {t('reports.bankRecon.title')}
         </Link>
         <Link className="border-line bg-surface rounded-lg border p-4" to={appConfig.routes.accounting}>
           {t('navigation.accountingOverview')}

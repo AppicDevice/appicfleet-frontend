@@ -63,6 +63,7 @@ function exportCsv(rows: readonly Expense[], filename: string) {
     'Amount',
     'VAT',
     'Total',
+    'Status',
     'Payment',
     'Date',
   ]
@@ -76,6 +77,7 @@ function exportCsv(rows: readonly Expense[], filename: string) {
       row.amount,
       row.taxAmount,
       row.totalAmount,
+      row.status ?? '',
       row.paymentStatus ?? '',
       row.expenseDate.slice(0, 10),
     ]
@@ -190,7 +192,10 @@ export function ExpensesPage() {
     [query.data?.items],
   )
   const pendingCount = useMemo(
-    () => (query.data?.items ?? []).filter((item) => item.paymentStatus === 'pending').length,
+    () =>
+      (query.data?.items ?? []).filter(
+        (item) => item.paymentStatus === 'unpaid' || item.paymentStatus === 'pending' || item.paymentStatus === 'partial',
+      ).length,
     [query.data?.items],
   )
 
@@ -265,6 +270,17 @@ export function ExpensesPage() {
           {row.currency} {row.totalAmount}
         </span>
       ),
+    },
+    {
+      id: 'status',
+      header: t('common.status'),
+      className: 'whitespace-nowrap',
+      cell: (row) =>
+        row.status ? (
+          <StatusBadge value={row.status} options={options.expenseStatusOptions} />
+        ) : (
+          t('common.notSetDash')
+        ),
     },
     {
       id: 'payment',
@@ -502,7 +518,7 @@ export function ExpensesPage() {
                 <EyeIcon className="text-muted size-4 shrink-0" />
                 {t('procurement.actions.view')}
               </Link>
-              {canUpdate ? (
+              {canUpdate && (menuRow.status === 'draft' || menuRow.status === 'rejected' || !menuRow.status) ? (
                 <button
                   type="button"
                   className="text-ink hover:bg-control flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-start text-sm"

@@ -16,8 +16,10 @@ export function useVehicleOptions() {
     { value: 'rented', label: t('vehicles.status.rented'), tone: 'brand' },
     { value: 'maintenance', label: t('vehicles.status.maintenance'), tone: 'warning' },
     { value: 'inspection', label: t('vehicles.status.inspection'), tone: 'warning' },
+    { value: 'accident', label: t('vehicles.status.accident'), tone: 'danger' },
     { value: 'out_of_service', label: t('vehicles.status.out_of_service'), tone: 'danger' },
     { value: 'inactive', label: t('vehicles.status.inactive'), tone: 'neutral' },
+    { value: 'sold', label: t('vehicles.status.sold'), tone: 'neutral' },
   ]
 
   /** Full set for filters / badges (legacy investor & borrowed still display). */

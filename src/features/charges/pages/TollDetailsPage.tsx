@@ -19,6 +19,10 @@ import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
 import { formatInZone } from '@/features/bookings/utils/zonedTime'
 import { operationalTimeZone } from '@/features/bookings/utils/operationalTime'
 
+const REVIEW_STATUSES = ['recorded', 'imported', 'pending_review']
+const DISPUTE_STATUSES = ['assigned', 'approved', 'recovery_pending', 'charged', 'invoiced', 'partially_recovered']
+const CANCEL_STATUSES = ['recorded', 'imported', 'pending_review', 'assigned', 'approved', 'recovery_pending', 'charged', 'disputed']
+
 export function TollDetailsPage() {
   const { t, locale } = useTranslation()
   const { tollId = '' } = useParams()
@@ -31,6 +35,8 @@ export function TollDetailsPage() {
   const [reviewOpen, setReviewOpen] = useState(false)
   const [contractId, setContractId] = useState('')
   const [customerId, setCustomerId] = useState('')
+  const [disputeReason, setDisputeReason] = useState('')
+  const [cancelReason, setCancelReason] = useState('')
   useDocumentTitle(query.data?.documentNumber ?? t('charges.tolls.title'))
   const roleOk = hasAnyRole(roles, chargesDirectoryRoles)
 
@@ -47,7 +53,7 @@ export function TollDetailsPage() {
             }}
             action={
               <div className="flex flex-wrap gap-2">
-                {['imported', 'pending_review'].includes(toll.status) &&
+                {REVIEW_STATUSES.includes(toll.status) &&
                 (can(PERMISSIONS.tollReview) || roleOk) ? (
                   <Button disabled={actionState.isLoading} onClick={() => setReviewOpen(true)}>
                     {t('charges.actions.review')}
@@ -56,8 +62,29 @@ export function TollDetailsPage() {
                 {toll.status === 'assigned' && (can(PERMISSIONS.tollApprove) || roleOk) ? (
                   <Button disabled={actionState.isLoading} onClick={() => void action({ id: toll.id, action: 'approve' })}>{t('charges.actions.approve')}</Button>
                 ) : null}
-                {toll.status === 'approved' && (can(PERMISSIONS.tollRecover) || roleOk) ? (
+                {['approved', 'recovery_pending'].includes(toll.status) && (can(PERMISSIONS.tollRecover) || roleOk) ? (
                   <Button disabled={actionState.isLoading} onClick={() => void action({ id: toll.id, action: 'recover', body: { policy: 'exact' } })}>{t('charges.actions.recover')}</Button>
+                ) : null}
+                {['charged', 'recovery_pending'].includes(toll.status) && (can(PERMISSIONS.tollRecover) || roleOk) ? (
+                  <Button disabled={actionState.isLoading} onClick={() => void action({ id: toll.id, action: 'invoice' })}>{t('charges.actions.invoice')}</Button>
+                ) : null}
+                {DISPUTE_STATUSES.includes(toll.status) && (can(PERMISSIONS.tollReview) || roleOk) ? (
+                  <Button
+                    variant="ghost"
+                    disabled={actionState.isLoading || !disputeReason}
+                    onClick={() => void action({ id: toll.id, action: 'dispute', body: { reason: disputeReason } })}
+                  >
+                    {t('charges.actions.dispute')}
+                  </Button>
+                ) : null}
+                {CANCEL_STATUSES.includes(toll.status) && (can(PERMISSIONS.tollEdit) || roleOk) ? (
+                  <Button
+                    variant="ghost"
+                    disabled={actionState.isLoading || !cancelReason}
+                    onClick={() => void action({ id: toll.id, action: 'cancel', body: { reason: cancelReason } })}
+                  >
+                    {t('charges.actions.cancel')}
+                  </Button>
                 ) : null}
               </div>
             }
@@ -65,6 +92,9 @@ export function TollDetailsPage() {
           <div className="grid gap-4 md:grid-cols-3">
             <div><p className="text-muted text-sm">{t('common.status')}</p><StatusBadge value={toll.status} options={options.tollStatusOptions} /></div>
             <div><p className="text-muted text-sm">{t('charges.fields.amount')}</p><p dir="ltr">{toll.currency} {toll.amount}</p></div>
+            <div><p className="text-muted text-sm">{t('charges.fields.collectedAmount')}</p><p dir="ltr">{toll.collectedAmount ? `${toll.currency} ${toll.collectedAmount}` : '—'}</p></div>
+            <div><p className="text-muted text-sm">{t('charges.fields.outstandingAmount')}</p><p dir="ltr">{toll.outstandingAmount ? `${toll.currency} ${toll.outstandingAmount}` : '—'}</p></div>
+            <div><p className="text-muted text-sm">{t('charges.fields.invoiceId')}</p><p dir="ltr">{toll.invoiceId ?? '—'}</p></div>
             <div><p className="text-muted text-sm">{t('charges.fields.provider')}</p><p>{toll.provider}</p></div>
             <div><p className="text-muted text-sm">{t('charges.fields.vehicle')}</p><p dir="ltr">{toll.vehiclePlate ?? '—'}</p></div>
             <div><p className="text-muted text-sm">{t('charges.fields.customer')}</p><p>{toll.customerName ?? '—'}</p></div>
@@ -73,6 +103,10 @@ export function TollDetailsPage() {
             <div><p className="text-muted text-sm">{t('charges.fields.gate')}</p><p>{toll.gate ?? '—'}</p></div>
             <div><p className="text-muted text-sm">{t('charges.fields.assignmentResolution')}</p><p>{toll.assignmentResolution}</p></div>
           </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            <Input label={t('charges.fields.disputeReason')} value={disputeReason} onChange={(e) => setDisputeReason(e.target.value)} />
+            <Input label={t('charges.fields.cancelReason')} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} />
+          </div>
           <section className="space-y-2">
             <h2 className="text-lg font-semibold">{t('charges.sections.timeline')}</h2>
             <ul className="space-y-2">
@@ -80,6 +114,18 @@ export function TollDetailsPage() {
                 <li key={event.id} className="border-border border-b py-2 text-sm">
                   <StatusBadge value={event.toStatus} options={options.tollStatusOptions} />
                   <span className="text-muted ms-2" dir="ltr">{event.createdAt}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section className="space-y-2">
+            <h2 className="text-lg font-semibold">{t('charges.sections.disputes')}</h2>
+            <ul className="space-y-2">
+              {(toll.disputes ?? []).length === 0 ? <li className="text-muted text-sm">{t('charges.disputes.empty')}</li> : null}
+              {(toll.disputes ?? []).map((dispute) => (
+                <li key={dispute.id} className="border-border border-b py-2 text-sm">
+                  <span>{dispute.reason}</span>
+                  <span className="text-muted ms-2">{dispute.status}</span>
                 </li>
               ))}
             </ul>

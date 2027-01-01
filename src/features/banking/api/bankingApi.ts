@@ -4,14 +4,17 @@ import {
   bankChequeSchema,
   bankStatementDetailSchema,
   bankStatementSchema,
+  bankTransactionSchema,
   bankTransferSchema,
   type BankAccount,
   type BankCheque,
   type BankStatement,
   type BankStatementDetail,
+  type BankTransaction,
   type BankTransfer,
   type BankingListQuery,
   type CreateBankAccountBody,
+  type CreateBankChargeBody,
   type CreateBankChequeBody,
   type CreateBankTransferBody,
   type ImportBankStatementBody,
@@ -25,6 +28,7 @@ const accountListTag = { type: 'BankAccounts' as const, id: 'LIST' }
 const statementListTag = { type: 'BankStatements' as const, id: 'LIST' }
 const transferListTag = { type: 'BankTransfers' as const, id: 'LIST' }
 const chequeListTag = { type: 'BankCheques' as const, id: 'LIST' }
+const transactionListTag = { type: 'BankAccounts' as const, id: 'TXN' }
 
 export const bankingApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
@@ -71,6 +75,16 @@ export const bankingApi = baseApi.injectEndpoints({
         parseResource(bankStatementDetailSchema, response, 'banking.loadError'),
       providesTags: (_result, _error, id) => [{ type: 'BankStatement', id }],
     }),
+    getBankTransactions: builder.query<Paginated<BankTransaction>, BankingListQuery & { bankAccountId: string }>({
+      query: (query) => ({ url: `${API_ENDPOINTS.banking}/transactions`, params: buildListParams(query) }),
+      transformResponse: (response: unknown) =>
+        parsePage(bankTransactionSchema, response, 'banking.loadError'),
+      providesTags: [transactionListTag],
+    }),
+    createBankCharge: builder.mutation<{ id: string }, CreateBankChargeBody>({
+      query: (body) => ({ url: `${API_ENDPOINTS.banking}/charges`, method: 'POST', body }),
+      invalidatesTags: [accountListTag, transactionListTag],
+    }),
     importBankStatement: builder.mutation<BankStatementDetail, ImportBankStatementBody>({
       query: (body) => ({ url: `${API_ENDPOINTS.banking}/statements`, method: 'POST', body }),
       transformResponse: (response: unknown) =>
@@ -92,6 +106,25 @@ export const bankingApi = baseApi.injectEndpoints({
         { type: 'BankStatement', id },
         statementListTag,
       ],
+    }),
+    autoMatchBankStatement: builder.mutation<BankStatementDetail, string>({
+      query: (id) => ({
+        url: `${API_ENDPOINTS.banking}/statements/${encodeURIComponent(id)}/auto-match`,
+        method: 'POST',
+      }),
+      transformResponse: (response: unknown) =>
+        parseResource(bankStatementDetailSchema, response, 'banking.loadError'),
+      invalidatesTags: (_result, _error, id) => [{ type: 'BankStatement', id }, statementListTag],
+    }),
+    ignoreStatementLine: builder.mutation<BankStatementDetail, { id: string; lineId: string; reason: string }>({
+      query: ({ id, ...body }) => ({
+        url: `${API_ENDPOINTS.banking}/statements/${encodeURIComponent(id)}/ignore`,
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (response: unknown) =>
+        parseResource(bankStatementDetailSchema, response, 'banking.loadError'),
+      invalidatesTags: (_result, _error, { id }) => [{ type: 'BankStatement', id }, statementListTag],
     }),
     reconcileBankStatement: builder.mutation<BankStatementDetail, string>({
       query: (id) => ({
@@ -151,10 +184,14 @@ export const {
   useGetBankAccountsQuery,
   useCreateBankAccountMutation,
   useUpdateBankAccountMutation,
+  useGetBankTransactionsQuery,
+  useCreateBankChargeMutation,
   useGetBankStatementsQuery,
   useGetBankStatementQuery,
   useImportBankStatementMutation,
   useMatchStatementLineMutation,
+  useAutoMatchBankStatementMutation,
+  useIgnoreStatementLineMutation,
   useReconcileBankStatementMutation,
   useGetBankTransfersQuery,
   useCreateBankTransferMutation,

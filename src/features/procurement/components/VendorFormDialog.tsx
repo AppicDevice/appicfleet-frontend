@@ -6,6 +6,7 @@ import { Modal, ModalActions } from '@/components/ui/Modal'
 import { useBranchOptions } from '@/features/branches/hooks/useBranchOptions'
 import { FileField, Section } from '@/features/contracts/components/ContractFormFields'
 import { useLegalEntityOptions } from '@/features/legal-entities/hooks/useLegalEntityOptions'
+import { useProcurementOptions } from '@/features/procurement/hooks/useProcurementOptions'
 import type {
   VendorDetail,
   VendorWriteBody,
@@ -46,6 +47,13 @@ export function VendorFormDialog({ open, vendor, onClose, onSubmit }: Props) {
   const [taxRegistration, setTaxRegistration] = useState('')
   const [licenseExpiresOn, setLicenseExpiresOn] = useState('')
   const [isVatRegistered, setIsVatRegistered] = useState(false)
+  const [vendorType, setVendorType] = useState('general')
+  const [paymentTerms, setPaymentTerms] = useState('net_30')
+  const [currency, setCurrency] = useState('AED')
+  const [bankName, setBankName] = useState('')
+  const [bankAccountNumber, setBankAccountNumber] = useState('')
+  const [iban, setIban] = useState('')
+  const options = useProcurementOptions()
   const [certificateFiles, setCertificateFiles] = useState<File[]>([])
   const [savedCertificateName, setSavedCertificateName] = useState('')
   const [savedCertificateDataUrl, setSavedCertificateDataUrl] = useState('')
@@ -72,6 +80,12 @@ export function VendorFormDialog({ open, vendor, onClose, onSubmit }: Props) {
       setTaxRegistration(vendor.taxRegistration ?? '')
       setLicenseExpiresOn(vendor.licenseExpiresOn ? vendor.licenseExpiresOn.slice(0, 10) : '')
       setIsVatRegistered(Boolean(vendor.isVatRegistered))
+      setVendorType(vendor.vendorType)
+      setPaymentTerms(vendor.paymentTerms)
+      setCurrency(vendor.currency ?? 'AED')
+      setBankName(vendor.bankName ?? '')
+      setBankAccountNumber(vendor.bankAccountNumber ?? '')
+      setIban(vendor.iban ?? '')
       setCertificateFiles([])
       setSavedCertificateName(vendor.vatCertificateFileName ?? '')
       setSavedCertificateDataUrl(vendor.vatCertificateDataUrl ?? '')
@@ -89,6 +103,12 @@ export function VendorFormDialog({ open, vendor, onClose, onSubmit }: Props) {
     setTaxRegistration('')
     setLicenseExpiresOn('')
     setIsVatRegistered(false)
+    setVendorType('general')
+    setPaymentTerms('net_30')
+    setCurrency('AED')
+    setBankName('')
+    setBankAccountNumber('')
+    setIban('')
     setCertificateFiles([])
     setSavedCertificateName('')
     setSavedCertificateDataUrl('')
@@ -131,8 +151,12 @@ export function VendorFormDialog({ open, vendor, onClose, onSubmit }: Props) {
         legalEntityId,
         branchId,
         name: name.trim(),
-        vendorType: 'general',
-        paymentTerms: 'net_30',
+        vendorType,
+        paymentTerms,
+        currency: currency.trim().toUpperCase() || 'AED',
+        bankName: bankName.trim() || undefined,
+        bankAccountNumber: bankAccountNumber.trim() || undefined,
+        iban: iban.trim() || undefined,
         addressLine1: addressLine1.trim() || undefined,
         phone: phone.trim() || undefined,
         email: email.trim() || undefined,
@@ -198,6 +222,41 @@ export function VendorFormDialog({ open, vendor, onClose, onSubmit }: Props) {
                 value={taxRegistration}
                 onChange={(event) => setTaxRegistration(event.target.value)}
                 numeric="integer"
+                dir="ltr"
+              />
+              <Select
+                label={t('procurement.fields.vendorType')}
+                value={vendorType}
+                onChange={(event) => setVendorType(event.target.value)}
+                options={options.vendorTypeOptions}
+              />
+              <Select
+                label={t('procurement.fields.paymentTerms')}
+                value={paymentTerms}
+                onChange={(event) => setPaymentTerms(event.target.value)}
+                options={options.paymentTermsOptions}
+              />
+              <Input
+                label={t('procurement.fields.currency')}
+                value={currency}
+                onChange={(event) => setCurrency(event.target.value.toUpperCase())}
+                dir="ltr"
+              />
+              <Input
+                label={t('procurement.fields.bankName')}
+                value={bankName}
+                onChange={(event) => setBankName(event.target.value)}
+              />
+              <Input
+                label={t('procurement.fields.bankAccount')}
+                value={bankAccountNumber}
+                onChange={(event) => setBankAccountNumber(event.target.value)}
+                dir="ltr"
+              />
+              <Input
+                label={t('procurement.fields.iban')}
+                value={iban}
+                onChange={(event) => setIban(event.target.value.toUpperCase())}
                 dir="ltr"
               />
             </div>

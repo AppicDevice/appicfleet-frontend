@@ -27,6 +27,7 @@ export function LpoFormDialog({ open, onClose, onSubmit }: Props) {
   const [description, setDescription] = useState('')
   const [quantity, setQuantity] = useState('1')
   const [unitPrice, setUnitPrice] = useState('100.00')
+  const [taxCode, setTaxCode] = useState('standard')
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -44,7 +45,7 @@ export function LpoFormDialog({ open, onClose, onSubmit }: Props) {
         orderDate: new Date(`${orderDate}T00:00:00.000Z`).toISOString(),
         paymentTerms,
         notes: notes || undefined,
-        lines: [{ description, quantity: Number(quantity), unitPrice, taxRatePercent: '5.00' }],
+        lines: [{ description, quantity: Number(quantity), unitPrice, taxCode }],
       })
       onClose()
     } catch {
@@ -63,6 +64,7 @@ export function LpoFormDialog({ open, onClose, onSubmit }: Props) {
         <Input className="md:col-span-2" label={t('procurement.fields.lineDescription')} value={description} onChange={(e) => setDescription(e.target.value)} />
         <Input label={t('procurement.fields.quantity')} value={quantity} onChange={(e) => setQuantity(e.target.value)} numeric="decimal" dir="ltr" />
         <Input label={t('procurement.fields.unitPrice')} value={unitPrice} onChange={(e) => setUnitPrice(e.target.value)} numeric="decimal" dir="ltr" />
+        <Select label={t('procurement.fields.taxCode')} value={taxCode} onChange={(e) => setTaxCode(e.target.value)} options={options.expenseTaxCodeOptions} />
         <Textarea className="md:col-span-2" label={t('procurement.fields.notes')} value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>
       {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}

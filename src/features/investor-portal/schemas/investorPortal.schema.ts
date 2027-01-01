@@ -73,6 +73,19 @@ export const investorContractItemSchema = z.object({
   currency: z.string().nullable().optional(),
 })
 
+const investorStatementSettlementSchema = z.object({
+  id: z.string(),
+  settlementNumber: z.string(),
+  rentalIncome: z.string(),
+  eligibleExpenses: z.string(),
+  agreedDeductions: z.string(),
+  profitShare: z.string(),
+  previousSettlements: z.string(),
+  currentPayable: z.string(),
+  paidAmount: z.string(),
+  paymentStatus: z.string(),
+})
+
 export const investorFinancialSchema = z.object({
   generatedAt: z.string(),
   revenue: z.string().nullable().optional(),
@@ -84,6 +97,21 @@ export const investorFinancialSchema = z.object({
   note: z.string().optional(),
   expensesAvailable: z.boolean().optional(),
   netPerformanceAvailable: z.boolean().optional(),
+  statement: z
+    .object({
+      settlements: z.array(investorStatementSettlementSchema),
+      totals: z.object({
+        rentalIncome: z.string(),
+        eligibleExpenses: z.string(),
+        agreedDeductions: z.string(),
+        profitShare: z.string(),
+        previousSettlements: z.string(),
+        currentPayable: z.string(),
+        paidAmount: z.string(),
+        paymentStatus: z.string(),
+      }),
+    })
+    .optional(),
 })
 
 export type InvestorFinancial = z.infer<typeof investorFinancialSchema>

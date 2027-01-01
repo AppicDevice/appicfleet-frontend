@@ -26,6 +26,16 @@ const SUGGESTION_KEYS = [
   'assistant.suggestPayroll',
 ] as const
 
+function visibleAssistantFields(
+  form: FleetAssistantPendingForm,
+  values: Record<string, string>,
+) {
+  if (form.name !== 'create_contract' || !form.fieldSets) return form.fields
+  const type = values.type?.trim()
+  if (!type) return form.fields.filter((field) => field.name === 'type')
+  return form.fieldSets[type] ?? form.fields
+}
+
 function renderInline(text: string): ReactNode[] {
   return text.split(/(\*\*[^*]+\*\*)/g).map((part, index) => {
     if (part.startsWith('**') && part.endsWith('**')) {
@@ -84,19 +94,33 @@ export function FleetAssistant() {
   const busy = chatState.isLoading
   const disabled = busy || blocked || status.data?.configured === false
 
+  function formFieldList(form: FleetAssistantPendingForm) {
+    const fields = [...form.fields]
+    if (form.fieldSets) {
+      for (const set of Object.values(form.fieldSets)) fields.push(...set)
+    }
+    const seen = new Set<string>()
+    return fields.filter((field) => {
+      if (seen.has(field.name)) return false
+      seen.add(field.name)
+      return true
+    })
+  }
+
   function valuesFromForm(form: FleetAssistantPendingForm) {
     const next: Record<string, string> = {}
-    for (const field of form.fields) next[field.name] = form.values[field.name] ?? ''
+    for (const field of formFieldList(form)) next[field.name] = form.values[field.name] ?? ''
     return next
   }
 
   function restoreFormValues(form: FleetAssistantPendingForm, args: Record<string, unknown>) {
     const next = valuesFromForm(form)
-    for (const field of form.fields) {
+    for (const field of formFieldList(form)) {
       const raw = args[field.name]
       if (raw === undefined || raw === null) continue
       if (field.type === 'datetime' && typeof raw === 'string' && raw.includes('T')) {
-        next[field.name] = raw.slice(0, 16)
+        const wall = raw.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})/)
+        next[field.name] = wall?.[1] ?? raw.slice(0, 16)
         continue
       }
       next[field.name] = Array.isArray(raw) ? raw.join(', ') : String(raw)
@@ -156,13 +180,16 @@ export function FleetAssistant() {
 
   function submitCurrentForm() {
     if (!pendingForm || busy || blocked) return
-    const missing = pendingForm.fields.find((field) => field.required && !formValues[field.name]?.trim())
+    const fields = visibleAssistantFields(pendingForm, formValues)
+    const missing = fields.find((field) => field.required && !formValues[field.name]?.trim())
     if (missing) {
       setError(t('assistant.formRequired'))
       return
     }
+    const values: Record<string, string> = {}
+    for (const field of fields) values[field.name] = formValues[field.name] ?? ''
     void send(t('assistant.formSubmitted'), {
-      submitForm: { name: pendingForm.name, values: formValues },
+      submitForm: { name: pendingForm.name, values },
     })
   }
 
@@ -234,10 +261,26 @@ export function FleetAssistant() {
             )}
             {pendingForm && !pendingWrite ? (
               <AssistantChatForm
-                form={pendingForm}
+                form={{
+                  ...pendingForm,
+                  fields: visibleAssistantFields(pendingForm, formValues),
+                  title:
+                    pendingForm.name === 'create_contract' && formValues.type
+                      ? `${pendingForm.title} · ${tm(`assistant.fields.${formValues.type}`) ?? formValues.type.replace(/_/g, ' ')}`
+                      : pendingForm.title,
+                }}
                 values={formValues}
                 disabled={disabled}
-                onChange={(name, value) => setFormValues((current) => ({ ...current, [name]: value }))}
+                onChange={(name, value) =>
+                  setFormValues((current) => {
+                    const next = { ...current, [name]: value }
+                    if (pendingForm.name === 'create_contract' && name === 'type' && current.type !== value) {
+                      next.customerId = ''
+                      next.vehicleId = ''
+                    }
+                    return next
+                  })
+                }
                 onSubmit={submitCurrentForm}
                 onCancel={() => setPendingForm(null)}
               />

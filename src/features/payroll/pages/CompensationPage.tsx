@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Alert } from '@/components/ui/Alert'
@@ -8,10 +8,16 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/Table'
 import { useGetEmployeesQuery } from '@/features/hr/api/hrApi'
 import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
 import {
+  useApprovePayrollFormulaFinanceMutation,
+  useApprovePayrollFormulaHrMutation,
+  useApprovePayrollFormulaLegalMutation,
+  useApproveSalaryComponentMutation,
   useAssignCompensationMutation,
   useCreateSalaryComponentMutation,
   useGetCompensationAssignmentsQuery,
+  useGetPayrollFormulaQuery,
   useGetSalaryComponentsQuery,
+  useSavePayrollFormulaMutation,
 } from '@/features/payroll/api/payrollApi'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useTranslation } from '@/i18n'
@@ -45,25 +51,52 @@ export function CompensationPage() {
   const [formError, setFormError] = useState<string | null>(null)
   const [componentForm, setComponentForm] = useState(EMPTY_COMPONENT)
   const [assignForm, setAssignForm] = useState(EMPTY_ASSIGNMENT)
+  const [formulaForm, setFormulaForm] = useState({
+    unpaidLeaveDivisor: '30',
+    dailyRateBasis: 'BASIC',
+    eosSalaryBasis: 'BASIC',
+    eosDaysPerYear: '',
+    eosMaxDays: '',
+  })
 
   const components = useGetSalaryComponentsQuery({ page: 1, pageSize: 100 })
   const assignments = useGetCompensationAssignmentsQuery({ page: 1, pageSize: 100 })
+  const formula = useGetPayrollFormulaQuery(
+    { organizationId: organizationScope.organizationId },
+    { skip: organizationScope.needsOrganization },
+  )
   const employees = useGetEmployeesQuery(
     {
       page: 1,
       pageSize: 100,
-      status: 'active',
       organizationId: organizationScope.organizationId,
     },
     { skip: organizationScope.needsOrganization },
   )
   const [createComponent, createState] = useCreateSalaryComponentMutation()
   const [assignCompensation, assignState] = useAssignCompensationMutation()
+  const [approveComponent] = useApproveSalaryComponentMutation()
+  const [saveFormula, saveFormulaState] = useSavePayrollFormulaMutation()
+  const [approveFormulaHr] = useApprovePayrollFormulaHrMutation()
+  const [approveFormulaLegal] = useApprovePayrollFormulaLegalMutation()
+  const [approveFormulaFinance] = useApprovePayrollFormulaFinanceMutation()
 
   const componentItems = (components.data?.items as Array<Record<string, string>> | undefined) ?? []
-  const basicComponents = componentItems.filter(
+  const activeComponents = componentItems.filter((row) => String(row.status).toLowerCase() === 'active')
+  const basicComponents = activeComponents.filter(
     (row) => String(row.category).toLowerCase() === 'basic',
   )
+  useEffect(() => {
+    if (!formula.data) return
+    setFormulaForm({
+      unpaidLeaveDivisor: String(formula.data.unpaidLeaveDivisor ?? '30'),
+      dailyRateBasis: String(formula.data.dailyRateBasis ?? 'BASIC').toUpperCase(),
+      eosSalaryBasis: String(formula.data.eosSalaryBasis ?? 'BASIC').toUpperCase(),
+      eosDaysPerYear: formula.data.eosDaysPerYear ? String(formula.data.eosDaysPerYear) : '',
+      eosMaxDays: formula.data.eosMaxDays ? String(formula.data.eosMaxDays) : '',
+    })
+  }, [formula.data])
+
   const employeeById = useMemo(() => {
     const map = new Map<string, string>()
     for (const row of employees.data?.items ?? []) {
@@ -114,6 +147,125 @@ export function CompensationPage() {
         }
       />
 
+      <section className="mb-8 space-y-3" aria-labelledby="formula-heading">
+        <h2 id="formula-heading" className="text-base font-semibold">
+          {t('payroll.compensation.formulas')}
+        </h2>
+        <p className="text-muted text-xs">{t('payroll.compensation.formulaHint')}</p>
+        <p className="text-sm">
+          {t('payroll.compensation.columns.status')}: {String(formula.data?.status ?? 'draft')}
+        </p>
+        <form
+          className="grid gap-3 sm:grid-cols-2"
+          onSubmit={async (event) => {
+            event.preventDefault()
+            setFormError(null)
+            try {
+              await saveFormula({
+                ...formulaForm,
+                organizationId: organizationScope.organizationId,
+                eosDaysPerYear: formulaForm.eosDaysPerYear || undefined,
+                eosMaxDays: formulaForm.eosMaxDays || undefined,
+              }).unwrap()
+            } catch (error) {
+              setFormError(normalizeApiError(error).message)
+            }
+          }}
+        >
+          <label className="block space-y-1 text-sm">
+            <span className="font-medium">{t('payroll.compensation.unpaidLeaveDivisor')}</span>
+            <input
+              className="w-full rounded border border-border bg-surface px-3 py-2"
+              value={formulaForm.unpaidLeaveDivisor}
+              onChange={(e) => setFormulaForm((f) => ({ ...f, unpaidLeaveDivisor: e.target.value }))}
+              required
+            />
+          </label>
+          <label className="block space-y-1 text-sm">
+            <span className="font-medium">{t('payroll.compensation.dailyRateBasis')}</span>
+            <select
+              className="w-full rounded border border-border bg-surface px-3 py-2"
+              value={formulaForm.dailyRateBasis}
+              onChange={(e) => setFormulaForm((f) => ({ ...f, dailyRateBasis: e.target.value }))}
+            >
+              <option value="BASIC">{t('payroll.compensation.basisBasic')}</option>
+              <option value="GROSS">{t('payroll.compensation.basisGross')}</option>
+            </select>
+          </label>
+          <label className="block space-y-1 text-sm">
+            <span className="font-medium">{t('payroll.compensation.eosDaysPerYear')}</span>
+            <input
+              className="w-full rounded border border-border bg-surface px-3 py-2"
+              value={formulaForm.eosDaysPerYear}
+              onChange={(e) => setFormulaForm((f) => ({ ...f, eosDaysPerYear: e.target.value }))}
+            />
+          </label>
+          <label className="block space-y-1 text-sm">
+            <span className="font-medium">{t('payroll.compensation.eosMaxDays')}</span>
+            <input
+              className="w-full rounded border border-border bg-surface px-3 py-2"
+              value={formulaForm.eosMaxDays}
+              onChange={(e) => setFormulaForm((f) => ({ ...f, eosMaxDays: e.target.value }))}
+            />
+          </label>
+          <label className="block space-y-1 text-sm">
+            <span className="font-medium">{t('payroll.compensation.eosSalaryBasis')}</span>
+            <select
+              className="w-full rounded border border-border bg-surface px-3 py-2"
+              value={formulaForm.eosSalaryBasis}
+              onChange={(e) => setFormulaForm((f) => ({ ...f, eosSalaryBasis: e.target.value }))}
+            >
+              <option value="BASIC">{t('payroll.compensation.basisBasic')}</option>
+              <option value="GROSS">{t('payroll.compensation.basisGross')}</option>
+            </select>
+          </label>
+          <div className="flex flex-wrap gap-2 sm:col-span-2">
+            <Button type="submit" disabled={saveFormulaState.isLoading}>
+              {t('common.save')}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setFormError(null)
+                void approveFormulaHr({ organizationId: organizationScope.organizationId })
+                  .unwrap()
+                  .catch((error) => setFormError(normalizeApiError(error).message))
+              }}
+            >
+              {t('payroll.compensation.approveHr')}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setFormError(null)
+                void approveFormulaLegal({ organizationId: organizationScope.organizationId })
+                  .unwrap()
+                  .catch((error) => setFormError(normalizeApiError(error).message))
+              }}
+            >
+              {t('payroll.compensation.approveLegal')}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setFormError(null)
+                void approveFormulaFinance({
+                  organizationId: organizationScope.organizationId,
+                })
+                  .unwrap()
+                  .catch((error) => setFormError(normalizeApiError(error).message))
+              }}
+            >
+              {t('payroll.compensation.approveFinance')}
+            </Button>
+          </div>
+          {formError ? <Alert tone="danger">{tm(formError)}</Alert> : null}
+        </form>
+      </section>
+
       <section className="mb-8" aria-labelledby="components-heading">
         <h2 id="components-heading" className="mb-3 text-base font-semibold">
           {t('payroll.compensation.components')}
@@ -137,7 +289,9 @@ export function CompensationPage() {
                     <TH className="w-[28%]">{t('payroll.compensation.columns.name')}</TH>
                     <TH className="w-[18%]">{t('payroll.compensation.columns.type')}</TH>
                     <TH className="w-[18%]">{t('payroll.compensation.columns.category')}</TH>
-                    <TH className="w-[18%]">{t('payroll.compensation.columns.amount')}</TH>
+                    <TH className="w-[14%]">{t('payroll.compensation.columns.amount')}</TH>
+                    <TH className="w-[14%]">{t('payroll.compensation.columns.status')}</TH>
+                    <TH className="w-[12%]">{t('payroll.runs.columns.actions')}</TH>
                   </TR>
                 </THead>
                 <TBody>
@@ -148,6 +302,25 @@ export function CompensationPage() {
                       <TD>{row.componentType}</TD>
                       <TD>{row.category}</TD>
                       <TD>{row.fixedAmount ?? row.percentage ?? '—'}</TD>
+                      <TD>{row.status}</TD>
+                      <TD>
+                        {String(row.status).toLowerCase() === 'pending_approval' ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => {
+                              setFormError(null)
+                              void approveComponent(row.id)
+                                .unwrap()
+                                .catch((error) => setFormError(normalizeApiError(error).message))
+                            }}
+                          >
+                            {t('payroll.compensation.approveComponent')}
+                          </Button>
+                        ) : (
+                          '—'
+                        )}
+                      </TD>
                     </TR>
                   ))}
                 </TBody>
@@ -290,15 +463,29 @@ export function CompensationPage() {
             }
             try {
               const componentId = assignForm.salaryComponentId || basicComponents[0]?.id
+              const extraLines = activeComponents
+                .filter(
+                  (row) =>
+                    row.id !== componentId &&
+                    String(row.componentType).toLowerCase() === 'earning' &&
+                    String(row.category).toLowerCase() !== 'basic',
+                )
+                .map((row) => ({
+                  salaryComponentId: row.id,
+                  calculationMethod: row.calculationMethod || 'fixed',
+                  fixedAmount: row.fixedAmount,
+                  percentage: row.percentage,
+                }))
               await assignCompensation({
                 employeeId: assignForm.employeeId,
                 basicSalary: assignForm.basicSalary,
                 currency: assignForm.currency,
                 effectiveFrom: new Date(assignForm.effectiveFrom).toISOString(),
                 organizationId: organizationScope.organizationId,
-                lines: componentId
-                  ? [{ salaryComponentId: componentId, calculationMethod: 'fixed' }]
-                  : undefined,
+                lines: [
+                  ...(componentId ? [{ salaryComponentId: componentId, calculationMethod: 'fixed' }] : []),
+                  ...extraLines,
+                ],
               }).unwrap()
               closeAssign()
             } catch (error) {

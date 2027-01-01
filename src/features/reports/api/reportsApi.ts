@@ -27,6 +27,7 @@ function reportParams(query?: ReportFilters) {
     category: query?.category,
     method: query?.method,
     kind: query?.kind,
+    fiscalPeriodId: query?.fiscalPeriodId,
     upcomingWindow: query?.upcomingWindow,
     groupBy: query?.groupBy,
     dimension: query?.dimension,
@@ -165,6 +166,128 @@ export const reportsApi = baseApi.injectEndpoints({
       transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
       providesTags: ['Reports'],
     }),
+    getReportFiscalPeriods: builder.query<Array<Record<string, unknown>>, { legalEntityId?: string } | void>({
+      query: (query) => ({
+        url: `${API_ENDPOINTS.reporting}/reports/fiscal-periods`,
+        params: query ?? {},
+      }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Array<Record<string, unknown>>,
+      providesTags: ['Reports'],
+    }),
+    getProfitAndLossReport: builder.query<Record<string, unknown>, ReportFilters>({
+      query: (query) => ({ url: `${API_ENDPOINTS.reporting}/reports/profit-and-loss`, params: reportParams(query) }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      providesTags: ['Reports'],
+    }),
+    getBalanceSheetReport: builder.query<Record<string, unknown>, ReportFilters>({
+      query: (query) => ({ url: `${API_ENDPOINTS.reporting}/reports/balance-sheet`, params: reportParams(query) }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      providesTags: ['Reports'],
+    }),
+    getCashFlowReport: builder.query<Record<string, unknown>, ReportFilters>({
+      query: (query) => ({ url: `${API_ENDPOINTS.reporting}/reports/cash-flow`, params: reportParams(query) }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      providesTags: ['Reports'],
+    }),
+    getJournalRegisterReport: builder.query<Record<string, unknown>, ReportFilters>({
+      query: (query) => ({ url: `${API_ENDPOINTS.reporting}/reports/journal-register`, params: reportParams(query) }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      providesTags: ['Reports'],
+    }),
+    getPayablesReport: builder.query<Record<string, unknown>, ReportFilters>({
+      query: (query) => ({ url: `${API_ENDPOINTS.reporting}/reports/payables`, params: reportParams(query) }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      providesTags: ['Reports'],
+    }),
+    getBankReconciliationReport: builder.query<Record<string, unknown>, ReportFilters>({
+      query: (query) => ({
+        url: `${API_ENDPOINTS.reporting}/reports/bank-reconciliation`,
+        params: reportParams(query),
+      }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      providesTags: ['Reports'],
+    }),
+    getSupplierReport: builder.query<Record<string, unknown>, ReportFilters>({
+      query: (query) => ({ url: `${API_ENDPOINTS.reporting}/reports/suppliers`, params: reportParams(query) }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      providesTags: ['Reports'],
+    }),
+    getPayrollReport: builder.query<Record<string, unknown>, ReportFilters>({
+      query: (query) => ({ url: `${API_ENDPOINTS.reporting}/reports/payroll`, params: reportParams(query) }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      providesTags: ['Reports'],
+    }),
+    getAssetRegisterReport: builder.query<Record<string, unknown>, ReportFilters>({
+      query: (query) => ({ url: `${API_ENDPOINTS.reporting}/reports/assets`, params: reportParams(query) }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      providesTags: ['Reports'],
+    }),
+    getDepreciationScheduleReport: builder.query<Record<string, unknown>, ReportFilters>({
+      query: (query) => ({
+        url: `${API_ENDPOINTS.reporting}/reports/depreciation-schedule`,
+        params: reportParams(query),
+      }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      providesTags: ['Reports'],
+    }),
+    getVehicleProfitabilityReport: builder.query<Record<string, unknown>, ReportFilters>({
+      query: (query) => ({
+        url: `${API_ENDPOINTS.reporting}/reports/vehicle-profitability`,
+        params: reportParams(query),
+      }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      providesTags: ['Reports'],
+    }),
+    getVehicleRunningCostReport: builder.query<Record<string, unknown>, ReportFilters>({
+      query: (query) => ({
+        url: `${API_ENDPOINTS.reporting}/reports/vehicle-running-cost`,
+        params: reportParams(query),
+      }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      providesTags: ['Reports'],
+    }),
+    getVehicleMaintenanceCostReport: builder.query<Record<string, unknown>, ReportFilters>({
+      query: (query) => ({
+        url: `${API_ENDPOINTS.reporting}/reports/vehicle-maintenance-cost`,
+        params: reportParams(query),
+      }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      providesTags: ['Reports'],
+    }),
+    getVehicleDepreciationReport: builder.query<Record<string, unknown>, ReportFilters>({
+      query: (query) => ({
+        url: `${API_ENDPOINTS.reporting}/reports/vehicle-depreciation`,
+        params: reportParams(query),
+      }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      providesTags: ['Reports'],
+    }),
+    getVehicleFinancingReport: builder.query<Record<string, unknown>, ReportFilters>({
+      query: (query) => ({
+        url: `${API_ENDPOINTS.reporting}/reports/vehicle-financing`,
+        params: reportParams(query),
+      }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      providesTags: ['Reports'],
+    }),
+    getRentalIncomeReport: builder.query<Record<string, unknown>, ReportFilters>({
+      query: (query) => ({ url: `${API_ENDPOINTS.reporting}/reports/rental-income`, params: reportParams(query) }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      providesTags: ['Reports'],
+    }),
+    getInvestorVehicleProfitabilityReport: builder.query<Record<string, unknown>, ReportFilters>({
+      query: (query) => ({
+        url: `${API_ENDPOINTS.reporting}/reports/investor-vehicle-profitability`,
+        params: reportParams(query),
+      }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      providesTags: ['Reports'],
+    }),
+    getCostPerKmReport: builder.query<Record<string, unknown>, ReportFilters>({
+      query: (query) => ({ url: `${API_ENDPOINTS.reporting}/reports/cost-per-km`, params: reportParams(query) }),
+      transformResponse: (response: unknown) => unwrapEnvelope(response) as Record<string, unknown>,
+      providesTags: ['Reports'],
+    }),
   }),
 })
 
@@ -185,4 +308,23 @@ export const {
   useGetRefundsReportQuery,
   useGetEInvoiceReportQuery,
   useGetProfitabilityReportQuery,
+  useGetReportFiscalPeriodsQuery,
+  useGetProfitAndLossReportQuery,
+  useGetBalanceSheetReportQuery,
+  useGetCashFlowReportQuery,
+  useGetJournalRegisterReportQuery,
+  useGetPayablesReportQuery,
+  useGetBankReconciliationReportQuery,
+  useGetSupplierReportQuery,
+  useGetPayrollReportQuery,
+  useGetAssetRegisterReportQuery,
+  useGetDepreciationScheduleReportQuery,
+  useGetVehicleProfitabilityReportQuery,
+  useGetVehicleRunningCostReportQuery,
+  useGetVehicleMaintenanceCostReportQuery,
+  useGetVehicleDepreciationReportQuery,
+  useGetVehicleFinancingReportQuery,
+  useGetRentalIncomeReportQuery,
+  useGetInvestorVehicleProfitabilityReportQuery,
+  useGetCostPerKmReportQuery,
 } = reportsApi

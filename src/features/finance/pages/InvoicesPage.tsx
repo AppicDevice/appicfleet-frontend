@@ -1,17 +1,22 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { SearchField } from '@/components/common/SearchField'
 import { QueryState } from '@/components/feedback/QueryState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable'
 import { FilterDropdown } from '@/components/ui/FilterDropdown'
-import { DownloadIcon, EyeIcon } from '@/components/ui/icons'
+import { DownloadIcon, EyeIcon, PlusIcon } from '@/components/ui/icons'
 import { Pagination } from '@/components/ui/Pagination'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { appConfig } from '@/config/app.config'
+import { PERMISSIONS, financeDirectoryRoles } from '@/app/router/access'
+import { useAppSelector } from '@/app/hooks'
+import { hasAnyRole } from '@/features/auth/access'
+import { usePermissions } from '@/features/auth/hooks/usePermissions'
 import { useOrganizationScope } from '@/features/organizations/hooks/useOrganizationScope'
-import { useGetInvoiceStatsQuery, useGetInvoicesQuery } from '@/features/finance/api/financeApi'
+import { useCreateInvoiceMutation, useGetInvoiceStatsQuery, useGetInvoicesQuery } from '@/features/finance/api/financeApi'
+import { InvoiceCreateDialog } from '@/features/finance/components/InvoiceCreateDialog'
 import { InvoiceStatCards } from '@/features/finance/components/InvoiceStatCards'
 import { useFinanceOptions } from '@/features/finance/hooks/useFinanceOptions'
 import type { Invoice } from '@/features/finance/schemas/finance.schema'
@@ -79,8 +84,14 @@ function formatDate(value: string | undefined, timeZone: string) {
 
 export function InvoicesPage() {
   const { t } = useTranslation()
+  const navigate = useNavigate()
   useDocumentTitle(t('finance.invoices.title'))
   const options = useFinanceOptions()
+  const { can } = usePermissions()
+  const roles = useAppSelector((state) => state.auth.user?.roles)
+  const canCreate = can(PERMISSIONS.invoiceCreate) || hasAnyRole(roles, financeDirectoryRoles)
+  const [creating, setCreating] = useState(false)
+  const [createInvoice] = useCreateInvoiceMutation()
   const organizationScope = useOrganizationScope()
   const branches = useBranchOptions({ organizationId: organizationScope.organizationId })
   const zoneFor = (row: Invoice) => operationalTimeZone(undefined, branches.timezoneById.get(row.branchId))
@@ -237,7 +248,9 @@ export function InvoicesPage() {
       id: 'status',
       header: t('common.status'),
       className: 'whitespace-nowrap',
-      cell: (row) => <StatusBadge value={row.status} options={options.docStatusOptions} />,
+      cell: (row) => (
+        <StatusBadge value={row.collectionStatus ?? row.status} options={options.collectionStatusOptions} />
+      ),
     },
     {
       id: 'actions',
@@ -299,6 +312,12 @@ export function InvoicesPage() {
               <DownloadIcon className="size-4" />
               {t('contracts.actions.export')}
             </Button>
+            {canCreate ? (
+              <Button type="button" onClick={() => setCreating(true)}>
+                <PlusIcon className="size-4" />
+                {t('finance.invoices.create')}
+              </Button>
+            ) : null}
           </div>
         </div>
         <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
@@ -332,6 +351,16 @@ export function InvoicesPage() {
           </div>
         )}
       </QueryState>
+      {creating ? (
+        <InvoiceCreateDialog
+          open={creating}
+          onClose={() => setCreating(false)}
+          onSubmit={async (body) => {
+            const created = await createInvoice(body).unwrap()
+            navigate(`${appConfig.routes.invoices}/${created.id}`)
+          }}
+        />
+      ) : null}
     </>
   )
 }

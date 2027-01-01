@@ -37,6 +37,7 @@ export const API_ENDPOINTS = {
   vendors: '/vendors',
   lpos: '/lpos',
   vendorBills: '/vendor-bills',
+  apPayments: '/ap-payments',
   expenses: '/expenses',
   workOrders: '/work-orders',
   serviceReminders: '/service-reminders',

@@ -4,19 +4,23 @@ import { API_ENDPOINTS } from '@/config/constants'
 import {
   expenseDetailSchema,
   expenseSchema,
+  vehicleExpenseSummarySchema,
   lpoDetailSchema,
   lpoSchema,
   reminderSchema,
-  vendorBillDetailSchema,
+  apReconciliationSchema,
+  vendorBillDetailSchemaWithCredits,
   vendorBillSchema,
   vendorDetailSchema,
   vendorSchema,
+  vendorStatementSchema,
   workOrderDetailSchema,
   workOrderSchema,
   type Expense,
   type ExpenseCategoryWriteBody,
   type ExpenseDetail,
   type ExpenseWriteBody,
+  type VehicleExpenseSummary,
   type ListQuery,
   type Lpo,
   type LpoDetail,
@@ -25,9 +29,11 @@ import {
   type ReminderWriteBody,
   type Vendor,
   type VendorBill,
+  type ApReconciliation,
   type VendorBillDetail,
   type VendorBillWriteBody,
   type VendorDetail,
+  type VendorStatement,
   type VendorWriteBody,
   type WorkOrder,
   type WorkOrderDetail,
@@ -127,12 +133,12 @@ export const procurementApi = baseApi.injectEndpoints({
     }),
     getVendorBill: builder.query<VendorBillDetail, string>({
       query: (id) => `${API_ENDPOINTS.vendorBills}/${encodeURIComponent(id)}`,
-      transformResponse: (response: unknown) => parseResource(vendorBillDetailSchema, response, 'procurement.loadError'),
+      transformResponse: (response: unknown) => parseResource(vendorBillDetailSchemaWithCredits, response, 'procurement.loadError'),
       providesTags: (_r, _e, id) => [{ type: 'VendorBill', id }],
     }),
     createVendorBill: builder.mutation<VendorBillDetail, VendorBillWriteBody>({
       query: (body) => ({ url: API_ENDPOINTS.vendorBills, method: 'POST', body }),
-      transformResponse: (response: unknown) => parseResource(vendorBillDetailSchema, response, 'procurement.loadError'),
+      transformResponse: (response: unknown) => parseResource(vendorBillDetailSchemaWithCredits, response, 'procurement.loadError'),
       invalidatesTags: [billsTag],
     }),
     vendorBillAction: builder.mutation<VendorBillDetail, { id: string; action: string; body?: unknown }>({
@@ -141,8 +147,31 @@ export const procurementApi = baseApi.injectEndpoints({
         method: 'POST',
         body,
       }),
-      transformResponse: (response: unknown) => parseResource(vendorBillDetailSchema, response, 'procurement.loadError'),
+      transformResponse: (response: unknown) => parseResource(vendorBillDetailSchemaWithCredits, response, 'procurement.loadError'),
       invalidatesTags: (_r, _e, { id }) => [{ type: 'VendorBill', id }, billsTag],
+    }),
+    getVendorStatement: builder.query<VendorStatement, string>({
+      query: (id) => `${API_ENDPOINTS.vendors}/${encodeURIComponent(id)}/statement`,
+      transformResponse: (response: unknown) => parseResource(vendorStatementSchema, response, 'procurement.loadError'),
+      providesTags: (_r, _e, id) => [{ type: 'Vendor', id }],
+    }),
+    getApReconciliation: builder.query<ApReconciliation, string>({
+      query: (legalEntityId) => ({
+        url: `${API_ENDPOINTS.vendors}/ap-reconciliation`,
+        params: { legalEntityId },
+      }),
+      transformResponse: (response: unknown) => parseResource(apReconciliationSchema, response, 'procurement.loadError'),
+    }),
+    createApPayment: builder.mutation<
+      { id: string; documentNumber?: string },
+      { vendorId: string; amount: string; paymentDate: string; method?: string; allocations: Array<{ vendorBillId: string; amount: string }> }
+    >({
+      query: (body) => ({ url: API_ENDPOINTS.apPayments, method: 'POST', body }),
+      transformResponse: (response: unknown) => {
+        const data = (response as { data?: { id?: string; documentNumber?: string } })?.data
+        return { id: data?.id ?? '', documentNumber: data?.documentNumber }
+      },
+      invalidatesTags: [billsTag, vendorsTag],
     }),
 
     getExpenseCategories: builder.query<Array<{ id: string; code: string; name: string }>, void>({
@@ -235,6 +264,21 @@ export const procurementApi = baseApi.injectEndpoints({
       },
       invalidatesTags: (_r, _e, id) => [{ type: 'Expense', id }, expensesTag],
     }),
+    expenseAction: builder.mutation<ExpenseDetail, { id: string; action: string; body?: unknown }>({
+      query: ({ id, action, body }) => ({
+        url: `${API_ENDPOINTS.expenses}/${encodeURIComponent(id)}/${action}`,
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (response: unknown) => parseResource(expenseDetailSchema, response, 'procurement.loadError'),
+      invalidatesTags: (_r, _e, { id }) => [{ type: 'Expense', id }, expensesTag],
+    }),
+    getVehicleExpenseSummary: builder.query<VehicleExpenseSummary, string>({
+      query: (vehicleId) => `${API_ENDPOINTS.expenses}/vehicles/${encodeURIComponent(vehicleId)}/summary`,
+      transformResponse: (response: unknown) =>
+        parseResource(vehicleExpenseSummarySchema, response, 'procurement.loadError'),
+      providesTags: (_r, _e, vehicleId) => [{ type: 'Expense', id: `VEHICLE-${vehicleId}` }],
+    }),
 
     getWorkOrders: builder.query<Paginated<WorkOrder>, ListQuery>({
       query: (query) => ({ url: API_ENDPOINTS.workOrders, params: buildListParams(query) }),
@@ -314,6 +358,9 @@ export const {
   useGetVendorBillQuery,
   useCreateVendorBillMutation,
   useVendorBillActionMutation,
+  useGetVendorStatementQuery,
+  useGetApReconciliationQuery,
+  useCreateApPaymentMutation,
   useGetExpenseCategoriesQuery,
   useCreateExpenseCategoryMutation,
   useGetExpensesQuery,
@@ -322,6 +369,8 @@ export const {
   usePreviewExpenseDocumentOcrMutation,
   useUpdateExpenseMutation,
   useDeleteExpenseMutation,
+  useExpenseActionMutation,
+  useGetVehicleExpenseSummaryQuery,
   useGetWorkOrdersQuery,
   useGetWorkOrderQuery,
   useCreateWorkOrderMutation,

@@ -3,6 +3,8 @@ export type BankStatementCsvLine = {
   description: string
   amount: string
   reference?: string
+  counterparty?: string
+  bankTransactionId?: string
 }
 
 function parseRecords(source: string): string[][] {
@@ -50,6 +52,8 @@ export function parseBankStatementCsv(source: string): BankStatementCsvLine[] {
   const descriptionIndex = headers.indexOf('description')
   const amountIndex = headers.indexOf('amount')
   const referenceIndex = headers.indexOf('reference')
+  const counterpartyIndex = headers.indexOf('counterparty')
+  const bankTxnIndex = headers.indexOf('banktransactionid')
   if (dateIndex < 0 || descriptionIndex < 0 || amountIndex < 0) {
     throw new Error('CSV requires date, description, and amount columns.')
   }
@@ -59,6 +63,8 @@ export function parseBankStatementCsv(source: string): BankStatementCsvLine[] {
     const description = record[descriptionIndex] ?? ''
     const amount = record[amountIndex] ?? ''
     const reference = referenceIndex < 0 ? undefined : record[referenceIndex]
+    const counterparty = counterpartyIndex < 0 ? undefined : record[counterpartyIndex]
+    const bankTransactionId = bankTxnIndex < 0 ? undefined : record[bankTxnIndex]
 
     if (!lineDate || Number.isNaN(Date.parse(lineDate))) {
       throw new Error(`CSV row ${index + 2} has an invalid date.`)
@@ -73,6 +79,8 @@ export function parseBankStatementCsv(source: string): BankStatementCsvLine[] {
       description,
       amount,
       reference: reference || undefined,
+      counterparty: counterparty || undefined,
+      bankTransactionId: bankTransactionId || undefined,
     }
   })
 }

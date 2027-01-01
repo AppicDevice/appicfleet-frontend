@@ -129,6 +129,53 @@ export const employeeStatsSchema = z.object({
 
 export type EmployeeStats = z.infer<typeof employeeStatsSchema>
 
+export const historyItemSchema = z.object({
+  id: z.string(),
+  employeeId: z.string(),
+  kind: z.string(),
+  previousValue: z.unknown().nullable().optional(),
+  newValue: z.unknown().nullable().optional(),
+  effectiveAt: z.string(),
+  reason: z.string().nullable().optional(),
+  changedBy: z.string(),
+  createdAt: z.string(),
+})
+
+export const salaryRevisionSchema = z.object({
+  id: z.string(),
+  employeeId: z.string(),
+  previousSalary: z.string().nullable().optional(),
+  newSalary: z.string(),
+  previousAllowance: z.string().nullable().optional(),
+  newAllowance: z.string().nullable().optional(),
+  effectiveAt: z.string(),
+  reason: z.string(),
+  approvedBy: z.string(),
+  approvedAt: z.string(),
+  changedBy: z.string(),
+  createdAt: z.string(),
+})
+
+export const documentAccessSchema = z.object({
+  id: z.string(),
+  employeeId: z.string(),
+  documentId: z.string(),
+  action: z.string(),
+  accessedBy: z.string(),
+  createdAt: z.string(),
+})
+
+export const disciplinarySchema = z.object({
+  id: z.string(),
+  employeeId: z.string(),
+  incidentOn: z.string(),
+  category: z.string(),
+  summary: z.string(),
+  actionTaken: z.string().nullable().optional(),
+  createdBy: z.string(),
+  createdAt: z.string(),
+})
+
 export type EmployeeDocumentUpload = {
   documentType: 'SIGNATURE' | 'DRIVING_LICENSE' | 'PASSPORT'
   filename: string

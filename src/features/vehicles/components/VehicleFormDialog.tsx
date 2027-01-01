@@ -55,6 +55,7 @@ const DEFAULT_VALUES: VehicleFormValues = {
   seatingCapacity: '5',
   engineNumber: '',
   mileageKm: '',
+  fuelPercent: '',
   notes: '',
   ownershipType: 'company',
   investorName: '',
@@ -155,6 +156,7 @@ function toDefaults(vehicle?: VehicleDetail): VehicleFormValues {
     engineNumber: engine,
     chassisNumber: engine,
     mileageKm: vehicle.mileageKm != null ? String(vehicle.mileageKm) : '',
+    fuelPercent: vehicle.fuelPercent != null ? String(vehicle.fuelPercent) : '',
     notes: vehicle.notes ?? '',
     ownershipType: asEnum<OwnershipType>(
       vehicle.ownershipType,
@@ -273,6 +275,7 @@ const VEHICLE_FIELD_LABELS: Partial<Record<keyof VehicleFormValues | 'root', Mes
   engineNumber: 'vehicles.form.chassisNumber',
   chassisNumber: 'vehicles.form.chassisNumber',
   mileageKm: 'vehicles.form.mileageKm',
+  fuelPercent: 'vehicles.form.fuelPercent',
   ownershipType: 'vehicles.form.ownershipType',
   investorName: 'vehicles.form.investorName',
   investorReference: 'vehicles.form.investorReference',
@@ -935,6 +938,13 @@ export function VehicleFormDialog({
               inputMode="numeric"
               sanitizeNumeric={false}
               {...form.register('mileageKm')}
+            />
+            <Input
+              label={t('vehicles.form.fuelPercent')}
+              dir="ltr"
+              inputMode="numeric"
+              sanitizeNumeric={false}
+              {...form.register('fuelPercent')}
             />
             <Input
               label={t('vehicles.form.dailyKmLimit')}
